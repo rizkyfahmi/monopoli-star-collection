@@ -18,4 +18,14 @@ export const miniGames: MiniGame[] = [
     emoji: '🔥',
     component: lazy(() => import('../minigames/trap-arena/TrapArenaGame')),
   },
+  {
+    slug: 'fruit-memory',
+    title: 'Fruit Memory Arena',
+    description: 'Hafalkan letak buah, lalu berdiri di buah yang tampil di TV terbang.',
+    keywords: ['fruit', 'buah', 'memory', 'ingatan', 'tebak gambar', 'tv'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '🍉',
+    component: lazy(() => import('../minigames/fruit-memory/FruitMemoryGame')),
+  },
 ]

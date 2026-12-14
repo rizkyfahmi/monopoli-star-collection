@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./minigames/trap-arena/theme.css";
+@import "./minigames/fruit-memory/theme.css";
 
 @theme {
   --color-ink-950: #0b1220;

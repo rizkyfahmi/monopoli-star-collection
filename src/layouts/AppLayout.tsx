@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Star, Users } from 'lucide-react'
+import PortraitNotice from '../components/PortraitNotice'
 import { usePlayers } from '../hooks/usePlayers'
 
 export default function AppLayout() {
@@ -29,6 +30,7 @@ export default function AppLayout() {
       <main className="flex flex-1 flex-col px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-5">
         <Outlet />
       </main>
+      {!pathname.startsWith('/game/') && <PortraitNotice />}
     </div>
   )
 }

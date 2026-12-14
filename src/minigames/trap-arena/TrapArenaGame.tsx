@@ -13,6 +13,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../types';
 import { VirtualJoystick } from './VirtualJoystick';
+import { getStageSize, toStageInsets } from '../../utils/orientation';
 import type {
   GameInput,
   PlayerHudInfo,
@@ -93,9 +94,8 @@ const readSafeArea = (): SafeInsets => {
 };
 
 const computeLayout = (): ViewportLayout => {
-  const width = typeof window === 'undefined' ? 390 : window.innerWidth;
-  const height = typeof window === 'undefined' ? 844 : window.innerHeight;
-  const safe = readSafeArea();
+  const { width, height } = getStageSize();
+  const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   const stickSize = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
   const stickGap = 20;
@@ -320,10 +320,9 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     let viewport = { width: 0, height: 0, dpr: 1 };
 
     const resizeCanvas = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const width = Math.max(1, Math.round(rect.width));
-      const height = Math.max(1, Math.round(rect.height));
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

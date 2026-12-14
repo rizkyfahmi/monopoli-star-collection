@@ -10,7 +10,11 @@ import { searchGames } from '../utils/search'
 export default function MainPage() {
   const { players } = usePlayers()
   const [query, setQuery] = useState('')
-  const results = useMemo(() => searchGames(miniGames, query), [query])
+  // Selalu urut abjad A–Z, juga saat mencari.
+  const results = useMemo(
+    () => [...searchGames(miniGames, query)].sort((a, b) => a.title.localeCompare(b.title, 'id')),
+    [query],
+  )
   const searching = query.trim().length > 0
 
   return (

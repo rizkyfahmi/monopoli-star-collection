@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Move } from 'lucide-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { Vec2 } from './types';
+import { toStageVector } from '../../utils/orientation';
 
 interface VirtualJoystickProps {
   onChange: (vector: Vec2) => void;
@@ -63,8 +64,7 @@ export function VirtualJoystick({
     const centerX = rect.left + rect.width / 2;
     const centerY = rect.top + rect.height / 2;
     const maxDistance = rect.width * 0.27;
-    let dx = clientX - centerX;
-    let dy = clientY - centerY;
+    let { x: dx, y: dy } = toStageVector(clientX - centerX, clientY - centerY);
     const distance = Math.hypot(dx, dy);
     if (distance > maxDistance) {
       dx = (dx / distance) * maxDistance;
