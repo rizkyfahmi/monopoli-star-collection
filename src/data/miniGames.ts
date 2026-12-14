@@ -4,7 +4,7 @@ import type { MiniGame } from '../types'
 /**
  * KATALOG MINI GAME
  * -----------------
- * Tambahkan mini game baru di sini. Lihat src/minigames/README.md untuk caranya.
+ * Tambahkan mini game baru di sini. Kode tiap game ada di folder minigame/<nama-game>/.
  * Halaman utama, pencarian, dan routing akan otomatis menyesuaikan.
  */
 export const miniGames: MiniGame[] = [
@@ -16,7 +16,7 @@ export const miniGames: MiniGame[] = [
     minPlayers: 2,
     maxPlayers: 4,
     emoji: '🔥',
-    component: lazy(() => import('../minigames/trap-arena/TrapArenaGame')),
+    component: lazy(() => import('../../minigame/minigame-1-trap-arena/TrapArenaGame')),
   },
   {
     slug: 'fruit-memory',
@@ -26,6 +26,16 @@ export const miniGames: MiniGame[] = [
     minPlayers: 2,
     maxPlayers: 4,
     emoji: '🍉',
-    component: lazy(() => import('../minigames/fruit-memory/FruitMemoryGame')),
+    component: lazy(() => import('../../minigame/minigame-2-fruit-memory/FruitMemoryGame')),
+  },
+  {
+    slug: 'petak-retak',
+    title: 'Arena Petak Retak',
+    description: 'Lantai coklat makin retak tiap diinjak. Jangan jatuh ke lubang!',
+    keywords: ['petak', 'retak', 'lantai', 'coklat', 'crack', 'arena'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '🟫',
+    component: lazy(() => import('../../minigame/minigame-3-petak-retak/PetakRetakGame')),
   },
 ]

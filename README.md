@@ -1,1 +1,0 @@
-# monopoli-star-collection
