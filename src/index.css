@@ -1,8 +1,11 @@
 @import "tailwindcss";
-@import "./minigames/trap-arena/theme.css";
-@import "./minigames/fruit-memory/theme.css";
-@import "./minigames/ice-drift/theme.css";
-@import "./minigames/neon-territory/theme.css";
+@import "../minigame/minigame-1-trap-arena/theme.css";
+@import "../minigame/minigame-2-fruit-memory/theme.css";
+@import "../minigame/minigame-3-petak-retak/theme.css";
+@import "../minigame/minigame-4-snowball-arena/theme.css";
+@import "../minigame/ice-drift/theme.css";
+@import "../minigame/neon-territory/theme.css";
+@source "../minigame";
 
 @theme {
   --color-ink-950: #0b1220;
