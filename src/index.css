@@ -3,6 +3,9 @@
 @import "../minigame/minigame-2-fruit-memory/theme.css";
 @import "../minigame/minigame-3-petak-retak/theme.css";
 @import "../minigame/minigame-4-snowball-arena/theme.css";
+@import "../minigame/minigame-5-ruang-kuis/theme.css";
+@import "../minigame/ice-drift/theme.css";
+@import "../minigame/neon-territory/theme.css";
 @source "../minigame";
 
 @theme {
@@ -17,6 +20,22 @@
 }
 
 html, body, #root { min-height: 100%; }
+
+/* Tanpa zoom cubit / ketuk dua kali; scroll satu jari tetap boleh di halaman katalog. */
+html { touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+
+/* Dipasang otomatis oleh LandscapeStage saat minigame berjalan: halaman TIDAK bisa di-scroll. */
+html.game-lock,
+html.game-lock body,
+html.game-lock #root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
 body {
   margin: 0;
   background: var(--color-ink-950);
@@ -35,3 +54,4 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-rise { animation: none; }
 }
+

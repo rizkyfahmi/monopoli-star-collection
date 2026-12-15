@@ -14,6 +14,7 @@ import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
 import type {
   GameInput,
   PlayerHudInfo,
@@ -65,6 +66,9 @@ interface SafeInsets {
 
 interface ViewportLayout {
   stickSize: number;
+  /** Jarak analog dari pojok (px), ke samping dan ke atas/bawah. */
+  cornerX: number;
+  cornerY: number;
   safe: SafeInsets;
   boardInsets: SafeInsets;
 }
@@ -97,22 +101,23 @@ const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
-  const stickSize = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
-  const stickGap = 20;
+  const stickSize = scaleStick(Math.round(clamp(Math.min(width, height) * 0.2, 68, 132)));
+  const corner = stickCornerOffset(width, height, stickSize);
+  const stickGap = 12;
   const boardInsets = portrait
     ? {
-        top: safe.top + stickSize + stickGap,
+        top: safe.top + corner.y + stickSize + stickGap,
         right: safe.right,
-        bottom: safe.bottom + stickSize + stickGap,
+        bottom: safe.bottom + corner.y + stickSize + stickGap,
         left: safe.left,
       }
     : {
         top: safe.top + 54,
-        right: safe.right + stickSize + stickGap,
+        right: safe.right + corner.x + stickSize + stickGap,
         bottom: safe.bottom + 10,
-        left: safe.left + stickSize + stickGap,
+        left: safe.left + corner.x + stickSize + stickGap,
       };
-  return { stickSize, safe, boardInsets };
+  return { stickSize, cornerX: corner.x, cornerY: corner.y, safe, boardInsets };
 };
 
 const controlPosition = (
@@ -120,21 +125,20 @@ const controlPosition = (
   layout: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
-  const margin = 8;
   // Mode 2 pemain: joystick P2 pindah ke pojok kanan bawah, mengikuti karakternya.
   if (playerCount === 2 && playerId === 'player-2') {
-    return { right: layout.safe.right + margin, bottom: layout.safe.bottom + margin };
+    return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
   }
   if (playerId === 'player-1') {
-    return { left: layout.safe.left + margin, top: layout.safe.top + margin };
+    return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY };
   }
   if (playerId === 'player-2') {
-    return { right: layout.safe.right + margin, top: layout.safe.top + margin };
+    return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY };
   }
   if (playerId === 'player-3') {
-    return { left: layout.safe.left + margin, bottom: layout.safe.bottom + margin };
+    return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
   }
-  return { right: layout.safe.right + margin, bottom: layout.safe.bottom + margin };
+  return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
 };
 
 const joystickAccent = (player: PlayerHudInfo): string => player.color;
@@ -608,3 +612,4 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+

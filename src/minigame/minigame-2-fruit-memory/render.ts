@@ -1340,3 +1340,4 @@ export class MemoryArenaRenderer {
 
 /** Convenience export for consumers that want to paint fruit outside the arena. */
 export const paintFruit = drawFruitIcon;
+

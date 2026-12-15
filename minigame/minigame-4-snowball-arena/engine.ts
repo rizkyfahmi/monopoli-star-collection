@@ -24,6 +24,8 @@ const BALL_MAX_R = 0.726 * ARENA_SCALE; // bola lebih besar, ikut membesar bersa
 const GROW_PER_SEC = 0.55; // ~1.8s to full
 const MIN_THROW_SIZE = 0.12;
 const THROW_SPEED = 8.2;
+/** Kecepatan bola salju yang dilempar = 40% dari kecepatan semula. Ubah angka ini untuk menyetel. */
+const THROW_SPEED_FACTOR = 0.4;
 const STUN_DURATION = 1.35;
 /** Peluruhan knockback (harus sama dengan applyKnockback) dipakai juga saat terbang keluar pulau. */
 const KNOCK_DECAY = 4.2;
@@ -454,8 +456,8 @@ export class SnowballArenaEngine {
       ownerId: player.id,
       x: player.x + dir.x * spawnDist,
       y: player.y + dir.y * spawnDist,
-      vx: dir.x * (THROW_SPEED + sizeRatio * 1.5),
-      vy: dir.y * (THROW_SPEED + sizeRatio * 1.5),
+      vx: dir.x * (THROW_SPEED + sizeRatio * 1.5) * THROW_SPEED_FACTOR,
+      vy: dir.y * (THROW_SPEED + sizeRatio * 1.5) * THROW_SPEED_FACTOR,
       sizeRatio,
       radius: r,
       alive: true,
@@ -901,5 +903,4 @@ export class SnowballArenaEngine {
     this.state.particles = alive;
   }
 }
-
 

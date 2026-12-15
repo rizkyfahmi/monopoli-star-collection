@@ -1,0 +1,64 @@
+import type { PlayerId, Vec2 } from './types';
+
+/** Semua angka keseimbangan dan tata letak ruangan. Satuan: unit ruangan 16 x 9. */
+
+export const ROOM_W = 16;
+export const ROOM_H = 9;
+
+/** Papan soal besar di bagian atas. */
+export const BOARD = { x: 0.6, y: 0.15, w: 14.8, h: 2.65 } as const;
+/** Papan nilai di atas tiap petak jawaban. */
+export const SIGN = { y: 2.98, h: 1.0 } as const;
+
+export const OPTION_COUNT = 5;
+export const TILE_W = 2.5;
+export const TILE_H = 2.45;
+export const TILE_GAP = 0.45;
+export const TILE_Y = 4.15;
+export const TILE_X0 = (ROOM_W - OPTION_COUNT * TILE_W - (OPTION_COUNT - 1) * TILE_GAP) / 2;
+
+/** Batas atas area yang bisa diinjak. */
+export const FLOOR_TOP = TILE_Y;
+
+/**
+ * Ruangan ini 16 unit lebarnya (minigame 3: 11 petak), jadi 2,8 unit/detik
+ * terlihat sama cepatnya di layar dengan 1,9 petak/detik di minigame 1-3.
+ */
+export const PLAYER_SPEED = 2.8;
+export const PLAYER_RADIUS = 0.45;
+
+export const COUNTDOWN_SECONDS = 3;
+/** Lama animasi ledakan / lantai terbuka sebelum soal berikutnya. */
+export const REVEAL_SECONDS = 2.4;
+export const FALL_SECONDS = 1;
+
+export const VOLUME_STORAGE_KEY = 'quiz-room:volume';
+export const MUSIC_STORAGE_KEY = 'quiz-room:music';
+
+/** Waktu menjawab: soal sulit diberi waktu lebih, lalu makin sempit supaya permainan pasti selesai. */
+export const roundSeconds = (round: number): number => {
+  if (round <= 4) return 9;
+  if (round <= 10) return 10;
+  return Math.max(6, 11 - (round - 10) * 0.5);
+};
+
+export interface PlayerBlueprint {
+  id: PlayerId;
+  name: string;
+  shortName: string;
+  color: string;
+  deepColor: string;
+  outline: string;
+  spawn: Vec2;
+}
+
+/** Posisi awal searah dengan pojok analog masing-masing. */
+export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
+  { id: 'player-1', name: 'Player 1', shortName: 'P1', color: '#FACC15', deepColor: '#A16207', outline: '#FEF9C3', spawn: { x: 6, y: 7.3 } },
+  { id: 'player-2', name: 'Player 2', shortName: 'P2', color: '#3B82F6', deepColor: '#1D4ED8', outline: '#DBEAFE', spawn: { x: 10, y: 7.3 } },
+  { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#EF4444', deepColor: '#B91C1C', outline: '#FEE2E2', spawn: { x: 6, y: 8.35 } },
+  { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7', spawn: { x: 10, y: 8.35 } },
+];
+
+export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id);
+

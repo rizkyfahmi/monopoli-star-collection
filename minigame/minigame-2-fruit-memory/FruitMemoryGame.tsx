@@ -16,6 +16,7 @@ import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
 import type {
   GameEvent,
   MemoryArenaUiState,
@@ -50,6 +51,9 @@ interface SafeInsets {
 
 interface ViewportLayout {
   stickSize: number;
+  /** Jarak analog dari pojok (px), ke samping dan ke atas/bawah. */
+  cornerX: number;
+  cornerY: number;
   safe: SafeInsets;
   boardInsets: SafeInsets;
   portrait: boolean;
@@ -86,23 +90,24 @@ const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
-  const stickSize = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
-  const stickGap = 20;
+  const stickSize = scaleStick(Math.round(clamp(Math.min(width, height) * 0.2, 68, 132)));
+  const corner = stickCornerOffset(width, height, stickSize);
+  const stickGap = 12;
   const boardInsets = portrait
     ? {
-        top: safe.top + stickSize + stickGap,
+        top: safe.top + corner.y + stickSize + stickGap,
         right: safe.right,
-        bottom: safe.bottom + stickSize + stickGap,
+        bottom: safe.bottom + corner.y + stickSize + stickGap,
         left: safe.left,
       }
     : {
         top: safe.top + HUD_TOP_INSET,
         // Never narrower than a flying TV needs on either side of the floor.
-        right: safe.right + Math.max(stickSize + stickGap, Math.round(height * 0.24)),
+        right: safe.right + Math.max(corner.x + stickSize + stickGap, Math.round(height * 0.24)),
         bottom: safe.bottom + 10,
-        left: safe.left + Math.max(stickSize + stickGap, Math.round(height * 0.24)),
+        left: safe.left + Math.max(corner.x + stickSize + stickGap, Math.round(height * 0.24)),
       };
-  return { stickSize, safe, boardInsets, portrait };
+  return { stickSize, cornerX: corner.x, cornerY: corner.y, safe, boardInsets, portrait };
 };
 
 const controlPosition = (
@@ -110,23 +115,22 @@ const controlPosition = (
   layout: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
-  const margin = 8;
   // Mode 2 pemain: joystick P2 di pojok kanan bawah, mengikuti karakternya.
   if (playerCount === 2 && playerId === 'player-2') {
-    return { right: layout.safe.right + margin, bottom: layout.safe.bottom + margin };
+    return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
   }
   if (playerId === 'player-1') {
-    return { left: layout.safe.left + margin, top: layout.safe.top + margin };
+    return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY };
   }
   if (playerId === 'player-2') {
-    return { right: layout.safe.right + margin, top: layout.safe.top + margin };
+    return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY };
   }
   if (playerId === 'player-3') {
-    return { left: layout.safe.left + margin, bottom: layout.safe.bottom + margin };
+    return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
   }
   return {
-    right: layout.safe.right + margin,
-    bottom: layout.safe.bottom + margin,
+    right: layout.safe.right + layout.cornerX,
+    bottom: layout.safe.bottom + layout.cornerY,
   };
 };
 
@@ -708,3 +712,4 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     </main>
   );
 }
+

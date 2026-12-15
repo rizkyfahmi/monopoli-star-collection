@@ -606,3 +606,4 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+

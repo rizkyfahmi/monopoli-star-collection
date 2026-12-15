@@ -16,3 +16,4 @@ export default function EmptyState({ icon: Icon, title, children }: Props) {
     </div>
   )
 }
+

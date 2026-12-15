@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { isStageRotated, useViewportValue } from '../utils/orientation'
 
@@ -10,6 +11,22 @@ const readStage = (): string =>
  */
 export default function LandscapeStage({ children }: { children: ReactNode }) {
   const rotated = useViewportValue(readStage)
+
+  // Selama minigame tampil: halaman tidak bisa di-scroll dan layar dicoba dikunci landscape.
+  useEffect(() => {
+    document.documentElement.classList.add('game-lock')
+    const orientation = window.screen.orientation as ScreenOrientation & {
+      lock?: (type: string) => Promise<void>
+    }
+    orientation?.lock?.('landscape')?.catch(() => {
+      /* Tidak didukung / bukan layar penuh: LandscapeStage memutar tampilan sendiri. */
+    })
+    return () => {
+      document.documentElement.classList.remove('game-lock')
+      orientation?.unlock?.()
+    }
+  }, [])
+
   let style: CSSProperties = { inset: 0 }
   if (rotated) {
     const [width, height] = rotated.split('x').map(Number)
@@ -23,8 +40,9 @@ export default function LandscapeStage({ children }: { children: ReactNode }) {
     }
   }
   return (
-    <div className="fixed z-50 overflow-hidden" style={style}>
+    <div className="fixed z-50 select-none overflow-hidden overscroll-none touch-none" style={style}>
       {children}
     </div>
   )
 }
+

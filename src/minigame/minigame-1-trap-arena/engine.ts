@@ -1511,3 +1511,4 @@ export class TrapArenaEngine {
     this.state.particles = alive;
   }
 }
+

@@ -19,3 +19,4 @@ export function writePlayers(value: number | null): void {
     /* localStorage bisa tidak tersedia (mode privat); state di memori tetap berjalan. */
   }
 }
+
