@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "./minigames/trap-arena/theme.css";
 @import "./minigames/fruit-memory/theme.css";
+@import "./minigames/ice-drift/theme.css";
+@import "./minigames/neon-territory/theme.css";
 
 @theme {
   --color-ink-950: #0b1220;
@@ -13,7 +15,12 @@
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-html, body, #root { min-height: 100%; }
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
   background: var(--color-ink-950);
@@ -24,11 +31,23 @@ body {
 }
 
 @keyframes rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
-.animate-rise { animation: rise 0.28s ease-out both; }
+
+.animate-rise {
+  animation: rise 0.28s ease-out both;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-rise { animation: none; }
+  .animate-rise {
+    animation: none;
+  }
 }
