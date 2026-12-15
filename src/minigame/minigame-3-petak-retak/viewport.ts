@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
-import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { getStageSize, toStageInsets } from '../../utils/orientation';
 
 export interface SafeInsets {
   top: number;

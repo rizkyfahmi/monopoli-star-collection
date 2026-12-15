@@ -38,4 +38,14 @@ export const miniGames: MiniGame[] = [
     emoji: '🟫',
     component: lazy(() => import('../../minigame/minigame-3-petak-retak/PetakRetakGame')),
   },
+  {
+    slug: 'snowball-arena',
+    title: 'Arena Bola Salju',
+    description: 'Gulung bola salju, lempar lawan, dan dorong mereka keluar arena es!',
+    keywords: ['salju', 'snow', 'snowball', 'bola', 'arena', 'dorong', 'lempar'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '❄️',
+    component: lazy(() => import('../../minigame/minigame-4-snowball-arena/SnowballArenaGame')),
+  },
 ]

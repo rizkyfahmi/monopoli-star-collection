@@ -12,10 +12,10 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { MiniGameProps } from '../../src/types';
+import type { MiniGameProps } from '../../types';
 import { RematchBanner } from '../RematchBanner';
 import { VirtualJoystick } from './VirtualJoystick';
-import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { getStageSize, toStageInsets } from '../../utils/orientation';
 import type {
   GameEvent,
   MemoryArenaUiState,

@@ -1,4 +1,4 @@
-import type { MiniGameProps } from '../../src/types'
+import type { MiniGameProps } from '../../types'
 
 /**
  * TEMPLATE mini game (tidak terdaftar di katalog).

@@ -2,7 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Move } from 'lucide-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { Vec2 } from './types';
-import { toStageVector } from '../../src/utils/orientation';
+import { toStageVector } from '../../utils/orientation';
 
 interface VirtualJoystickProps {
   onChange: (vector: Vec2) => void;

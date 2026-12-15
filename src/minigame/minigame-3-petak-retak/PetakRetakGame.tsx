@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { MiniGameProps } from '../../src/types';
+import type { MiniGameProps } from '../../types';
 import { RematchBanner } from '../RematchBanner';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
