@@ -1,0 +1,10 @@
+.dark-maze {
+  background:
+    radial-gradient(circle at 20% 10%, rgba(120, 78, 32, 0.28), transparent 36%),
+    #100c0a;
+  color: #f3e6cf;
+}
+
+.dark-maze button {
+  touch-action: manipulation;
+}

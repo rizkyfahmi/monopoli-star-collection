@@ -78,4 +78,14 @@ export const miniGames: MiniGame[] = [
     emoji: '🏎️',
     component: lazy(() => import('../../minigame/neon-territory')),
   },
+  {
+    slug: 'dark-maze',
+    title: 'Dark Maze',
+    description: 'Jelajahi reruntuhan bawah tanah yang gelap, ambil peti harta, lalu cari pintu keluar.',
+    keywords: ['maze', 'labirin', 'gelap', 'harta', 'treasure', 'dark', 'ruins'],
+    minPlayers: 1,
+    maxPlayers: 4,
+    emoji: '🕯️',
+    component: lazy(() => import('../../minigame/minigame-6-darkmaze/src/game')),
+  },
 ]

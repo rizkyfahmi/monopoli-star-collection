@@ -6,6 +6,7 @@
 @import "../minigame/minigame-5-ruang-kuis/theme.css";
 @import "../minigame/ice-drift/theme.css";
 @import "../minigame/neon-territory/theme.css";
+@import "../minigame/minigame-6-darkmaze/src/game/theme.css";
 @source "../minigame";
 
 @theme {
