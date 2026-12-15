@@ -16,6 +16,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
 import { NeonTerritoryAudio } from './audio';
 import { createDefaultMoves, NeonTerritoryEngine } from './engine';
 import { NeonTerritoryRenderer } from './render';
@@ -47,6 +48,9 @@ interface SafeInsets {
 
 interface ViewportLayout {
   stickSize: number;
+  /** Jarak analog dari pojok (px), ke samping dan ke atas/bawah. */
+  cornerX: number;
+  cornerY: number;
   safe: SafeInsets;
   boardInsets: SafeInsets;
 }
@@ -95,22 +99,23 @@ const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
-  const stickSize = Math.round(clamp(Math.min(width, height) * 0.2, 68, 124));
-  const stickGap = 14;
+  const stickSize = scaleStick(Math.round(clamp(Math.min(width, height) * 0.2, 68, 124)));
+  const corner = stickCornerOffset(width, height, stickSize);
+  const stickGap = 10;
   const boardInsets = portrait
     ? {
-        top: safe.top + stickSize + stickGap + 30,
+        top: safe.top + corner.y + stickSize + stickGap + 30,
         right: safe.right + 8,
-        bottom: safe.bottom + stickSize + stickGap + 30,
+        bottom: safe.bottom + corner.y + stickSize + stickGap + 30,
         left: safe.left + 8,
       }
     : {
         top: safe.top + 18,
-        right: safe.right + stickSize + stickGap,
+        right: safe.right + corner.x + stickSize + stickGap,
         bottom: safe.bottom + 18,
-        left: safe.left + stickSize + stickGap,
+        left: safe.left + corner.x + stickSize + stickGap,
       };
-  return { stickSize, safe, boardInsets };
+  return { stickSize, cornerX: corner.x, cornerY: corner.y, safe, boardInsets };
 };
 
 const getPlayerCorner = (playerId: PlayerId, playerCount: number): CornerSlot => {
@@ -125,16 +130,15 @@ const getPlayerCorner = (playerId: PlayerId, playerCount: number): CornerSlot =>
 };
 
 const controlPosition = (corner: CornerSlot, layout: ViewportLayout): CSSProperties => {
-  const margin = 8;
   switch (corner) {
     case 'top-left':
-      return { left: layout.safe.left + margin, top: layout.safe.top + margin };
+      return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY };
     case 'top-right':
-      return { right: layout.safe.right + margin, top: layout.safe.top + margin };
+      return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY };
     case 'bottom-left':
-      return { left: layout.safe.left + margin, bottom: layout.safe.bottom + margin };
+      return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
     case 'bottom-right':
-      return { right: layout.safe.right + margin, bottom: layout.safe.bottom + margin };
+      return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
   }
 };
 
@@ -810,3 +814,4 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+

@@ -12,6 +12,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
 import { IceDriftAudio } from './audio';
 import { createDefaultMoves, IceDriftEngine } from './engine';
 import { IceDriftRenderer } from './render';
@@ -46,6 +47,9 @@ interface ViewportLayout {
   height: number;
   stickSize: number;
   margin: number;
+  /** Jarak analog dari pojok (px), ke samping dan ke atas/bawah. */
+  cornerX: number;
+  cornerY: number;
   compact: boolean;
   portrait: boolean;
   safe: SafeInsets;
@@ -108,14 +112,17 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
     (shortSide <= 520 ||
       (isTouch && shortSide <= 560 && longSide / Math.max(1, shortSide) >= 1.5));
 
-  const stickSize = isPhone
-    ? Math.round(clamp(shortSide * 0.3, 102, 134))
-    : Math.round(clamp(shortSide * 0.22, 128, 176));
+  const stickSize = scaleStick(
+    isPhone
+      ? Math.round(clamp(shortSide * 0.3, 102, 134))
+      : Math.round(clamp(shortSide * 0.22, 128, 176)),
+  );
   const margin = compact ? 6 : 10;
+  const corner = stickCornerOffset(width, height, stickSize);
 
   let boardInsets: SafeInsets;
   if (portrait) {
-    const controlReserve = margin + stickSize + 36;
+    const controlReserve = corner.y + stickSize + 36;
     boardInsets = {
       top: safe.top + controlReserve,
       right: safe.right + 8,
@@ -124,8 +131,8 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
     };
   } else if (isPhone) {
     // Expand the circuit outward until its outer edges slightly touch the corner analog rings.
-    const touchOverlap = Math.round(stickSize * 0.24);
-    const sideInset = Math.max(4, margin + stickSize - touchOverlap);
+    const touchOverlap = Math.round(stickSize * 0.36);
+    const sideInset = Math.max(4, corner.x + stickSize - touchOverlap);
     boardInsets = {
       top: safe.top + 5,
       right: safe.right + sideInset,
@@ -134,7 +141,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
     };
   } else {
     const vertPad = Math.round(clamp(height * 0.014, 8, 14));
-    const sideInset = Math.round((margin + stickSize) * 0.82);
+    const sideInset = Math.round((corner.x + stickSize) * 0.82);
     boardInsets = {
       top: safe.top + vertPad,
       right: safe.right + sideInset,
@@ -143,7 +150,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
     };
   }
 
-  return { width, height, stickSize, margin, compact, portrait, safe, boardInsets };
+  return { width, height, stickSize, margin, cornerX: corner.x, cornerY: corner.y, compact, portrait, safe, boardInsets };
 };
 
 const getPlayerCorner = (playerId: PlayerId, playerCount: number): CornerSlot => {
@@ -158,31 +165,31 @@ const getPlayerCorner = (playerId: PlayerId, playerCount: number): CornerSlot =>
 };
 
 const controlPosition = (corner: CornerSlot, layout: ViewportLayout): CSSProperties => {
-  const { margin } = layout;
+  const { cornerX, cornerY } = layout;
   switch (corner) {
     case 'top-left':
-      return { left: layout.safe.left + margin, top: layout.safe.top + margin };
+      return { left: layout.safe.left + cornerX, top: layout.safe.top + cornerY };
     case 'top-right':
-      return { right: layout.safe.right + margin, top: layout.safe.top + margin };
+      return { right: layout.safe.right + cornerX, top: layout.safe.top + cornerY };
     case 'bottom-left':
-      return { left: layout.safe.left + margin, bottom: layout.safe.bottom + margin };
+      return { left: layout.safe.left + cornerX, bottom: layout.safe.bottom + cornerY };
     case 'bottom-right':
-      return { right: layout.safe.right + margin, bottom: layout.safe.bottom + margin };
+      return { right: layout.safe.right + cornerX, bottom: layout.safe.bottom + cornerY };
   }
 };
 
 const scoreBadgePosition = (corner: CornerSlot, layout: ViewportLayout): CSSProperties => {
-  const { margin, stickSize, compact, safe } = layout;
-  const offset = margin + stickSize + (compact ? 4 : 8);
+  const { cornerX, cornerY, stickSize, compact, safe } = layout;
+  const offset = cornerY + stickSize + (compact ? 4 : 8);
   switch (corner) {
     case 'top-left':
-      return { left: safe.left + margin, top: safe.top + offset };
+      return { left: safe.left + cornerX, top: safe.top + offset };
     case 'top-right':
-      return { right: safe.right + margin, top: safe.top + offset };
+      return { right: safe.right + cornerX, top: safe.top + offset };
     case 'bottom-left':
-      return { left: safe.left + margin, bottom: safe.bottom + offset };
+      return { left: safe.left + cornerX, bottom: safe.bottom + offset };
     case 'bottom-right':
-      return { right: safe.right + margin, bottom: safe.bottom + offset };
+      return { right: safe.right + cornerX, bottom: safe.bottom + offset };
   }
 };
 
@@ -821,3 +828,4 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+

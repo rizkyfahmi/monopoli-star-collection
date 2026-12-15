@@ -12,3 +12,4 @@ export default function TemplateGame({ players }: MiniGameProps) {
     </div>
   )
 }
+

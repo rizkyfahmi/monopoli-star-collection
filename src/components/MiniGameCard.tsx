@@ -30,3 +30,4 @@ export default function MiniGameCard({ game, players }: { game: MiniGame; player
     </Link>
   )
 }
+

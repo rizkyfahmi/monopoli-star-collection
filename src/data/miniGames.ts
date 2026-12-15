@@ -49,6 +49,16 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-4-snowball-arena/SnowballArenaGame')),
   },
   {
+    slug: 'ruang-kuis',
+    title: 'Ruang Kuis Maut',
+    description: 'Hitung cepat! Berdiri di petak jawaban yang benar sebelum lantai terbuka.',
+    keywords: ['kuis', 'quiz', 'matematika', 'hitung', 'soal', 'jurang', 'ledakan'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '🧮',
+    component: lazy(() => import('../../minigame/minigame-5-ruang-kuis/RuangKuisGame')),
+  },
+  {
     slug: 'ice-drift',
     title: 'Ice Drift Race',
     description: 'Balapan adu cepat di sirkuit es super licin! Pembalap pertama yang menyelesaikan 4 putaran menang.',

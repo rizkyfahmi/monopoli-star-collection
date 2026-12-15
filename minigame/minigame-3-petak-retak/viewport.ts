@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
 
 export interface SafeInsets {
   top: number;
@@ -11,6 +12,9 @@ export interface SafeInsets {
 
 export interface ViewportLayout {
   stickSize: number;
+  /** Jarak analog dari pojok (px), ke samping dan ke atas/bawah. */
+  cornerX: number;
+  cornerY: number;
   safe: SafeInsets;
   boardInsets: SafeInsets;
   /** Hanya terjadi di komputer dengan jendela yang tinggi. */
@@ -40,10 +44,13 @@ const readSafeArea = (): SafeInsets => {
 export const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
-  const stickSize = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
-  const side = stickSize + 16;
+  const stickSize = scaleStick(Math.round(clamp(Math.min(width, height) * 0.2, 68, 132)));
+  const corner = stickCornerOffset(width, height, stickSize);
+  const side = corner.x + stickSize + 12;
   return {
     stickSize,
+    cornerX: corner.x,
+    cornerY: corner.y,
     safe,
     portrait: height > width,
     boardInsets: {
@@ -58,14 +65,14 @@ export const computeLayout = (): ViewportLayout => {
 /** P1 kiri atas, P2 kanan atas, P3 kiri bawah, P4 kanan bawah. */
 export const controlPosition = (
   playerId: PlayerId,
-  { safe }: ViewportLayout,
+  { safe, cornerX, cornerY }: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
-  const margin = 8;
   const left = playerId === 'player-1' || playerId === 'player-3';
   const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return {
-    ...(left ? { left: safe.left + margin } : { right: safe.right + margin }),
-    ...(top ? { top: safe.top + margin } : { bottom: safe.bottom + margin }),
+    ...(left ? { left: safe.left + cornerX } : { right: safe.right + cornerX }),
+    ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
+

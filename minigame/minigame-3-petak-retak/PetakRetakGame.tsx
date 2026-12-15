@@ -314,3 +314,4 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+

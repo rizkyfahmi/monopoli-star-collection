@@ -1351,4 +1351,3 @@ export class SnowballArenaRenderer {
   }
 }
 
-

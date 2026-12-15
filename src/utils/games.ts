@@ -15,3 +15,4 @@ export function playerRangeLabel(game: MiniGame): string | null {
 export function supportsPlayers(game: MiniGame, players: number): boolean {
   return (!game.minPlayers || players >= game.minPlayers) && (!game.maxPlayers || players <= game.maxPlayers)
 }
+

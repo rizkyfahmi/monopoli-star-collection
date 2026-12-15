@@ -608,3 +608,4 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+

@@ -405,3 +405,4 @@ export class ArenaEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+
