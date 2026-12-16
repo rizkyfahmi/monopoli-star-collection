@@ -6,6 +6,8 @@
 @import "../minigame/minigame-5-ruang-kuis/theme.css";
 @import "../minigame/ice-drift/theme.css";
 @import "../minigame/neon-territory/theme.css";
+@import "../minigame/prison-escape/theme.css";
+@import "../minigame/hungry-hippos/theme.css";
 @source "../minigame";
 
 @theme {
