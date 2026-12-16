@@ -1,15 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Dices, SearchX } from 'lucide-react'
 import SearchBar from '../components/SearchBar'
 import MiniGameCard from '../components/MiniGameCard'
+import GameDialog from '../components/GameDialog'
 import EmptyState from '../components/EmptyState'
 import { miniGames } from '../data/miniGames'
 import { usePlayers } from '../hooks/usePlayers'
+import type { MiniGame } from '../types'
 import { searchGames } from '../utils/search'
 
 export default function MainPage() {
   const { players } = usePlayers()
   const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState<MiniGame | null>(null)
+  const closeDialog = useCallback(() => setSelected(null), [])
   // Selalu urut abjad A–Z, juga saat mencari.
   const results = useMemo(
     () => [...searchGames(miniGames, query)].sort((a, b) => a.title.localeCompare(b.title, 'id')),
@@ -35,14 +39,15 @@ export default function MainPage() {
           <p className="text-sm text-slate-400">
             {searching ? `${results.length} hasil` : `${results.length} mini game tersedia`}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             {results.map((game) => (
-              <MiniGameCard key={game.slug} game={game} players={players ?? 0} />
+              <MiniGameCard key={game.slug} game={game} players={players ?? 0} onOpen={setSelected} />
             ))}
           </div>
         </section>
       )}
+
+      {selected && <GameDialog game={selected} players={players ?? 0} onClose={closeDialog} />}
     </div>
   )
 }
-

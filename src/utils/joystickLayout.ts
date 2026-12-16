@@ -28,3 +28,28 @@ export const stickCornerOffset = (
     y: Math.round(Math.max(8, Math.min(STICK_CORNER_OFFSET, maxY))),
   }
 }
+
+/** Transparansi analog: sangat tipis tapi tetap terlihat. */
+export const STICK_OPACITY_IDLE = 0.28
+export const STICK_OPACITY_ACTIVE = 0.5
+export const STICK_OPACITY_DISABLED = 0.14
+
+/**
+ * Ukuran analog standar semua minigame (mengikuti Ice Drift Race, sudah termasuk STICK_SCALE).
+ * HP landscape: 30% sisi pendek layar; tablet/desktop: 22%.
+ */
+export const stickSizeFor = (width: number, height: number): number => {
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v))
+  const portrait = height > width
+  const shortSide = Math.min(width, height)
+  const longSide = Math.max(width, height)
+  const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+  const isPhone =
+    !portrait &&
+    (shortSide <= 520 || (isTouch && shortSide <= 560 && longSide / Math.max(1, shortSide) >= 1.5))
+  return scaleStick(
+    isPhone
+      ? Math.round(clamp(shortSide * 0.3, 102, 134))
+      : Math.round(clamp(shortSide * 0.22, 128, 176)),
+  )
+}

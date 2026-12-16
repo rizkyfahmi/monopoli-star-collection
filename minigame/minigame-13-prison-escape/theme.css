@@ -1,0 +1,70 @@
+.prison-escape {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.prison-escape .font-display {
+  font-family: 'Bricolage Grotesque', 'Space Grotesk', system-ui, sans-serif;
+}
+
+.prison-escape button {
+  cursor: pointer;
+}
+
+.prison-escape input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #091322;
+  border-radius: 9999px;
+  background: #facc15;
+}
+
+.prison-escape input[type='range']::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #091322;
+  border-radius: 9999px;
+  background: #facc15;
+}
+
+@keyframes prison-countdown-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes prison-banner-in {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.92) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(-2deg);
+  }
+}
+
+.prison-escape .animate-countdown-pop {
+  animation: prison-countdown-pop 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.prison-escape .animate-banner-in {
+  animation: prison-banner-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prison-escape .animate-countdown-pop,
+  .prison-escape .animate-banner-in {
+    animation: none;
+  }
+}
