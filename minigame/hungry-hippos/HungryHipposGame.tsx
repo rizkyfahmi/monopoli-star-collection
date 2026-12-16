@@ -1,5 +1,4 @@
 import {
-  Bot,
   Crown,
   Flame,
   Menu as MenuIcon,
@@ -138,23 +137,13 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
 };
 
 /**
- * Corner placement matching the 4 diagonal Hippos around the stone oasis pond:
- * - P1 Terracotta Orange : Bottom-Left
- * - P2 Golden Ochre      : Bottom-Right
- * - P3 Forest Green      : Top-Left
- * - P4 Rose Pink         : Top-Right
+ * Corner placement matching each active Hippo's physical diagonal seat around the stone oasis pond.
  */
-const getHippoCorner = (id: HippoId): CornerSlot => {
-  switch (id) {
-    case 'hippo-1':
-      return 'bottom-left';
-    case 'hippo-2':
-      return 'bottom-right';
-    case 'hippo-3':
-      return 'top-left';
-    case 'hippo-4':
-      return 'top-right';
+const getHippoCorner = (hippo: Pick<HippoHudInfo, 'seatDirX' | 'seatDirY'>): CornerSlot => {
+  if (hippo.seatDirY < 0) {
+    return hippo.seatDirX < 0 ? 'top-left' : 'top-right';
   }
+  return hippo.seatDirX < 0 ? 'bottom-left' : 'bottom-right';
 };
 
 const formatClock = (seconds: number): string => {
@@ -514,9 +503,10 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
   const secondsLeft = Math.max(0, Math.ceil(ui.timeLeft));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
-  // Order podium visually as [2nd, 1st, 3rd] for classic podium display!
+  // Order podium visually as [2nd, 1st] (2P) or [2nd, 1st, 3rd] (3-4P) for classic podium display!
   const podiumTop3 = useMemo(() => {
     const s = ui.standings;
+    if (s.length === 2) return [s[1], s[0]];
     if (s.length < 3) return s;
     return [s[1], s[0], s[2]];
   }, [ui.standings]);
@@ -593,20 +583,17 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         </div>
       </div>
 
-      {/* 4 Corner Player/Bot HUD Cards (with Avatar, Score, Stamina Bar & Direct Tap-to-Chomp for Humans!) */}
+      {/* Active Player Corner HUD Cards (with Avatar, Score, Stamina Bar & Direct Tap-to-Chomp!) */}
       {ui.hippos.map((hippo: HippoHudInfo) => {
-        const corner = getHippoCorner(hippo.id);
+        const corner = getHippoCorner(hippo);
         const isRight = corner === 'top-right' || corner === 'bottom-right';
         const pressed = pressedPads[hippo.id];
         const staminaPct = Math.round((hippo.stamina / hippo.maxStamina) * 100);
-        const isInteractive = !hippo.isBot && isPlaying;
         const barColor = hippo.frozen
           ? '#38BDF8'
           : hippo.exhausted
             ? '#EF4444'
             : hippo.color;
-
-        const AvatarIcon = hippo.isBot ? Bot : User;
 
         const cardBody = (
           <div
@@ -625,17 +612,13 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
             }}
           >
             {/* Avatar Ring Badge */}
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white/85 shadow-inner sm:h-11 sm:w-11"
+            <div
+              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white/85 shadow-inner sm:h-11 sm:w-11"
               style={{
                 background: `radial-gradient(circle at 32% 28%, ${hippo.lightColor}, ${hippo.color} 60%, ${hippo.deepColor})`,
               }}
             >
-              <AvatarIcon size={20} className="text-white drop-shadow" />
-              {hippo.isBot ? (
-                <span className="absolute -bottom-1.5 rounded bg-slate-950/95 px-1 py-px text-[7px] font-black uppercase tracking-wider text-white ring-1 ring-white/40">
-                  BOT
-                </span>
-              ) : null}
+              <User size={20} className="text-white drop-shadow" />
             </div>
 
             {/* Name, Score & Glowing Stamina Meter */}
@@ -647,7 +630,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
                 ].join(' ')}
               >
                 <span className="truncate text-[10px] font-extrabold uppercase tracking-wider text-white/95 sm:text-[11px]">
-                  {hippo.shortName} {hippo.isBot ? `(${hippo.name.toUpperCase()})` : '(YOU)'}
+                  {hippo.shortName} · {hippo.name}
                 </span>
                 <span className="font-mono text-lg font-black leading-none text-white tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.65)] sm:text-xl">
                   {hippo.score}
@@ -665,20 +648,18 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
                 />
               </div>
 
-              {!hippo.isBot ? (
-                <div
-                  className={[
-                    'mt-0.5 flex items-center text-[8px] font-extrabold uppercase tracking-wider text-amber-100/90',
-                    isRight ? 'justify-start' : 'justify-end',
-                  ].join(' ')}
-                >
-                  {hippo.frozen
-                    ? '❄️ BEKU 1,5D'
-                    : hippo.exhausted
-                      ? '💫 LELAH 1,5D'
-                      : `[${KEY_HINT_LABEL[hippo.id]}]`}
-                </div>
-              ) : null}
+              <div
+                className={[
+                  'mt-0.5 flex items-center text-[8px] font-extrabold uppercase tracking-wider text-amber-100/90',
+                  isRight ? 'justify-start' : 'justify-end',
+                ].join(' ')}
+              >
+                {hippo.frozen
+                  ? '❄️ BEKU 1,5D'
+                  : hippo.exhausted
+                    ? '💫 LELAH 1,5D'
+                    : `[${KEY_HINT_LABEL[hippo.id]}]`}
+              </div>
             </div>
           </div>
         );
@@ -689,25 +670,21 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
             className="absolute z-20"
             style={cornerPositionStyle(corner, layout)}
           >
-            {hippo.isBot ? (
-              cardBody
-            ) : (
-              <button
-                type="button"
-                onPointerDown={makePadPointerDown(hippo.id)}
-                onPointerUp={makePadPointerUp(hippo.id)}
-                onPointerCancel={makePadPointerUp(hippo.id)}
-                onPointerLeave={makePadPointerUp(hippo.id)}
-                disabled={!isInteractive}
-                aria-label={`Tombol makan ${hippo.name}`}
-                className={[
-                  'block touch-none rounded-2xl text-left focus:outline-none',
-                  !isPlaying ? 'pointer-events-none opacity-85' : 'cursor-pointer',
-                ].join(' ')}
-              >
-                {cardBody}
-              </button>
-            )}
+            <button
+              type="button"
+              onPointerDown={makePadPointerDown(hippo.id)}
+              onPointerUp={makePadPointerUp(hippo.id)}
+              onPointerCancel={makePadPointerUp(hippo.id)}
+              onPointerLeave={makePadPointerUp(hippo.id)}
+              disabled={!isPlaying}
+              aria-label={`Tombol makan ${hippo.name}`}
+              className={[
+                'block touch-none rounded-2xl text-left focus:outline-none',
+                !isPlaying ? 'pointer-events-none opacity-85' : 'cursor-pointer',
+              ].join(' ')}
+            >
+              {cardBody}
+            </button>
           </div>
         );
       })}

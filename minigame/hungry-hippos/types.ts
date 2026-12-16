@@ -9,8 +9,6 @@ export type HippoId = 'hippo-1' | 'hippo-2' | 'hippo-3' | 'hippo-4';
 
 export type HippoSide = 'left' | 'right' | 'top' | 'bottom';
 
-export type BotSkill = 'aggressive' | 'balanced' | 'relaxed';
-
 export type GamePhase = 'INTRO' | 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
 
 export type BallKind = 'normal' | 'golden' | 'bomb';
@@ -79,9 +77,6 @@ export interface HippoPlayer {
   side: HippoSide;
   name: string;
   shortName: string;
-  isBot: boolean;
-  botSkill: BotSkill;
-  botReactionTimer: number;
   color: string;
   deepColor: string;
   lightColor: string;
@@ -114,11 +109,11 @@ export interface HippoHudInfo {
   side: HippoSide;
   name: string;
   shortName: string;
-  isBot: boolean;
-  botSkill: BotSkill;
   color: string;
   deepColor: string;
   lightColor: string;
+  seatDirX: number;
+  seatDirY: number;
   score: number;
   stamina: number;
   maxStamina: number;
@@ -131,7 +126,6 @@ export interface HippoStanding {
   rank: number;
   name: string;
   shortName: string;
-  isBot: boolean;
   color: string;
   deepColor: string;
   lightColor: string;
@@ -144,7 +138,7 @@ export interface HippoStanding {
 
 export interface HungryHipposUiState {
   phase: GamePhase;
-  humanCount: number;
+  playerCount: number;
   countdown: number;
   goFlash: number;
   timeLeft: number;
@@ -174,7 +168,7 @@ export type GameEvent =
 export interface GameState {
   phase: GamePhase;
   phaseBeforePause: GamePhase | null;
-  humanCount: number;
+  playerCount: number;
   pondRadius: number;
   countdown: number;
   goFlash: number;

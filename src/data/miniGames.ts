@@ -98,4 +98,14 @@ export const miniGames: MiniGame[] = [
     emoji: '🦛',
     component: lazy(() => import('../../minigame/hungry-hippos/HungryHipposGame')),
   },
+  {
+    slug: 'gangsing-arena',
+    title: 'Gangsing Arena',
+    description: 'Adu benturan gangsing berputar di arena oktagon luar angkasa! Dorong lawan ke duri dinding dan jadilah gangsing terakhir yang bertahan!',
+    keywords: ['gangsing', 'gasing', 'beyblade', 'spinning top', 'arena', 'oktagon', 'brawler', 'duri'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '🌀',
+    component: lazy(() => import('../../minigame/gangsing-arena/GangsingArenaGame')),
+  },
 ]

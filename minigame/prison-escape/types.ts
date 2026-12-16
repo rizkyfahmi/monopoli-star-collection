@@ -144,7 +144,6 @@ export interface Player {
   explorerClass: ExplorerClass;
   name: string;
   shortName: string;
-  isBot: boolean;
   color: string;
   deepColor: string;
   outline: string;
@@ -165,15 +164,12 @@ export interface Player {
   actionTimer: number;
   laserZapCooldown: number;
   stepPhase: number;
-  botPath: Vec2[];
-  botThinkTimer: number;
 }
 
 export interface PlayerHudInfo {
   id: PlayerId;
   name: string;
   shortName: string;
-  isBot: boolean;
   color: string;
   deepColor: string;
   outline: string;
@@ -188,7 +184,6 @@ export interface PrisonEscapeStanding {
   id: PlayerId;
   name: string;
   shortName: string;
-  isBot: boolean;
   color: string;
   outline: string;
   hasKey: boolean;

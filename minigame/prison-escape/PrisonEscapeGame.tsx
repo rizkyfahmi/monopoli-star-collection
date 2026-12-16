@@ -586,8 +586,6 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
   const winnerOutline = winner?.outline ?? '#FEF08A';
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
-  const humanPlayers = ui.players.filter((player) => !player.isBot);
-
   return (
     <main
       ref={mainRef}
@@ -624,8 +622,8 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
         </button>
       </div>
 
-      {/* Multi-Touch Virtual Joysticks for Human Players Only */}
-      {humanPlayers.map((player: PlayerHudInfo) => {
+      {/* Multi-Touch Virtual Joysticks for Active Players */}
+      {ui.players.map((player: PlayerHudInfo) => {
         const corner = getPlayerCorner(player.id);
         return (
           <div

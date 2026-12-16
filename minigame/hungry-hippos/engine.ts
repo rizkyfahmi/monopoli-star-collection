@@ -1,7 +1,6 @@
 import type {
   Ball,
   BallKind,
-  BotSkill,
   CornerLauncher,
   GameEvent,
   GameState,
@@ -60,10 +59,8 @@ const INV_SQRT2 = Math.SQRT1_2;
 interface HippoSlotBlueprint {
   id: HippoId;
   side: HippoSide;
-  humanName: string;
-  botName: string;
+  name: string;
   shortName: string;
-  defaultBotSkill: BotSkill;
   color: string;
   deepColor: string;
   lightColor: string;
@@ -74,7 +71,7 @@ interface HippoSlotBlueprint {
 /**
  * 4 Sculpted Mechanical Hippos seated at the 4 diagonal corners of the stone oasis pond:
  * - P1 Terracotta Orange (Bottom-Left)
- * - P2 Golden Ochre      (Bottom-Right)
+ * - P2 Golden Ochre      (Bottom-Right; moves to Top-Right diagonal in 2-player mode)
  * - P3 Forest Green      (Top-Left)
  * - P4 Rose Pink         (Top-Right)
  */
@@ -82,10 +79,8 @@ export const HIPPO_BLUEPRINTS: readonly HippoSlotBlueprint[] = [
   {
     id: 'hippo-1',
     side: 'bottom',
-    humanName: 'Pemain 1',
-    botName: 'Bot Normal',
+    name: 'Pemain 1',
     shortName: 'P1',
-    defaultBotSkill: 'balanced',
     color: '#E06322',
     deepColor: '#8C320B',
     lightColor: '#FDBA74',
@@ -95,10 +90,8 @@ export const HIPPO_BLUEPRINTS: readonly HippoSlotBlueprint[] = [
   {
     id: 'hippo-2',
     side: 'right',
-    humanName: 'Pemain 2',
-    botName: 'Bot Hard',
+    name: 'Pemain 2',
     shortName: 'P2',
-    defaultBotSkill: 'aggressive',
     color: '#DFAD32',
     deepColor: '#8A6210',
     lightColor: '#FEF08A',
@@ -108,10 +101,8 @@ export const HIPPO_BLUEPRINTS: readonly HippoSlotBlueprint[] = [
   {
     id: 'hippo-3',
     side: 'left',
-    humanName: 'Pemain 3',
-    botName: 'Bot Hard',
+    name: 'Pemain 3',
     shortName: 'P3',
-    defaultBotSkill: 'aggressive',
     color: '#3D8C36',
     deepColor: '#1E521A',
     lightColor: '#BBF7D0',
@@ -121,10 +112,8 @@ export const HIPPO_BLUEPRINTS: readonly HippoSlotBlueprint[] = [
   {
     id: 'hippo-4',
     side: 'top',
-    humanName: 'Pemain 4',
-    botName: 'Bot Normal',
+    name: 'Pemain 4',
     shortName: 'P4',
-    defaultBotSkill: 'balanced',
     color: '#D85B8E',
     deepColor: '#88234E',
     lightColor: '#FBCFE8',
@@ -139,7 +128,7 @@ const clamp = (value: number, min: number, max: number): number =>
 export class HungryHipposEngine {
   state: GameState;
 
-  private humanCount: number;
+  private readonly playerCount: number;
   private pendingEvents: GameEvent[] = [];
   private queuedTriggers: Set<HippoId> = new Set();
   private nextBallId = 1;
@@ -151,7 +140,7 @@ export class HungryHipposEngine {
   private lastUrgentSecond = 6;
 
   constructor(initialPlayers: number, startWithIntro = true) {
-    this.humanCount = clamp(Math.round(initialPlayers) || 2, 1, 4);
+    this.playerCount = clamp(Math.round(initialPlayers) || 2, 2, 4);
     this.state = this.createInitialState(startWithIntro ? 'INTRO' : 'COUNTDOWN');
   }
 
@@ -179,11 +168,11 @@ export class HungryHipposEngine {
     this.state.phaseBeforePause = null;
   }
 
-  /** Queues a chomp/lunge action for a human player (processed on next simulation tick). */
+  /** Queues a chomp/lunge action for an active player (processed on next simulation tick). */
   triggerChomp(hippoId: HippoId): void {
     if (this.state.phase !== 'PLAYING') return;
     const hippo = this.state.hippos.find((h) => h.id === hippoId);
-    if (!hippo || hippo.isBot) return;
+    if (!hippo) return;
     this.queuedTriggers.add(hippoId);
   }
 
@@ -191,7 +180,7 @@ export class HungryHipposEngine {
     const { state } = this;
     return {
       phase: state.phase,
-      humanCount: state.humanCount,
+      playerCount: state.playerCount,
       countdown: state.countdown,
       goFlash: state.goFlash,
       timeLeft: state.timeLeft,
@@ -204,11 +193,11 @@ export class HungryHipposEngine {
         side: h.side,
         name: h.name,
         shortName: h.shortName,
-        isBot: h.isBot,
-        botSkill: h.botSkill,
         color: h.color,
         deepColor: h.deepColor,
         lightColor: h.lightColor,
+        seatDirX: h.seatDirX,
+        seatDirY: h.seatDirY,
         score: h.score,
         stamina: h.stamina,
         maxStamina: h.maxStamina,
@@ -289,7 +278,6 @@ export class HungryHipposEngine {
     }
 
     this.updateLaunchers(dt);
-    this.updateBotDecisions(dt);
     this.processQueuedLunges();
     this.updateHippos(dt);
     this.updateBalls(dt);
@@ -322,52 +310,46 @@ export class HungryHipposEngine {
   }
 
   private createInitialState(initialPhase: 'INTRO' | 'COUNTDOWN' | 'PLAYING'): GameState {
-    // Assign varied AI bot skills when there are multiple bots (e.g. 1P vs 3 Bots!)
-    const botSkillPool: readonly BotSkill[] = ['aggressive', 'balanced', 'relaxed'];
-    let botIndex = 0;
+    // 2 players sit diagonally opposite across the pond (Bottom-Left vs Top-Right); 3-4 players fill corners
+    const activeBlueprints = HIPPO_BLUEPRINTS.slice(0, this.playerCount).map((bp, idx) =>
+      this.playerCount === 2 && idx === 1
+        ? {
+            ...bp,
+            side: 'top' as const,
+            seatDirX: HIPPO_BLUEPRINTS[3].seatDirX,
+            seatDirY: HIPPO_BLUEPRINTS[3].seatDirY,
+          }
+        : bp,
+    );
 
-    const hippos: HippoPlayer[] = HIPPO_BLUEPRINTS.map((bp, idx) => {
-      const isBot = idx >= this.humanCount;
-      const skill = isBot ? botSkillPool[botIndex++ % botSkillPool.length] : bp.defaultBotSkill;
-      const botLabel =
-        skill === 'aggressive'
-          ? 'Bot Cepat'
-          : skill === 'balanced'
-            ? 'Bot Sedang'
-            : 'Bot Santai';
-
-      return {
-        id: bp.id,
-        side: bp.side,
-        name: isBot ? botLabel : bp.humanName,
-        shortName: bp.shortName,
-        isBot,
-        botSkill: skill,
-        botReactionTimer: 0.25 + idx * 0.12,
-        color: bp.color,
-        deepColor: bp.deepColor,
-        lightColor: bp.lightColor,
-        seatDirX: bp.seatDirX,
-        seatDirY: bp.seatDirY,
-        inwardX: -bp.seatDirX,
-        inwardY: -bp.seatDirY,
-        score: 0,
-        normalEaten: 0,
-        goldenEaten: 0,
-        bombsEaten: 0,
-        stamina: MAX_STAMINA,
-        maxStamina: MAX_STAMINA,
-        lungeStage: 'IDLE',
-        lungeTimer: 0,
-        extension: 0,
-        hitboxActive: false,
-        exhaustedTimer: 0,
-        frozenTimer: 0,
-        chewTimer: 0,
-        shakeTimer: 0,
-        leverPress: 0,
-      };
-    });
+    const hippos: HippoPlayer[] = activeBlueprints.map((bp) => ({
+      id: bp.id,
+      side: bp.side,
+      name: bp.name,
+      shortName: bp.shortName,
+      color: bp.color,
+      deepColor: bp.deepColor,
+      lightColor: bp.lightColor,
+      seatDirX: bp.seatDirX,
+      seatDirY: bp.seatDirY,
+      inwardX: -bp.seatDirX,
+      inwardY: -bp.seatDirY,
+      score: 0,
+      normalEaten: 0,
+      goldenEaten: 0,
+      bombsEaten: 0,
+      stamina: MAX_STAMINA,
+      maxStamina: MAX_STAMINA,
+      lungeStage: 'IDLE',
+      lungeTimer: 0,
+      extension: 0,
+      hitboxActive: false,
+      exhaustedTimer: 0,
+      frozenTimer: 0,
+      chewTimer: 0,
+      shakeTimer: 0,
+      leverPress: 0,
+    }));
 
     // 4 Carved Stone Spillway Marble Launchers at the 4 cardinal gaps between the diagonal Hippos
     const rim = POND_RADIUS - 0.14;
@@ -381,7 +363,7 @@ export class HungryHipposEngine {
     const state: GameState = {
       phase: initialPhase,
       phaseBeforePause: null,
-      humanCount: this.humanCount,
+      playerCount: this.playerCount,
       pondRadius: POND_RADIUS,
       countdown: COUNTDOWN_SECONDS,
       goFlash: 0,
@@ -515,76 +497,6 @@ export class HungryHipposEngine {
     this.spawnBall(kind, spawnX, spawnY, Math.cos(angle) * speed, Math.sin(angle) * speed);
     this.spawnParticle('ring', spawnX, spawnY, 0, 0, 0.32, 0.22, '#BAE6FD');
     this.pendingEvents.push({ type: 'launch-ball', kind });
-  }
-
-  /**
-   * Varied reaction AI for Bot Hippos:
-   * - 'aggressive' (Bot Cepat): fast reaction, targets golden & normal balls eagerly, avoids bombs, keeps 1 lunge buffer so it rarely exhausts.
-   * - 'balanced'   (Bot Sedang): solid medium timing when balls pass through apex chomp zone.
-   * - 'relaxed'    (Bot Santai): slower reaction window, occasional eager chomp.
-   */
-  private updateBotDecisions(dt: number): void {
-    for (const hippo of this.state.hippos) {
-      if (!hippo.isBot) continue;
-      if (
-        hippo.lungeStage !== 'IDLE' ||
-        hippo.exhaustedTimer > 0 ||
-        hippo.frozenTimer > 0
-      ) {
-        continue;
-      }
-
-      hippo.botReactionTimer -= dt;
-      if (hippo.botReactionTimer > 0) continue;
-
-      // Bots manage stamina so they don't blindly stun themselves (reserve buffer)
-      const staminaFloor =
-        hippo.botSkill === 'aggressive'
-          ? LUNGE_STAMINA_COST + 4
-          : hippo.botSkill === 'balanced'
-            ? LUNGE_STAMINA_COST + 12
-            : LUNGE_STAMINA_COST + 20;
-      if (hippo.stamina < staminaFloor) {
-        hippo.botReactionTimer = 0.16;
-        continue;
-      }
-
-      // Predict where balls will be in ~0.10s (when head reaches APEX!)
-      const apexCenterDist = HIPPO_REST_HEAD_DIST - HIPPO_MAX_LUNGE_TRAVEL; // ~1.74 from center
-      const apexX = hippo.seatDirX * apexCenterDist;
-      const apexY = hippo.seatDirY * apexCenterDist;
-
-      let bestDesire = 0;
-      let bombDanger = false;
-
-      for (const ball of this.state.balls) {
-        const predX = ball.x + ball.vx * 0.1;
-        const predY = ball.y + ball.vy * 0.1;
-        const d = Math.hypot(predX - apexX, predY - apexY);
-
-        if (ball.kind === 'bomb' && d < MOUTH_CATCH_RADIUS * 1.15) {
-          bombDanger = true;
-        } else if (ball.kind === 'golden' && d < MOUTH_CATCH_RADIUS * 1.12) {
-          bestDesire = Math.max(bestDesire, 3.0);
-        } else if (ball.kind === 'normal' && d < MOUTH_CATCH_RADIUS * 0.96) {
-          bestDesire = Math.max(bestDesire, 1.0);
-        }
-      }
-
-      const mistakeChance = hippo.botSkill === 'relaxed' ? 0.16 : 0.04;
-      if (bestDesire > 0 && (!bombDanger || Math.random() < mistakeChance)) {
-        this.queuedTriggers.add(hippo.id);
-        const cooldownBase =
-          hippo.botSkill === 'aggressive'
-            ? 0.16
-            : hippo.botSkill === 'balanced'
-              ? 0.28
-              : 0.44;
-        hippo.botReactionTimer = cooldownBase + Math.random() * 0.18;
-      } else {
-        hippo.botReactionTimer = 0.07 + Math.random() * 0.07;
-      }
-    }
   }
 
   private processQueuedLunges(): void {
@@ -947,7 +859,6 @@ export class HungryHipposEngine {
       rank: index + 1,
       name: h.name,
       shortName: h.shortName,
-      isBot: h.isBot,
       color: h.color,
       deepColor: h.deepColor,
       lightColor: h.lightColor,

@@ -2486,26 +2486,6 @@ export class PrisonEscapeRenderer {
     }
 
     ctx.restore();
-
-    // Crisp BOT tag above AI-controlled prisoners
-    if (player.isBot) {
-      ctx.fillStyle = 'rgba(12, 24, 18, 0.88)';
-      ctx.strokeStyle = player.color;
-      ctx.lineWidth = 1.2;
-      const bw = r * 1.38;
-      const bh = r * 0.58;
-      ctx.beginPath();
-      ctx.roundRect(-bw * 0.5, -r * 2.48, bw, bh, r * 0.18);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#F8FAFC';
-      ctx.font = `800 ${Math.max(7, Math.round(r * 0.42))}px sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('BOT', 0, -r * 2.18);
-    }
-
     ctx.restore();
   }
 

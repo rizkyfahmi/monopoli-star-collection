@@ -31,7 +31,6 @@ const MAX_BOUND_Y = MAP_HEIGHT - 0.46;
 
 const PLAYER_RADIUS = 0.33;
 const PLAYER_SPEED = 3.55;
-const BOT_SPEED_FACTOR = 0.94;
 const PLAYER_ACCEL = 18;
 
 const GUARD_RADIUS = 0.36;
@@ -68,8 +67,7 @@ const angleLerp = (from: number, to: number, amount: number): number =>
 interface PlayerSlotBlueprint {
   id: PlayerId;
   explorerClass: ExplorerClass;
-  humanName: string;
-  botName: string;
+  name: string;
   shortName: string;
   color: string;
   deepColor: string;
@@ -92,8 +90,7 @@ export const PLAYER_BLUEPRINTS: readonly PlayerSlotBlueprint[] = [
   {
     id: 'player-1',
     explorerClass: 'red-ranger',
-    humanName: 'Pemain 1',
-    botName: 'Bot Merah',
+    name: 'Pemain 1',
     shortName: 'P1',
     color: '#EF4444',
     deepColor: '#991B1B',
@@ -118,8 +115,7 @@ export const PLAYER_BLUEPRINTS: readonly PlayerSlotBlueprint[] = [
   {
     id: 'player-2',
     explorerClass: 'blue-scout',
-    humanName: 'Pemain 2',
-    botName: 'Bot Biru',
+    name: 'Pemain 2',
     shortName: 'P2',
     color: '#29B6F6',
     deepColor: '#0369A1',
@@ -144,8 +140,7 @@ export const PLAYER_BLUEPRINTS: readonly PlayerSlotBlueprint[] = [
   {
     id: 'player-3',
     explorerClass: 'yellow-explorer',
-    humanName: 'Pemain 3',
-    botName: 'Bot Kuning',
+    name: 'Pemain 3',
     shortName: 'P3',
     color: '#FACC15',
     deepColor: '#A16207',
@@ -170,8 +165,7 @@ export const PLAYER_BLUEPRINTS: readonly PlayerSlotBlueprint[] = [
   {
     id: 'player-4',
     explorerClass: 'green-specialist',
-    humanName: 'Pemain 4',
-    botName: 'Bot Hijau',
+    name: 'Pemain 4',
     shortName: 'P4',
     color: '#22C55E',
     deepColor: '#15803D',
@@ -248,14 +242,6 @@ export const PRISON_WALLS: readonly WallRect[] = [
 
   { x: 11.5, y: 7.7, w: 0.5, h: 2.9 },
   { x: 11.1, y: 10.1, w: 0.5, h: 3.46 },
-];
-
-const BOT_LOITER_NODES: readonly Vec2[] = [
-  { x: 1.2, y: 7.0 },
-  { x: 18.8, y: 7.0 },
-  { x: 7.15, y: 3.0 },
-  { x: 12.85, y: 11.0 },
-  { x: 10.0, y: 7.0 },
 ];
 
 /** Warden 1 (Horned Stalker): inner-left vertical & cross corridors (leaves corner shelters clear). */
@@ -409,7 +395,7 @@ export const hasLineOfSight = (
 };
 
 export class PrisonEscapeEngine {
-  readonly humanPlayerCount: number;
+  readonly playerCount: number;
   state: GameState;
   private pendingEvents: GameEvent[] = [];
   private nextParticleId = 1;
@@ -427,8 +413,8 @@ export class PrisonEscapeEngine {
   private readonly navVisited = new Uint8Array(NAV_COUNT);
   private readonly validKeySpots: Vec2[] = [];
 
-  constructor(humanPlayers = 2) {
-    this.humanPlayerCount = clamp(Math.round(humanPlayers), 2, 4);
+  constructor(playerCount = 2) {
+    this.playerCount = clamp(Math.round(playerCount), 2, 4);
     this.precomputeStaticNavGrid();
     this.state = this.createInitialState(null);
   }
@@ -467,7 +453,6 @@ export class PrisonEscapeEngine {
         id: p.id,
         name: p.name,
         shortName: p.shortName,
-        isBot: p.isBot,
         color: p.color,
         deepColor: p.deepColor,
         outline: p.outline,
@@ -531,14 +516,16 @@ export class PrisonEscapeEngine {
   }
 
   private createInitialState(rematch: string[] | null): GameState {
-    const cells: CellZone[] = PLAYER_BLUEPRINTS.map((bp) => ({
+    const activeBlueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount);
+
+    const cells: CellZone[] = activeBlueprints.map((bp) => ({
       ownerId: bp.id,
       color: bp.color,
       deepColor: bp.deepColor,
       ...bp.cell,
     }));
 
-    const exits: ExitGate[] = PLAYER_BLUEPRINTS.map((bp) => ({
+    const exits: ExitGate[] = activeBlueprints.map((bp) => ({
       ownerId: bp.id,
       color: bp.color,
       outline: bp.outline,
@@ -548,15 +535,13 @@ export class PrisonEscapeEngine {
       ...bp.exit,
     }));
 
-    const players: Player[] = PLAYER_BLUEPRINTS.map((bp, idx) => {
-      const isBot = idx >= this.humanPlayerCount;
+    const players: Player[] = activeBlueprints.map((bp, idx) => {
       const facing = bp.cell.doorSide === 'right' ? 0 : Math.PI;
       return {
         id: bp.id,
         explorerClass: bp.explorerClass,
-        name: isBot ? bp.botName : bp.humanName,
+        name: bp.name,
         shortName: bp.shortName,
-        isBot,
         color: bp.color,
         deepColor: bp.deepColor,
         outline: bp.outline,
@@ -577,8 +562,6 @@ export class PrisonEscapeEngine {
         actionTimer: 0,
         laserZapCooldown: 0,
         stepPhase: idx * 1.3,
-        botPath: [],
-        botThinkTimer: idx * 0.06,
       };
     });
 
@@ -957,18 +940,15 @@ export class PrisonEscapeEngine {
         continue;
       }
 
-      const desiredMove = player.isBot
-        ? this.computeBotMove(player, dt)
-        : input.moves[player.id] ?? { x: 0, y: 0 };
+      const desiredMove = input.moves[player.id] ?? { x: 0, y: 0 };
 
       const mag = Math.hypot(desiredMove.x, desiredMove.y);
       const clampedMag = Math.min(1, mag);
       const dirX = mag > 1e-4 ? desiredMove.x / mag : 0;
       const dirY = mag > 1e-4 ? desiredMove.y / mag : 0;
 
-      const maxSpeed = PLAYER_SPEED * (player.isBot ? BOT_SPEED_FACTOR : 1);
-      const targetVx = dirX * clampedMag * maxSpeed;
-      const targetVy = dirY * clampedMag * maxSpeed;
+      const targetVx = dirX * clampedMag * PLAYER_SPEED;
+      const targetVy = dirY * clampedMag * PLAYER_SPEED;
       const blend = 1 - Math.exp(-PLAYER_ACCEL * dt);
 
       player.vx += (targetVx - player.vx) * blend;
@@ -1185,7 +1165,6 @@ export class PrisonEscapeEngine {
     player.vy = 0;
     player.caughtCount += 1;
     player.stunTimer = 0.78;
-    player.botPath = [];
 
     for (const guard of this.state.guards) {
       if (guard.targetPlayerId === player.id) {
@@ -1502,7 +1481,6 @@ export class PrisonEscapeEngine {
     player.vy = 0;
     player.caughtCount += 1;
     player.stunTimer = 0.78;
-    player.botPath = [];
 
     if (guard.targetPlayerId === player.id) {
       guard.targetPlayerId = null;
@@ -1560,7 +1538,6 @@ export class PrisonEscapeEngine {
           player.hasKey = true;
           player.keyId = key.id;
           player.actionTimer = 0.55;
-          player.botPath = [];
           this.spawnKeySparkles(key.x, key.y);
           this.pendingEvents.push({ type: 'key-pickup', playerId: player.id });
           break;
@@ -1665,7 +1642,6 @@ export class PrisonEscapeEngine {
           player.hasKey = false;
           player.keyId = null;
           player.actionTimer = 0.6;
-          player.botPath = [];
           player.keysDelivered = Math.min(player.requiredKeys, player.keysDelivered + 1);
           gate.keysInserted = player.keysDelivered;
 
@@ -1736,7 +1712,6 @@ export class PrisonEscapeEngine {
         id: p.id,
         name: p.name,
         shortName: p.shortName,
-        isBot: p.isBot,
         color: p.color,
         outline: p.outline,
         hasKey: p.hasKey,
@@ -1745,170 +1720,6 @@ export class PrisonEscapeEngine {
         caughtCount: p.caughtCount,
         isWinner: p.id === winnerId,
       }));
-  }
-
-  /** Smart stealth & maze-navigation AI for bot prisoners. */
-  private computeBotMove(bot: Player, dt: number): Vec2 {
-    bot.botThinkTimer -= dt;
-
-    // If this bot's exit gate is already open (2/2 keys) and the bot is right in front of it, walk straight OUT!
-    const ownGate = this.getOpenGateForPlayer(bot);
-    if (ownGate) {
-      const gateCx = ownGate.x + ownGate.w * 0.5;
-      if (
-        Math.abs(bot.x - gateCx) < 1.35 &&
-        (ownGate.side === 'top' ? bot.y < 2.3 : bot.y > MAP_HEIGHT - 2.3)
-      ) {
-        const outY = ownGate.side === 'top' ? -0.35 : MAP_HEIGHT + 0.35;
-        const dx = gateCx - bot.x;
-        const dy = outY - bot.y;
-        const d = Math.hypot(dx, dy) || 1;
-        return { x: dx / d, y: dy / d };
-      }
-    }
-
-    // Immediate danger check: is a guard very close with unobstructed line-of-sight?
-    let urgentThreat: Guard | null = null;
-    let closestThreatDist = Number.POSITIVE_INFINITY;
-    for (const guard of this.state.guards) {
-      const dist = Math.hypot(bot.x - guard.x, bot.y - guard.y);
-      const chasingMe = guard.mode === 'CHASE' && guard.targetPlayerId === bot.id;
-      if (
-        (chasingMe && dist < 4.6) ||
-        (dist < 2.5 && hasLineOfSight(guard.x, guard.y, bot.x, bot.y, this.state.walls))
-      ) {
-        if (dist < closestThreatDist) {
-          closestThreatDist = dist;
-          urgentThreat = guard;
-        }
-      }
-    }
-
-    if (bot.botThinkTimer <= 0 || bot.botPath.length === 0) {
-      bot.botThinkTimer = urgentThreat ? 0.14 : 0.22;
-      const goal = this.selectBotGoal(bot, urgentThreat);
-      bot.botPath = this.findGridPath(bot.x, bot.y, goal.x, goal.y, false);
-    }
-
-    const nextPt = this.consumeNextPathWaypoint(bot.x, bot.y, bot.botPath);
-    if (!nextPt) return { x: 0, y: 0 };
-
-    const dx = nextPt.x - bot.x;
-    const dy = nextPt.y - bot.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist < 0.05) return { x: 0, y: 0 };
-    const stepX = bot.x + (dx / dist) * 0.42;
-    const stepY = bot.y + (dy / dist) * 0.42;
-
-    // Wait safely before a blinking warning or active lethal laser if the next step approaches it
-    for (const laser of this.state.lasers) {
-      if (!laser.active && !laser.warning) continue;
-      const projNext = closestPointOnSegment(
-        nextPt.x,
-        nextPt.y,
-        laser.x1,
-        laser.y1,
-        laser.x2,
-        laser.y2,
-      );
-      const projStep = closestPointOnSegment(
-        stepX,
-        stepY,
-        laser.x1,
-        laser.y1,
-        laser.x2,
-        laser.y2,
-      );
-      const projNow = closestPointOnSegment(
-        bot.x,
-        bot.y,
-        laser.x1,
-        laser.y1,
-        laser.x2,
-        laser.y2,
-      );
-      const safeDistSq = 0.66 * 0.66;
-      if (
-        (projStep.distSq < safeDistSq || projNext.distSq < 0.56 * 0.56) &&
-        projStep.distSq < projNow.distSq
-      ) {
-        bot.botThinkTimer = 0.1;
-        return { x: 0, y: 0 };
-      }
-    }
-
-    return { x: dx / dist, y: dy / dist };
-  }
-
-  private selectBotGoal(bot: Player, threat: Guard | null): Vec2 {
-    const exit = this.state.exits.find((e) => e.ownerId === bot.id);
-    const exitCenter: Vec2 = exit
-      ? { x: exit.x + exit.w * 0.5, y: exit.side === 'top' ? 0.95 : MAP_HEIGHT - 0.95 }
-      : { x: bot.cellX, y: bot.cellY };
-    const headingToExit = bot.hasKey || (exit?.isOpen ?? false);
-
-    // If holding a key (or gate already open) and close to own exit, sprint straight for the exit!
-    if (headingToExit && Math.hypot(exitCenter.x - bot.x, exitCenter.y - bot.y) < 3.4) {
-      return exitCenter;
-    }
-
-    // If actively hunted by a close guard, pick an evasion node that breaks line-of-sight
-    if (threat && !this.isInsideAnyCell(bot.x, bot.y)) {
-      let bestSpot: Vec2 | null = null;
-      let bestScore = Number.NEGATIVE_INFINITY;
-      const candidates: Vec2[] = [
-        ...BOT_LOITER_NODES,
-        { x: bot.cellX, y: bot.cellY },
-        ...(headingToExit ? [exitCenter] : []),
-      ];
-      for (const cand of candidates) {
-        const dThreat = Math.hypot(cand.x - threat.x, cand.y - threat.y);
-        const hidden = !hasLineOfSight(threat.x, threat.y, cand.x, cand.y, this.state.walls);
-        const dSelf = Math.hypot(cand.x - bot.x, cand.y - bot.y);
-        const score = dThreat * 2.2 + (hidden ? 6.0 : 0) - dSelf * 0.55;
-        if (score > bestScore) {
-          bestScore = score;
-          bestSpot = cand;
-        }
-      }
-      if (bestSpot) return bestSpot;
-    }
-
-    if (headingToExit) {
-      return exitCenter;
-    }
-
-    // Find safest & closest available ground key
-    let bestKey: Vec2 | null = null;
-    let bestCost = Number.POSITIVE_INFINITY;
-    for (const key of this.state.keys) {
-      if (key.carrierId !== null) continue;
-      let cost = Math.hypot(key.x - bot.x, key.y - bot.y);
-      for (const g of this.state.guards) {
-        const dg = Math.hypot(key.x - g.x, key.y - g.y);
-        if (dg < 3.2) cost += (3.2 - dg) * 3.0;
-      }
-      if (cost < bestCost) {
-        bestCost = cost;
-        bestKey = { x: key.x, y: key.y };
-      }
-    }
-    if (bestKey) return bestKey;
-
-    // Fallback loiter spot furthest from guards
-    let safest = BOT_LOITER_NODES[0];
-    let bestMinGuardDist = -1;
-    for (const node of BOT_LOITER_NODES) {
-      let minG = Number.POSITIVE_INFINITY;
-      for (const g of this.state.guards) {
-        minG = Math.min(minG, Math.hypot(node.x - g.x, node.y - g.y));
-      }
-      if (minG > bestMinGuardDist) {
-        bestMinGuardDist = minG;
-        safest = node;
-      }
-    }
-    return safest;
   }
 
   private consumeNextPathWaypoint(x: number, y: number, path: Vec2[]): Vec2 | null {
