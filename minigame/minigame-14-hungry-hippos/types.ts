@@ -9,7 +9,7 @@ export type HippoId = 'hippo-1' | 'hippo-2' | 'hippo-3' | 'hippo-4';
 
 export type HippoSide = 'left' | 'right' | 'top' | 'bottom';
 
-export type GamePhase = 'INTRO' | 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
+export type GamePhase = 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
 
 export type BallKind = 'normal' | 'golden' | 'bomb';
 
@@ -195,4 +195,5 @@ export interface PondViewport {
   width: number;
   height: number;
 }
+
 

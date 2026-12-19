@@ -1,3 +1,4 @@
+import { START_GO_SECONDS } from '../startSequence';
 import type { Fish, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, UiState, Zone } from './types';
 import {
   ARENA_RADIUS,
@@ -171,7 +172,7 @@ export class FishEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         this.events.push({ type: 'go' });
       }
       return this.events;
@@ -788,5 +789,6 @@ export class FishEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+
 
 

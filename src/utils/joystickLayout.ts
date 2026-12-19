@@ -38,10 +38,15 @@ export const stickCornerOffset = (
 export const stageScale = (stageWidth: number, stageHeight: number): number =>
   Math.max(1, Math.min(2.2, Math.min(stageWidth, stageHeight) / 1080))
 
-/** Transparansi analog: sangat tipis tapi tetap terlihat. */
-export const STICK_OPACITY_IDLE = 0.28
-export const STICK_OPACITY_ACTIVE = 0.5
-export const STICK_OPACITY_DISABLED = 0.14
+/**
+ * Transparansi analog (SEMUA minigame, satu nilai tetap).
+ *  - Dasar analog (lingkaran, cincin, label tombol, keterangan) dibuat sangat tipis supaya tidak
+ *    menutupi arena.
+ *  - Knob berwarna di tengah TIDAK memakai opacity ini: selalu tampil penuh (opacity 1).
+ * Ubah angkanya di sini, semua game ikut berubah.
+ */
+export const STICK_BASE_OPACITY = 0.14
+export const STICK_KNOB_OPACITY = 1
 
 /**
  * Ukuran analog standar semua minigame (mengikuti Ice Drift Race, sudah termasuk STICK_SCALE).
@@ -63,5 +68,6 @@ export const stickSizeFor = (width: number, height: number): number => {
       : Math.round(clamp(shortSide * 0.22, 128, 176) * grow),
   )
 }
+
 
 

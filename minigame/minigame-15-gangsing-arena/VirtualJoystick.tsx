@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { toStageVector } from '../../src/utils/orientation';
+import { STICK_BASE_OPACITY, STICK_KNOB_OPACITY } from '../../src/utils/joystickLayout';
 import type { Vec2 } from './types';
 import { KEY_LEGEND } from '../keyboardControls';
 import type { PlayerSlot } from '../keyboardControls';
@@ -140,14 +141,20 @@ export function VirtualJoystick({
         onLostPointerCapture={handlePointerUp}
         onContextMenu={(event) => event.preventDefault()}
         className={[
-          'relative h-full w-full touch-none rounded-full transition-opacity duration-150',
+          'relative h-full w-full touch-none rounded-full transition-transform duration-150',
           decorativeOnly
-            ? 'pointer-events-none opacity-45'
+            ? 'pointer-events-none'
             : disabled
-              ? 'pointer-events-none opacity-25'
+              ? 'pointer-events-none'
               : 'cursor-grab active:cursor-grabbing',
         ].join(' ')}
       >
+        {/* Lapisan dasar analog: transparan. Knob di tengah ada DI LUAR lapisan ini (opacity penuh). */}
+        <div
+          className="pointer-events-none absolute inset-0 rounded-full"
+          style={{ opacity: STICK_BASE_OPACITY }}
+          aria-hidden="true"
+        >
         {/* Crisp SVG Concentric Sci-Fi Neon Rings & 4 Cardinal Arrow Chevrons */}
         <svg
           viewBox="0 0 100 100"
@@ -242,12 +249,15 @@ export function VirtualJoystick({
         >
           {caption}
         </span>
+        </div>
+
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border-2"
           style={{
             width: thumbSize,
             height: thumbSize,
             transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
+            opacity: STICK_KNOB_OPACITY,
             borderColor: lightColor,
             background: `radial-gradient(circle at 36% 32%, ${lightColor}DD, ${color}BB 52%, ${deepColor}E6 100%)`,
             boxShadow: active
@@ -268,6 +278,7 @@ export function VirtualJoystick({
     </div>
   );
 }
+
 
 
 

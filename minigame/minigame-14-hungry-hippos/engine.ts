@@ -140,14 +140,9 @@ export class HungryHipposEngine {
   private lastCountdownNumber = COUNTDOWN_SECONDS + 1;
   private lastUrgentSecond = 6;
 
-  constructor(initialPlayers: number, startWithIntro = true) {
+  constructor(initialPlayers: number) {
     this.playerCount = clamp(Math.round(initialPlayers) || 2, 2, 4);
-    this.state = this.createInitialState(startWithIntro ? 'INTRO' : 'COUNTDOWN');
-  }
-
-  startMatch(): void {
-    this.resetCounters();
-    // Mulai dari INTRO selalu lewat hitung mundur 3-2-1-GO (sama seperti minigame lain).
+    // Tanpa layar awal / tombol mulai: langsung hitung mundur 3-2-1-GO (sama seperti semua minigame).
     this.state = this.createInitialState('COUNTDOWN');
   }
 
@@ -213,7 +208,7 @@ export class HungryHipposEngine {
     const dt = clamp(deltaSeconds, 0, 0.05);
     this.pendingEvents = [];
 
-    if (this.state.phase === 'PAUSED' || this.state.phase === 'INTRO') {
+    if (this.state.phase === 'PAUSED') {
       this.queuedTriggers.clear();
       return this.pendingEvents;
     }
@@ -309,7 +304,7 @@ export class HungryHipposEngine {
     this.lastUrgentSecond = 6;
   }
 
-  private createInitialState(initialPhase: 'INTRO' | 'COUNTDOWN' | 'PLAYING'): GameState {
+  private createInitialState(initialPhase: 'COUNTDOWN' | 'PLAYING'): GameState {
     // 2 players sit diagonally opposite across the pond (Bottom-Left vs Top-Right); 3-4 players fill corners
     const activeBlueprints = HIPPO_BLUEPRINTS.slice(0, this.playerCount).map((bp, idx) =>
       this.playerCount === 2 && idx === 1
@@ -984,4 +979,5 @@ export class HungryHipposEngine {
     }
   }
 }
+
 

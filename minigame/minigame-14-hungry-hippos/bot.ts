@@ -10,8 +10,7 @@ const LEAD = 0.1;
 /**
  * Bot Hungry Hippos: game ini hanya punya satu ketukan per hippo. Bot "mengetuk" dengan
  * mengisi moves[id].x = 1 (Game.tsx lalu memanggil engine.triggerChomp). Ia menunggu bola
- * (normal/emas) diperkirakan melewati titik gigitan, dan menghindari bom. Layar INTRO
- * ditangani Game.tsx (langsung memulai pertandingan saat mode bot aktif).
+ * (normal/emas) diperkirakan melewati titik gigitan, dan menghindari bom.
  * Skill rendah = waktu ketuk kurang tepat dan kadang menyambar asal.
  */
 export const createBot = (seed: number, skill: number): BotDriver => {
@@ -49,3 +48,4 @@ export const createBot = (seed: number, skill: number): BotDriver => {
     }
   };
 };
+

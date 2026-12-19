@@ -1,21 +1,23 @@
 import {
+  BatteryLow,
   Crown,
   Flame,
   Menu as MenuIcon,
   Pause,
   Play,
   RotateCcw,
+  Snowflake,
   Trophy,
-  User,
+  Utensils,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
+import { stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { HungryHipposAudio } from './audio';
 import { HungryHipposEngine } from './engine';
@@ -27,6 +29,7 @@ import type {
   HungryHipposUiState,
 } from './types';
 import { useBotDriver } from '../../src/bot/useBot';
+import { ActionPad, PadPips } from '../ActionPad';
 import { StartCountdown } from '../StartCountdown';
 import { usePlayerInput } from '../input';
 import type { PlayerInputController, PlayerSlot } from '../input';
@@ -65,13 +68,6 @@ const HIPPO_ACTION_KEYS: Readonly<Record<string, PlayerSlot>> = {
   Slash: 'player-4',
 };
 
-const KEY_HINT_LABEL: Record<HippoId, string> = {
-  'hippo-1': 'SPACE / TAP',
-  'hippo-2': 'ENTER / TAP',
-  'hippo-3': 'T / TAP',
-  'hippo-4': 'I / TAP',
-};
-
 interface SafeInsets {
   top: number;
   right: number;
@@ -83,8 +79,6 @@ interface ViewportLayout {
   width: number;
   height: number;
   buttonSize: number;
-  cornerX: number;
-  cornerY: number;
   safe: SafeInsets;
   boardInsets: SafeInsets;
 }
@@ -135,21 +129,21 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const height = measuredH && measuredH > 0 ? measuredH : stage.height;
   const safe = toStageInsets(readSafeArea());
   const shortEdge = Math.min(width, height);
-  const buttonSize = scaleStick(Math.round(clamp(Math.round(shortEdge * 0.19), 74, 118) * stageScale(width, height)));
-  const corner = stickCornerOffset(width, height, buttonSize);
+  const grow = stageScale(width, height);
+  // Ukuran tombol aksi sama dengan Tank Battle supaya semua game ketukan terasa seragam.
+  const buttonSize = Math.round(clamp(shortEdge * 0.24, 78, 150) * grow);
+  const gap = Math.round(14 * grow);
 
   return {
     width,
     height,
     buttonSize,
-    cornerX: Math.min(18, Math.max(8, Math.round(corner.x * 0.4))),
-    cornerY: Math.min(16, Math.max(8, Math.round(corner.y * 0.35))),
     safe,
     boardInsets: {
       top: safe.top + 38,
       bottom: safe.bottom + 4,
-      left: safe.left + 8,
-      right: safe.right + 8,
+      left: safe.left + buttonSize + gap,
+      right: safe.right + buttonSize + gap,
     },
   };
 };
@@ -171,16 +165,18 @@ const formatClock = (seconds: number): string => {
   return `${m}:${String(s).padStart(2, '0')}`;
 };
 
+const PAD_MARGIN = 8;
+
 const cornerPositionStyle = (slot: CornerSlot, layout: ViewportLayout): CSSProperties => {
   switch (slot) {
     case 'top-left':
-      return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY };
+      return { left: layout.safe.left + PAD_MARGIN, top: layout.safe.top + PAD_MARGIN };
     case 'top-right':
-      return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY };
+      return { right: layout.safe.right + PAD_MARGIN, top: layout.safe.top + PAD_MARGIN };
     case 'bottom-left':
-      return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
+      return { left: layout.safe.left + PAD_MARGIN, bottom: layout.safe.bottom + PAD_MARGIN };
     case 'bottom-right':
-      return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
+      return { right: layout.safe.right + PAD_MARGIN, bottom: layout.safe.bottom + PAD_MARGIN };
   }
 };
 
@@ -188,7 +184,7 @@ const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`
 
 export default function HungryHipposGame({ players: initialPlayers }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new HungryHipposEngine(initialPlayers, true));
+  const [engine] = useState(() => new HungryHipposEngine(initialPlayers));
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
   const [renderer] = useState(() => new HungryHipposRenderer());
@@ -396,14 +392,9 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
       previous = now;
 
       if (botRef.current) {
-        if (engine.state.phase === 'INTRO') {
-          engine.startMatch();
-          setUi(engine.getUiState());
-        } else {
-          const taps: Record<string, { x: number; y: number }> = {};
-          botRef.current(engine.state, taps, delta);
-          for (const hippo of engine.state.hippos) if (taps[hippo.id]?.x) engine.triggerChomp(hippo.id);
-        }
+        const taps: Record<string, { x: number; y: number }> = {};
+        botRef.current(engine.state, taps, delta);
+        for (const hippo of engine.state.hippos) if (taps[hippo.id]?.x) engine.triggerChomp(hippo.id);
       }
       const events = engine.update(delta);
       for (const event of events) {
@@ -455,16 +446,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     };
   }, [engine, renderer]);
 
-  const handleStartFromIntro = () => {
-    unlockAudio();
-    audioRef.current?.setFrenzy(false);
-    engine.startMatch();
-    if (volumeRef.current > 0) {
-      audioRef.current?.startMusic();
-    }
-    setUi(engine.getUiState());
-  };
-
   const handlePause = () => {
     unlockAudio();
     audioRef.current?.playUiClick();
@@ -508,16 +489,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     } catch {
       // Ignore storage quota errors
     }
-  };
-
-  const makePadPointerDown =
-    (hippoId: HippoId) => (event: ReactPointerEvent<HTMLButtonElement>) => {
-      event.preventDefault();
-      controllerRef.current?.setAnalogAction(HIPPO_SLOTS[hippoId], true);
-    };
-
-  const makePadPointerUp = (hippoId: HippoId) => () => {
-    controllerRef.current?.setAnalogAction(HIPPO_SLOTS[hippoId], false);
   };
 
   const isPlaying = ui.phase === 'PLAYING';
@@ -605,108 +576,49 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         </div>
       </div>
 
-      {/* Active Player Corner HUD Cards (with Avatar, Score, Stamina Bar & Direct Tap-to-Chomp!) */}
+      {/* Tombol aksi tiap hippo: desain bulat yang sama dengan Tank Battle (tap = makan). */}
       {ui.hippos.map((hippo: HippoHudInfo) => {
-        const corner = getHippoCorner(hippo);
-        const isRight = corner === 'top-right' || corner === 'bottom-right';
-        const pressed = pressedPads[hippo.id];
-        const staminaPct = Math.round((hippo.stamina / hippo.maxStamina) * 100);
-        const barColor = hippo.frozen
-          ? '#38BDF8'
-          : hippo.exhausted
-            ? '#EF4444'
-            : hippo.color;
-
-        const cardBody = (
-          <div
-            className={[
-              'relative flex items-center gap-2 rounded-2xl border-2 px-2 py-1.5 backdrop-blur-md transition-transform duration-75 sm:gap-2.5 sm:px-2.5 sm:py-2',
-              isRight ? 'flex-row-reverse text-right' : 'flex-row text-left',
-              pressed ? 'translate-y-0.5 scale-[0.97]' : '',
-            ].join(' ')}
-            style={{
-              minWidth: 'min(42vw, 198px)',
-              borderColor: hippo.frozen ? '#7DD3FC' : hippo.lightColor,
-              background: `linear-gradient(${isRight ? '270deg' : '90deg'}, ${hippo.deepColor}E8, rgba(10, 22, 18, 0.9))`,
-              boxShadow: pressed
-                ? `0 2px 0 ${hippo.deepColor}, 0 0 22px ${hippo.color}AA`
-                : `0 6px 18px rgba(0,0,0,0.52), inset 0 1px 0 rgba(255,255,255,0.28)`,
-            }}
-          >
-            {/* Avatar Ring Badge */}
-            <div
-              className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-white/85 shadow-inner sm:h-11 sm:w-11"
-              style={{
-                background: `radial-gradient(circle at 32% 28%, ${hippo.lightColor}, ${hippo.color} 60%, ${hippo.deepColor})`,
-              }}
-            >
-              <User size={20} className="text-white drop-shadow" />
-            </div>
-
-            {/* Name, Score & Glowing Stamina Meter */}
-            <div className="min-w-0 flex-1">
-              <div
-                className={[
-                  'flex items-baseline justify-between gap-2',
-                  isRight ? 'flex-row-reverse' : 'flex-row',
-                ].join(' ')}
-              >
-                <span className="truncate text-[10px] font-extrabold uppercase tracking-wider text-white/95 sm:text-[11px]">
-                  {hippo.shortName} · {hippo.name}
-                </span>
-                <span className="font-mono text-lg font-black leading-none text-white tabular-nums [text-shadow:0_2px_4px_rgba(0,0,0,0.65)] sm:text-xl">
-                  {hippo.score}
-                </span>
-              </div>
-
-              <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-black/55 ring-1 ring-white/15">
-                <div
-                  className="h-full rounded-full transition-[width] duration-75"
-                  style={{
-                    width: `${staminaPct}%`,
-                    background: `linear-gradient(90deg, ${barColor}, ${hippo.lightColor})`,
-                    boxShadow: `0 0 8px ${barColor}`,
-                  }}
-                />
-              </div>
-
-              <div
-                className={[
-                  'mt-0.5 flex items-center text-[8px] font-extrabold uppercase tracking-wider text-amber-100/90',
-                  isRight ? 'justify-start' : 'justify-end',
-                ].join(' ')}
-              >
-                {hippo.frozen
-                  ? '❄️ BEKU 1,5D'
-                  : hippo.exhausted
-                    ? '💫 LELAH 1,5D'
-                    : `[${KEY_HINT_LABEL[hippo.id]}]`}
-              </div>
-            </div>
-          </div>
-        );
-
+        const staminaPips = hippo.frozen || hippo.exhausted ? 0 : Math.ceil((hippo.stamina / hippo.maxStamina) * 5);
+        // Beku = biru, lelah = abu-abu gelap: warna tombol berubah penuh, bukan memudar.
+        const color = hippo.frozen ? '#38BDF8' : hippo.exhausted ? '#6B7280' : hippo.color;
+        const deepColor = hippo.frozen ? '#0C4A6E' : hippo.exhausted ? '#374151' : hippo.deepColor;
+        const outline = hippo.frozen ? '#E0F2FE' : hippo.exhausted ? '#E5E7EB' : hippo.lightColor;
         return (
           <div
             key={hippo.id}
             className="absolute z-20"
-            style={cornerPositionStyle(corner, layout)}
+            style={cornerPositionStyle(getHippoCorner(hippo), layout)}
           >
-            <button
-              type="button"
-              onPointerDown={makePadPointerDown(hippo.id)}
-              onPointerUp={makePadPointerUp(hippo.id)}
-              onPointerCancel={makePadPointerUp(hippo.id)}
-              onPointerLeave={makePadPointerUp(hippo.id)}
+            <ActionPad
+              color={color}
+              deepColor={deepColor}
+              outline={outline}
+              label={hippo.shortName}
+              size={layout.buttonSize}
               disabled={!isPlaying}
-              aria-label={`Tombol makan ${hippo.name}`}
-              className={[
-                'block touch-none rounded-2xl text-left focus:outline-none',
-                !isPlaying ? 'pointer-events-none opacity-85' : 'cursor-pointer',
-              ].join(' ')}
-            >
-              {cardBody}
-            </button>
+              externalPressed={pressedPads[hippo.id]}
+              onPress={() => controllerRef.current?.setAnalogAction(HIPPO_SLOTS[hippo.id], true)}
+              onRelease={() => controllerRef.current?.setAnalogAction(HIPPO_SLOTS[hippo.id], false)}
+              ariaLabel={`Tombol makan ${hippo.name}`}
+              top={(m) => (
+                <span
+                  className="font-display font-extrabold leading-none tabular-nums"
+                  style={{ fontSize: Math.max(12, Math.round(m.size * 0.2)), color: m.outline }}
+                >
+                  {hippo.score}
+                </span>
+              )}
+              icon={(m) =>
+                hippo.frozen ? (
+                  <Snowflake size={m.iconSize} color={m.outline} strokeWidth={2.6} />
+                ) : hippo.exhausted ? (
+                  <BatteryLow size={m.iconSize} color={m.outline} strokeWidth={2.6} />
+                ) : (
+                  <Utensils size={m.iconSize} color={m.outline} strokeWidth={2.6} />
+                )
+              }
+              bottom={(m) => <PadPips count={5} filled={staminaPips} metrics={m} />}
+            />
           </div>
         );
       })}
@@ -735,25 +647,19 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         </div>
       ) : null}
 
-      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
-
-      {/* Center Round Green "MULAI" Button before game starts */}
-      {ui.phase === 'INTRO' ? (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/30">
-          <button
-            type="button"
-            onClick={handleStartFromIntro}
-            autoFocus
-            aria-label="Mulai permainan"
-            className="animate-hippo-pop flex h-28 w-28 flex-col items-center justify-center gap-1 rounded-full border-4 border-emerald-200 bg-[radial-gradient(circle_at_32%_26%,#86efac,#22c55e_55%,#15803d)] text-white shadow-[0_10px_0_#14532d,0_20px_45px_rgba(0,0,0,0.55),0_0_40px_rgba(34,197,94,0.55),inset_0_3px_6px_rgba(255,255,255,0.6)] transition-transform hover:brightness-105 active:translate-y-1.5 active:scale-95 sm:h-36 sm:w-36"
-          >
-            <Play size={34} fill="currentColor" className="ml-1 drop-shadow" />
-            <span className="text-base font-black uppercase tracking-wider drop-shadow sm:text-xl">
-              MULAI
+      <StartCountdown
+        phase={ui.phase}
+        countdown={ui.countdown}
+        goFlash={ui.goFlash}
+        hint={
+          <div className="flex flex-wrap items-center justify-center gap-2 px-4 text-[11px] font-bold uppercase tracking-[0.12em] text-[#f4e7d7]">
+            <span className="flex items-center gap-1.5 border border-white/[0.18] bg-black/60 px-3 py-1.5">
+              <Utensils size={13} className="text-amber-300" />
+              Tap = makan
             </span>
-          </button>
-        </div>
-      ) : null}
+          </div>
+        }
+      />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
@@ -921,6 +827,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     </main>
   );
 }
+
 
 
 

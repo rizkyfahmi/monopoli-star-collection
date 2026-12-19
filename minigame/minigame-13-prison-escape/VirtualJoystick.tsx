@@ -5,6 +5,7 @@ import type { Vec2 } from './types';
 import { KEY_LEGEND } from '../keyboardControls';
 import type { PlayerSlot } from '../keyboardControls';
 import { toStageVector } from '../../src/utils/orientation';
+import { STICK_BASE_OPACITY, STICK_KNOB_OPACITY } from '../../src/utils/joystickLayout';
 
 interface VirtualJoystickProps {
   onChange: (vector: Vec2) => void;
@@ -110,10 +111,6 @@ export function VirtualJoystick({
     release(event.pointerId);
   };
 
-  const magnitude = Math.hypot(knob.x, knob.y);
-  const normalizedX = magnitude > 0 ? knob.x / magnitude : 0;
-  const normalizedY = magnitude > 0 ? knob.y / magnitude : 0;
-  const intensity = Math.min(1, magnitude / 18);
   const thumbSize = Math.round(size * 0.43);
 
   const baseStyle: CSSProperties = {
@@ -142,12 +139,17 @@ export function VirtualJoystick({
         onLostPointerCapture={handlePointerUp}
         onContextMenu={(event) => event.preventDefault()}
         className={[
-          'relative h-full w-full touch-none rounded-full border-2 backdrop-blur-[2px] transition-[opacity,transform,border-color] duration-150',
-          disabled ? 'pointer-events-none opacity-30' : 'cursor-grab active:cursor-grabbing',
+          'relative h-full w-full touch-none rounded-full transition-transform duration-150',
+          disabled ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing',
           active ? 'scale-[0.985]' : '',
         ].join(' ')}
-        style={baseStyle}
       >
+        {/* Lapisan dasar analog: transparan. Knob di tengah ada DI LUAR lapisan ini (opacity penuh). */}
+        <div
+          className="pointer-events-none absolute inset-0 rounded-full border-2 backdrop-blur-[2px]"
+          style={{ ...baseStyle, opacity: STICK_BASE_OPACITY }}
+          aria-hidden="true"
+        >
         <svg
           viewBox="0 0 100 100"
           className="pointer-events-none absolute inset-[-4%] h-[108%] w-[108%] opacity-85"
@@ -186,28 +188,28 @@ export function VirtualJoystick({
 
         <span
           className="pointer-events-none absolute left-1/2 top-1.5 -translate-x-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: outline, opacity: 0.3 + Math.max(0, -normalizedY) * 0.65 * intensity }}
+          style={{ fontSize: keyFont, color: outline }}
           aria-hidden="true"
         >
           {keys[0]}
         </span>
         <span
           className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: outline, opacity: 0.3 + Math.max(0, normalizedY) * 0.65 * intensity }}
+          style={{ fontSize: keyFont, color: outline }}
           aria-hidden="true"
         >
           {keys[2]}
         </span>
         <span
           className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: outline, opacity: 0.3 + Math.max(0, -normalizedX) * 0.65 * intensity }}
+          style={{ fontSize: keyFont, color: outline }}
           aria-hidden="true"
         >
           {keys[1]}
         </span>
         <span
           className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: outline, opacity: 0.3 + Math.max(0, normalizedX) * 0.65 * intensity }}
+          style={{ fontSize: keyFont, color: outline }}
           aria-hidden="true"
         >
           {keys[3]}
@@ -220,12 +222,15 @@ export function VirtualJoystick({
         >
           {caption}
         </span>
+        </div>
+
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border-2"
           style={{
             width: thumbSize,
             height: thumbSize,
             transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
+            opacity: STICK_KNOB_OPACITY,
             borderColor: '#FFFFFF',
             background: `radial-gradient(circle at 32% 27%, ${outline}, ${color} 55%, ${accent})`,
             boxShadow: active
@@ -244,6 +249,7 @@ export function VirtualJoystick({
     </div>
   );
 }
+
 
 
 

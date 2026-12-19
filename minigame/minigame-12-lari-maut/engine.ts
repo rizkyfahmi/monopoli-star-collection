@@ -1,3 +1,4 @@
+import { START_GO_SECONDS } from '../startSequence';
 import type {
   Cause, GameEvent, GameState, MatchResult, MoveMap, Obstacle, Particle, Player, PlayerId, UiState,
 } from './types';
@@ -175,7 +176,7 @@ export class RunEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         state.monster.roar = 0.9;
         this.events.push({ type: 'go' });
       }
@@ -726,3 +727,4 @@ export class RunEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+

@@ -1,6 +1,5 @@
 import type { Fish, GameState, Particle, Player, Zone } from './types';
 import { ARENA_RADIUS, FISH_RADIUS, PLAYER_RADIUS, WORLD_H, WORLD_W } from './config';
-import { drawFish } from './drawFish';
 import { drawStickman } from './drawStickman';
 import { WaterEffects, drawRipples as drawWaterRipples } from './waterEffects';
 import type { SafeInsets } from './viewport';
@@ -774,3 +773,4 @@ export class FishRenderer {
     ctx.globalAlpha = 1;
   }
 }
+

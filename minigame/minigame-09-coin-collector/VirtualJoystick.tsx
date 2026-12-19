@@ -5,6 +5,7 @@ import type { Vec2 } from './types';
 import { KEY_LEGEND } from '../keyboardControls';
 import type { PlayerSlot } from '../keyboardControls';
 import { toStageVector } from '../../src/utils/orientation';
+import { STICK_BASE_OPACITY } from '../../src/utils/joystickLayout';
 
 interface VirtualJoystickProps {
   onChange: (vector: Vec2) => void;
@@ -23,8 +24,6 @@ interface VirtualJoystickProps {
 
 const ZERO: Vec2 = { x: 0, y: 0 };
 
-/** Opacity dasar hitam analog. Satu nilai tetap: tidak berubah saat disentuh, digerakkan, atau dijeda. */
-const BASE_OPACITY = 0.14;
 
 export function VirtualJoystick({
   onChange,
@@ -156,7 +155,7 @@ export function VirtualJoystick({
       >
         <div
           className="pointer-events-none absolute inset-0 rounded-full border transition-[border-color] duration-150"
-          style={{ ...baseStyle, opacity: BASE_OPACITY, transform: 'translateZ(0)' }}
+          style={{ ...baseStyle, opacity: STICK_BASE_OPACITY, transform: 'translateZ(0)' }}
           aria-hidden="true"
         >
         <div
@@ -232,6 +231,7 @@ export function VirtualJoystick({
     </div>
   );
 }
+
 
 
 
