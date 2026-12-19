@@ -14,6 +14,8 @@ import type { MiniGameProps } from '../../src/types';
 import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { GangsingArenaAudio } from './audio';
 import { GangsingArenaEngine, createDefaultMoves } from './engine';
 import { GangsingArenaRenderer } from './render';
@@ -463,7 +465,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
       const driven = buildCombinedMoves();
       botRef.current?.(engine.state, driven, delta);
-      const events = engine.update(delta, { moves: driven });
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       playEvents(events);
 
       const activeLayout = layoutRef.current;
@@ -554,9 +556,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     }
   };
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const winner = ui.winnerId
     ? ui.players.find((p) => p.id === ui.winnerId) ?? null
     : null;
@@ -727,7 +727,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
               deepColor={player.deepColor}
               lightColor={player.lightColor}
               size={layout.stickSize}
-              disabled={!isPlaying || !player.alive}
+              disabled={!controlsActive(ui.phase) || !player.alive}
               ariaLabel={`Kontrol gangsing ${player.name}`}
             />
           </div>
@@ -739,29 +739,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         <RematchBanner names={ui.rematch} />
       ) : null}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,8,46,0.45),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-gangsing-pop text-[clamp(4rem,22vmin,9.5rem)] font-black leading-none tracking-tighter text-white [text-shadow:0_8px_0_rgba(6,4,28,0.75),0_0_65px_rgba(56,189,248,0.55)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-gangsing-pop text-[clamp(3.5rem,19vmin,8.5rem)] font-black uppercase leading-none tracking-tight text-amber-300 [text-shadow:0_6px_0_rgba(6,4,28,0.75),0_0_70px_rgba(250,204,21,0.65)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (

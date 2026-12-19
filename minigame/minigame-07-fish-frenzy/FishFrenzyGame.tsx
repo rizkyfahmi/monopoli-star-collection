@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -213,7 +215,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         botRef.current?.(engine.state, sticksRef.current, dt);
-        for (const event of engine.update(dt, buildMoves())) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', buildMoves()))) play(event);
       }
 
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -236,8 +238,6 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -286,16 +286,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {overlay === 'pause' ? (
         <PauseMenu
@@ -324,5 +315,4 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
-
 

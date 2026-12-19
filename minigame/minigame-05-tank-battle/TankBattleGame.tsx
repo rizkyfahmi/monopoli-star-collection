@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
 import { ActionButton } from './ActionButton';
 import { TankBattleAudio } from './audio';
 import { TankBattleEngine, createDefaultInput } from './engine';
@@ -447,7 +448,6 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   const winner = ui.winnerId ? (ui.players.find((player) => player.id === ui.winnerId) ?? null) : null;
   const winnerColor = winner?.color ?? '#FFB13D';
   const winnerOutline = winner?.outline ?? '#FFE8C2';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   const buttonFor = (player: PlayerHudInfo) => (
@@ -504,15 +504,12 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.32),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdownNumber}
-          </span>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-2 px-4 text-[11px] font-bold uppercase tracking-[0.12em] text-ash-100">
+      <StartCountdown
+        phase={ui.phase}
+        countdown={ui.countdown}
+        goFlash={ui.goFlash}
+        hint={
+          <div className="flex flex-wrap items-center justify-center gap-2 px-4 text-[11px] font-bold uppercase tracking-[0.12em] text-ash-100">
             <span className="flex items-center gap-1.5 border border-white/[0.18] bg-lava-950/80 px-3 py-1.5">
               <Crosshair size={13} className="text-ember-400" />
               Tap = tembak
@@ -522,19 +519,8 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
               Tahan = maju
             </span>
           </div>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-emerald-300 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(52,211,153,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+        }
+      />
 
       {ui.phase === 'PAUSED' ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -685,5 +671,4 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
-
 

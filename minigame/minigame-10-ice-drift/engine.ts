@@ -15,6 +15,7 @@ import type {
   TrackArrow,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const WORLD_WIDTH = 17.6;
 export const WORLD_HEIGHT = 10.8;
@@ -658,7 +659,7 @@ export class IceDriftEngine {
       this.updateParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.9;
+        this.state.goFlash = START_GO_SECONDS;
         this.pendingEvents.push({ type: 'go' });
       }
       return this.pendingEvents;

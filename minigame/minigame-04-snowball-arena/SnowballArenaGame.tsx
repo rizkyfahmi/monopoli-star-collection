@@ -12,6 +12,8 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
@@ -375,7 +377,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const input: GameInput = { moves: movesRef.current };
+      const input: GameInput = { moves: gateMoves(engine.state.phase, 'locked', movesRef.current) };
       botRef.current?.(engine.state, movesRef.current, delta);
       const events = engine.update(delta, input);
       for (const event of events) {
@@ -428,14 +430,12 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
     };
   }, [engine, renderer]);
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
   const alivePlayers = ui.players.filter((player) => player.alive);
   const winner = ui.winnerId ? ui.players.find((player) => player.id === ui.winnerId) ?? null : null;
   const winnerColor = winner?.color ?? '#FFB13D';
   const winnerOutline = winner?.outline ?? '#FFE8C2';
   const winnerAccent = winner ? joystickAccent(winner) : '#FFB13D';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -476,7 +476,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
             accent={joystickAccent(player)}
             outline={player.outline}
             size={layout.stickSize}
-            disabled={!isPlaying}
+            disabled={!controlsActive(ui.phase)}
             ariaLabel={`Kontrol gerak ${player.name}`}
           />
         </div>
@@ -484,27 +484,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.20),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(120,210,255,0.35)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-sky-200 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(125,211,252,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {ui.phase === 'PAUSED' ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -616,5 +596,4 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
-
 

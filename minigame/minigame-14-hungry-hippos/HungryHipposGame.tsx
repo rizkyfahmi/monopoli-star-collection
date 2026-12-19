@@ -27,6 +27,7 @@ import type {
   HungryHipposUiState,
 } from './types';
 import { useBotDriver } from '../../src/bot/useBot';
+import { StartCountdown } from '../StartCountdown';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:hungry-hippos';
 
@@ -445,7 +446,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     unlockAudio();
     audioRef.current?.setFrenzy(false);
     engine.startMatch();
-    audioRef.current?.playGo();
     if (volumeRef.current > 0) {
       audioRef.current?.startMusic();
     }
@@ -475,7 +475,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     audioRef.current?.stopMusic();
     audioRef.current?.setFrenzy(false);
     engine.restart();
-    audioRef.current?.playGo();
     if (volumeRef.current > 0) {
       audioRef.current?.startMusic();
     }
@@ -512,7 +511,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
 
   const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const secondsLeft = Math.max(0, Math.ceil(ui.timeLeft));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
@@ -726,29 +724,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         </div>
       ) : null}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(5,24,34,0.48),transparent_64%)]">
-          <span
-            key={countdownNumber}
-            className="animate-hippo-pop text-[clamp(4rem,22vmin,9.5rem)] font-black leading-none tracking-tighter text-white [text-shadow:0_8px_0_rgba(4,16,28,0.7),0_0_60px_rgba(34,211,238,0.55)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-hippo-pop text-[clamp(3.6rem,20vmin,9rem)] font-black uppercase leading-none tracking-tight text-emerald-300 [text-shadow:0_8px_0_rgba(4,24,18,0.75),0_0_70px_rgba(52,211,153,0.7)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Center Round Green "MULAI" Button before game starts */}
       {ui.phase === 'INTRO' ? (

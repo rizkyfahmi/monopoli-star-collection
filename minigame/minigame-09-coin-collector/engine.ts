@@ -29,7 +29,6 @@ import {
   GOLD_MAX_ON_BOARD,
   GOLD_RADIUS,
   GOLD_VALUE,
-  GO_FLASH_SECONDS,
   INITIAL_BOMBS,
   INITIAL_COINS,
   ITEM_GAP,
@@ -56,6 +55,7 @@ import type {
   UiState,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 
@@ -236,7 +236,7 @@ export class CoinCollectorEngine {
   private startPlaying(): void {
     const { state } = this;
     state.phase = 'PLAYING';
-    state.goFlash = GO_FLASH_SECONDS;
+    state.goFlash = START_GO_SECONDS;
     this.events.push({ type: 'go' });
 
     this.coinTimer = between(COIN_INTERVAL);

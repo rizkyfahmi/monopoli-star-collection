@@ -12,6 +12,7 @@ import type {
   Vec2,
   WallId,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const OCT_HALF_W = 6.2;
 export const OCT_HALF_H = 4.5;
@@ -310,7 +311,7 @@ export class GangsingArenaEngine {
       this.updateParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.85;
+        this.state.goFlash = START_GO_SECONDS;
         this.state.rematch = null;
         this.pendingEvents.push({ type: 'go' });
       }

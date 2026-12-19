@@ -58486,6 +58486,7 @@ export function RematchBanner({ names }: { names: string[] }) {
   },
   "dependencies": {
     "lucide-react": "^1.90.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"
@@ -58493,6 +58494,7 @@ export function RematchBanner({ names }: { names: string[] }) {
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
@@ -58501,6 +58503,117 @@ export function RematchBanner({ names }: { names: string[] }) {
     "vite": "^8.4.2"
   }
 }
+
+
+===== \qr-feature.patch =====
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,3 +1,4 @@
++import { lazy, Suspense } from 'react'
+ import { Navigate, Route, Routes } from 'react-router-dom'
+ import AppLayout from './layouts/AppLayout'
+ import RequirePlayers from './components/RequirePlayers'
+@@ -5,6 +6,10 @@
+ import MainPage from './pages/MainPage'
+ import MiniGamePage from './pages/MiniGamePage'
+ import NotFoundPage from './pages/NotFoundPage'
++import { TEMP_QR_PATH } from './features/temp-qr/routes'
++
++// [SEMENTARA] Halaman QR untuk tester/tim. Hapus bersama folder src/features/temp-qr sebelum rilis final.
++const TempQrPage = lazy(() => import('./features/temp-qr/TempQrPage'))
+ 
+ export default function App() {
+   return (
+@@ -16,6 +21,15 @@
+           <Route path="game/:slug" element={<MiniGamePage />} />
+         </Route>
+         <Route path="home" element={<Navigate to="/" replace />} />
++        {/* [SEMENTARA] di luar RequirePlayers: QR bisa dibuka tanpa memilih jumlah pemain dulu. */}
++        <Route
++          path={TEMP_QR_PATH}
++          element={
++            <Suspense fallback={null}>
++              <TempQrPage />
++            </Suspense>
++          }
++        />
+         <Route path="*" element={<NotFoundPage />} />
+       </Route>
+     </Routes>
+--- a/src/data/config.ts
++++ b/src/data/config.ts
+@@ -1,5 +1,7 @@
+ export const MIN_PLAYERS = 2
+ export const MAX_PLAYERS = 4
+ export const PLAYERS_STORAGE_KEY = 'star-collection:players'
++/** Query di halaman pilih pemain: /?game=<slug> = setelah pilih pemain langsung masuk ke game itu. */
++export const GAME_QUERY_KEY = 'game'
+ 
+ 
+--- a/src/pages/MainPage.tsx
++++ b/src/pages/MainPage.tsx
+@@ -4,6 +4,7 @@
+ import MiniGameCard from '../components/MiniGameCard'
+ import GameDialog from '../components/GameDialog'
+ import EmptyState from '../components/EmptyState'
++import TempQrButton from '../features/temp-qr/TempQrButton'
+ import { miniGames } from '../data/miniGames'
+ import { usePlayers } from '../hooks/usePlayers'
+ import type { MiniGame } from '../types'
+@@ -24,6 +25,8 @@
+   return (
+     <div className="flex flex-col gap-4">
+       <h1 className="text-2xl font-bold tracking-tight">Mini Game</h1>
++      {/* [SEMENTARA] tombol QR untuk tester/tim, hapus sebelum rilis final. */}
++      <TempQrButton />
+       <SearchBar value={query} onChange={setQuery} />
+ 
+       {miniGames.length === 0 ? (
+--- a/src/pages/PlayerSelectionPage.tsx
++++ b/src/pages/PlayerSelectionPage.tsx
+@@ -1,8 +1,9 @@
+ import { useState } from 'react'
+-import { useNavigate } from 'react-router-dom'
+-import { ArrowRight } from 'lucide-react'
+-import { MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
++import { useNavigate, useSearchParams } from 'react-router-dom'
++import { ArrowRight, Gamepad2 } from 'lucide-react'
++import { GAME_QUERY_KEY, MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
+ import { usePlayers } from '../hooks/usePlayers'
++import { findGame, supportsPlayers } from '../utils/games'
+ 
+ const options = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
+ 
+@@ -10,11 +11,15 @@
+   const { players, setPlayers } = usePlayers()
+   const [selected, setSelected] = useState<number | null>(players)
+   const navigate = useNavigate()
++  const [searchParams] = useSearchParams()
++  // /?game=<slug> (mis. dari QR): setelah memilih pemain langsung masuk ke game itu, bukan ke katalog.
++  // Slug yang tidak dikenal diabaikan, jadi tidak bisa dipakai untuk mengalihkan ke alamat sembarang.
++  const target = findGame(searchParams.get(GAME_QUERY_KEY) ?? undefined)
+ 
+   const proceed = () => {
+     if (selected === null) return
+     setPlayers(selected)
+-    navigate('/games')
++    navigate(target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games')
+   }
+ 
+   return (
+@@ -22,6 +27,12 @@
+       <p className="text-sm font-medium uppercase tracking-widest text-star-400">Selamat datang</p>
+       <h1 className="mt-2 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">Berapa jumlah pemain?</h1>
+       <p className="mt-2 text-slate-400">Pilih jumlah pemain untuk memulai.</p>
++      {target && (
++        <p className="mt-3 flex items-center gap-2 text-sm font-medium text-star-300">
++          <Gamepad2 className="size-4 shrink-0" aria-hidden />
++          Setelah ini kamu langsung main {target.title}.
++        </p>
++      )}
+ 
+       <div role="radiogroup" aria-label="Jumlah pemain" className="mt-8 grid grid-cols-3 gap-3">
+         {options.map((n) => {
 
 
 ===== \satu-file.mjs =====
@@ -58536,6 +58649,7 @@ console.log('Selesai: star-collection.html (' + Math.round(html.length / 1024) +
 
 
 ===== \src\App.tsx =====
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppLayout from './layouts/AppLayout'
 import RequirePlayers from './components/RequirePlayers'
@@ -58543,6 +58657,10 @@ import PlayerSelectionPage from './pages/PlayerSelectionPage'
 import MainPage from './pages/MainPage'
 import MiniGamePage from './pages/MiniGamePage'
 import NotFoundPage from './pages/NotFoundPage'
+import { TEMP_QR_PATH } from './features/temp-qr/routes'
+
+// [SEMENTARA] Halaman QR untuk tester/tim. Hapus bersama folder src/features/temp-qr sebelum rilis final.
+const TempQrPage = lazy(() => import('./features/temp-qr/TempQrPage'))
 
 export default function App() {
   return (
@@ -58554,11 +58672,22 @@ export default function App() {
           <Route path="game/:slug" element={<MiniGamePage />} />
         </Route>
         <Route path="home" element={<Navigate to="/" replace />} />
+        {/* [SEMENTARA] di luar RequirePlayers: QR bisa dibuka tanpa memilih jumlah pemain dulu. */}
+        <Route
+          path={TEMP_QR_PATH}
+          element={
+            <Suspense fallback={null}>
+              <TempQrPage />
+            </Suspense>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   )
 }
+
+
 
 
 ===== \src\assets\games\README.md =====
@@ -59984,6 +60113,10 @@ export default function SearchBar({ value, onChange }: Props) {
 export const MIN_PLAYERS = 2
 export const MAX_PLAYERS = 4
 export const PLAYERS_STORAGE_KEY = 'star-collection:players'
+/** Query di halaman pilih pemain: /?game=<slug> = setelah pilih pemain langsung masuk ke game itu. */
+export const GAME_QUERY_KEY = 'game'
+
+
 
 
 ===== \src\data\miniGames.ts =====
@@ -60273,6 +60406,465 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-15-gangsing-arena/GangsingArenaGame')),
   },
 ]
+
+
+===== \src\features\temp-qr\QrCard.tsx =====
+import { useEffect, useState } from 'react'
+import { Download, Loader2, TriangleAlert } from 'lucide-react'
+import { buildQrUrl, type QrEntry } from './qrConfig'
+import { downloadBlob, makePreviewDataUrl, makePrintablePng } from './qrImage'
+
+interface Props {
+  entry: QrEntry
+  baseUrl: string
+}
+
+/** Satu kartu QR: judul di atas, QR di bawahnya, lalu tombol unduh PNG. */
+export default function QrCard({ entry, baseUrl }: Props) {
+  const url = buildQrUrl(baseUrl, entry)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [downloadError, setDownloadError] = useState(false)
+  const titleId = `qr-title-${entry.id}`
+
+  useEffect(() => {
+    let cancelled = false
+    setPreview(null)
+    setFailed(false)
+    makePreviewDataUrl(url)
+      .then((dataUrl) => {
+        if (!cancelled) setPreview(dataUrl)
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [url])
+
+  const download = async () => {
+    setBusy(true)
+    setDownloadError(false)
+    try {
+      const blob = await makePrintablePng(entry.title, url)
+      downloadBlob(blob, `qr-${entry.id}.png`)
+    } catch {
+      setDownloadError(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <article
+      aria-labelledby={titleId}
+      data-qr-id={entry.id}
+      className="flex flex-col overflow-hidden rounded-2xl border border-ink-700 bg-ink-900"
+    >
+      <header className="flex min-h-16 flex-col justify-center gap-1 px-4 py-3">
+        <h2 id={titleId} className="line-clamp-2 text-base font-semibold leading-tight">
+          {entry.title}
+        </h2>
+        <p className="text-[11px] font-medium uppercase tracking-wider text-star-400">
+          {entry.kind === 'menu' ? 'Menu semua minigame' : 'Minigame'}
+        </p>
+      </header>
+
+      <div className="px-4">
+        <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-white p-2">
+          {preview ? (
+            <img
+              src={preview}
+              alt={`QR code ${entry.title}`}
+              draggable={false}
+              className="size-full select-none object-contain"
+            />
+          ) : failed ? (
+            <span className="flex flex-col items-center gap-1 px-4 text-center text-xs text-slate-600">
+              <TriangleAlert className="size-6" aria-hidden />
+              QR gagal dibuat
+            </span>
+          ) : (
+            <Loader2 className="size-7 animate-spin text-slate-400" aria-label="Membuat QR code" />
+          )}
+        </div>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-3">
+        <p className="text-xs leading-snug text-slate-400">{entry.note}</p>
+        <p className="break-all font-mono text-[11px] leading-snug text-slate-500">{url}</p>
+        <button
+          type="button"
+          onClick={download}
+          disabled={!preview || busy}
+          className="mt-auto flex min-h-11 items-center justify-center gap-2 rounded-xl bg-star-400 px-4 text-sm font-bold text-ink-950 transition active:scale-[0.97] disabled:bg-ink-800 disabled:text-slate-500"
+        >
+          {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
+          Unduh PNG
+        </button>
+        {downloadError && (
+          <p role="alert" className="text-xs text-red-400">
+            Gagal membuat berkas PNG. Coba lagi.
+          </p>
+        )}
+      </div>
+    </article>
+  )
+}
+
+
+===== \src\features\temp-qr\qrConfig.ts =====
+import { GAME_QUERY_KEY } from '../../data/config'
+import { miniGames } from '../../data/miniGames'
+
+/**
+ * KONFIGURASI QR (SEMENTARA)
+ * --------------------------
+ * Daftar QR dibangun otomatis dari katalog `miniGames`, jadi menambah/menghapus game
+ * di katalog langsung ikut ke halaman QR. Totalnya = 1 QR menu + 1 QR per minigame.
+ *
+ * Isi tiap QR:
+ *  - menu  -> <alamat situs>/                 : pilih jumlah pemain dulu, lalu masuk katalog /games.
+ *  - game  -> <alamat situs>/?game=<slug>     : pilih jumlah pemain dulu, lalu langsung masuk /game/<slug>.
+ */
+
+/** Alamat produksi. Bisa diganti lewat env VITE_QR_BASE_URL atau diubah langsung di halaman QR. */
+export const PRODUCTION_URL = 'https://monopoli-star-collection.vercel.app'
+
+export type QrKind = 'menu' | 'game'
+
+export interface QrEntry {
+  /** Unik; dipakai sebagai key dan nama berkas unduhan (qr-<id>.png). */
+  id: string
+  kind: QrKind
+  /** Judul yang tampil di atas QR. */
+  title: string
+  /** Keterangan singkat: apa yang terjadi saat QR di-scan. */
+  note: string
+  /** Path + query relatif terhadap alamat situs. */
+  path: string
+}
+
+/** Merapikan alamat yang diketik: tambah https:// bila kosong, buang query/hash dan "/" di ujung. */
+export function normalizeBaseUrl(input: string): string | null {
+  const raw = input.trim()
+  if (!raw) return null
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+  try {
+    const url = new URL(withScheme)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return null
+  }
+}
+
+const fromEnv = normalizeBaseUrl((import.meta.env.VITE_QR_BASE_URL as string | undefined) ?? '')
+
+export const DEFAULT_QR_BASE_URL: string = fromEnv ?? PRODUCTION_URL
+
+export const MENU_QR: QrEntry = {
+  id: 'menu',
+  kind: 'menu',
+  title: 'Semua Minigame (Menu)',
+  note: 'Pilih jumlah pemain, lalu masuk ke menu pemilihan minigame.',
+  path: '/',
+}
+
+/** 1 QR menu di urutan pertama, lalu QR tiap minigame diurutkan A–Z seperti katalog. */
+export function buildQrEntries(): QrEntry[] {
+  const games = [...miniGames]
+    .sort((a, b) => a.title.localeCompare(b.title, 'id'))
+    .map<QrEntry>((game) => ({
+      id: game.slug,
+      kind: 'game',
+      title: game.title,
+      note: 'Pilih jumlah pemain, lalu langsung masuk ke minigame ini.',
+      path: `/?${GAME_QUERY_KEY}=${encodeURIComponent(game.slug)}`,
+    }))
+  return [MENU_QR, ...games]
+}
+
+/** Alamat lengkap yang ditanam di QR. */
+export const buildQrUrl = (baseUrl: string, entry: QrEntry): string => `${baseUrl}${entry.path}`
+
+
+===== \src\features\temp-qr\qrImage.ts =====
+import QRCode from 'qrcode'
+
+const QR_OPTIONS = {
+  errorCorrectionLevel: 'M' as const,
+  color: { dark: '#000000', light: '#FFFFFF' },
+}
+
+/** Gambar QR untuk pratinjau di kartu (data URL PNG). */
+export const makePreviewDataUrl = (text: string): Promise<string> =>
+  QRCode.toDataURL(text, { ...QR_OPTIONS, margin: 2, width: 480 })
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif'
+
+function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean)
+  const lines: string[] = []
+  let current = ''
+  for (const word of words) {
+    const test = current ? `${current} ${word}` : word
+    if (ctx.measureText(test).width <= maxWidth || !current) {
+      current = test
+    } else {
+      lines.push(current)
+      current = word
+    }
+  }
+  if (current) lines.push(current)
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines)
+    kept[maxLines - 1] = `${kept[maxLines - 1]}…`
+    return kept
+  }
+  return lines
+}
+
+/**
+ * PNG siap cetak: judul di atas, QR di bawahnya, alamat tujuan sebagai keterangan kecil.
+ * Latar putih penuh supaya QR terbaca baik saat dicetak maupun dibuka dari galeri.
+ */
+export async function makePrintablePng(title: string, text: string): Promise<Blob> {
+  const width = 1000
+  const pad = 70
+  const qrSize = width - pad * 2
+
+  const qrCanvas = document.createElement('canvas')
+  await QRCode.toCanvas(qrCanvas, text, { ...QR_OPTIONS, margin: 1, width: qrSize })
+
+  const measure = document.createElement('canvas').getContext('2d')
+  if (!measure) throw new Error('Canvas tidak tersedia')
+  const titleSize = 68
+  measure.font = `800 ${titleSize}px ${FONT}`
+  const titleLines = wrapLines(measure, title, width - pad * 2, 2)
+  const titleLineHeight = Math.round(titleSize * 1.2)
+  const titleBlock = titleLines.length * titleLineHeight
+
+  const captionSize = 26
+  const gap = 44
+  const height = pad + titleBlock + gap + qrSize + gap + captionSize + pad
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas tidak tersedia')
+
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillRect(0, 0, width, height)
+
+  ctx.fillStyle = '#0B1220'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'top'
+  ctx.font = `800 ${titleSize}px ${FONT}`
+  titleLines.forEach((line, i) => ctx.fillText(line, width / 2, pad + i * titleLineHeight))
+
+  ctx.drawImage(qrCanvas, pad, pad + titleBlock + gap, qrSize, qrSize)
+
+  ctx.fillStyle = '#475569'
+  ctx.font = `500 ${captionSize}px ${FONT}`
+  let caption = text
+  while (caption.length > 8 && ctx.measureText(caption).width > width - pad * 2) {
+    caption = `${caption.slice(0, -2)}…`
+  }
+  ctx.fillText(caption, width / 2, pad + titleBlock + gap + qrSize + gap)
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Gagal membuat PNG'))), 'image/png')
+  })
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const href = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = href
+  anchor.download = filename
+  anchor.rel = 'noopener'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  // Beri waktu browser memulai unduhan sebelum URL dilepas.
+  window.setTimeout(() => URL.revokeObjectURL(href), 4000)
+}
+
+
+===== \src\features\temp-qr\README.md =====
+# Fitur sementara: QR code untuk tester
+
+Folder ini sengaja dipisah supaya mudah dihapus. Isinya:
+
+| Berkas | Fungsi |
+| --- | --- |
+| `routes.ts` | alamat halaman (`/qr-tester`) |
+| `qrConfig.ts` | daftar 16 QR (dibangun dari katalog), alamat situs, pembuat URL |
+| `qrImage.ts` | pembuat gambar QR dan PNG siap cetak |
+| `QrCard.tsx` | satu kartu QR (judul, QR, tombol unduh) |
+| `TempQrPage.tsx` | halaman 16 kartu |
+| `TempQrButton.tsx` | tombol sementara di katalog |
+
+## Cara kerja QR
+- QR menu = `<situs>/` -> pilih jumlah pemain -> `/games`.
+- QR minigame = `<situs>/?game=<slug>` -> pilih jumlah pemain -> `/game/<slug>`.
+- Alamat situs bawaan: `https://monopoli-star-collection.vercel.app` (ubah lewat env `VITE_QR_BASE_URL`
+  atau langsung di halaman QR).
+
+## Menghapus sebelum rilis final
+1. Hapus folder `src/features/temp-qr/`.
+2. `src/App.tsx`: hapus `lazy`/`Suspense` import, `TempQrPage`, dan `<Route path={TEMP_QR_PATH} ...>`.
+3. `src/pages/MainPage.tsx`: hapus import dan `<TempQrButton />`.
+4. `npm uninstall qrcode @types/qrcode`.
+
+`?game=<slug>` di `PlayerSelectionPage` dan `GAME_QUERY_KEY` di `src/data/config.ts` boleh dipertahankan
+(tautan langsung ke game), tidak bergantung pada folder ini.
+
+
+===== \src\features\temp-qr\routes.ts =====
+/** Alamat halaman QR sementara. Dipakai oleh route di App.tsx dan tombol sementara. */
+export const TEMP_QR_PATH = '/qr-tester'
+
+
+===== \src\features\temp-qr\TempQrButton.tsx =====
+import { Link } from 'react-router-dom'
+import { ChevronRight, QrCode } from 'lucide-react'
+import { TEMP_QR_PATH } from './routes'
+
+/** TOMBOL SEMENTARA menuju halaman QR. Hapus sebelum rilis final. */
+export default function TempQrButton() {
+  return (
+    <Link
+      to={TEMP_QR_PATH}
+      className="flex items-center gap-3 rounded-2xl border border-dashed border-star-400/60 bg-star-400/10 px-4 py-3 active:bg-star-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-star-400"
+    >
+      <QrCode className="size-6 shrink-0 text-star-300" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-star-300">
+          QR Code untuk Tester
+          <span className="rounded bg-star-400 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-ink-950">
+            Sementara
+          </span>
+        </span>
+        <span className="mt-0.5 block text-xs leading-snug text-slate-400">
+          Khusus tester/tim. Akan dihapus atau dipindah sebelum rilis final.
+        </span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-star-300" aria-hidden />
+    </Link>
+  )
+}
+
+
+===== \src\features\temp-qr\TempQrPage.tsx =====
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowLeft, Globe, RotateCcw, TriangleAlert } from 'lucide-react'
+import QrCard from './QrCard'
+import { buildQrEntries, DEFAULT_QR_BASE_URL, normalizeBaseUrl } from './qrConfig'
+
+/**
+ * HALAMAN SEMENTARA untuk tester/tim: 16 QR code (1 menu + 15 minigame).
+ * Hapus/pindahkan sebelum rilis final. Lihat README.md di folder ini.
+ */
+export default function TempQrPage() {
+  const entries = useMemo(buildQrEntries, [])
+  const [draft, setDraft] = useState(DEFAULT_QR_BASE_URL)
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_QR_BASE_URL)
+  const invalid = draft.trim() !== '' && normalizeBaseUrl(draft) === null
+
+  const update = (value: string) => {
+    setDraft(value)
+    const next = normalizeBaseUrl(value)
+    if (next) setBaseUrl(next)
+  }
+
+  const apply = (value: string) => {
+    setDraft(value)
+    setBaseUrl(value)
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <Link
+          to="/games"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-ink-800 px-4 text-sm font-medium active:bg-ink-700"
+        >
+          <ArrowLeft className="size-4" aria-hidden />
+          Katalog
+        </Link>
+        <h1 className="min-w-0 truncate text-xl font-bold tracking-tight">QR Code Tester</h1>
+      </div>
+
+      <div
+        role="note"
+        className="flex items-start gap-3 rounded-2xl border border-dashed border-star-400/60 bg-star-400/10 px-4 py-3 text-sm text-star-300"
+      >
+        <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden />
+        <p className="leading-snug">
+          <strong className="font-extrabold uppercase tracking-wide">Sementara.</strong> Halaman ini hanya untuk
+          tester/tim dan akan dihapus atau dipindah sebelum rilis final.
+        </p>
+      </div>
+
+      <section aria-label="Alamat situs di dalam QR" className="rounded-2xl border border-ink-700 bg-ink-900 p-4">
+        <label htmlFor="qr-base-url" className="text-sm font-semibold">
+          Alamat situs di dalam QR
+        </label>
+        <input
+          id="qr-base-url"
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          value={draft}
+          onChange={(event) => update(event.target.value)}
+          aria-invalid={invalid}
+          className="mt-2 h-12 w-full rounded-xl border border-ink-700 bg-ink-950 px-3 font-mono text-sm text-slate-100 focus:border-star-400 focus:outline-none focus:ring-2 focus:ring-star-400/30 aria-[invalid=true]:border-red-400"
+        />
+        {invalid && (
+          <p role="alert" className="mt-1.5 text-xs text-red-400">
+            Alamat tidak valid. QR tetap memakai alamat terakhir yang benar: {baseUrl}
+          </p>
+        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => apply(window.location.origin)}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink-800 px-3.5 text-xs font-medium active:bg-ink-700"
+          >
+            <Globe className="size-3.5" aria-hidden />
+            Pakai alamat situs ini
+          </button>
+          <button
+            type="button"
+            onClick={() => apply(DEFAULT_QR_BASE_URL)}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink-800 px-3.5 text-xs font-medium active:bg-ink-700"
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            Kembalikan bawaan
+          </button>
+        </div>
+        <p className="mt-3 text-xs leading-snug text-slate-500">
+          Semua QR di-scan menuju halaman pilih jumlah pemain lebih dulu. Setelah itu QR minigame langsung masuk ke
+          game-nya, dan QR menu masuk ke daftar minigame.
+        </p>
+      </section>
+
+      <p className="text-sm text-slate-400">{entries.length} QR code</p>
+      <section aria-label="Daftar QR code" className="grid grid-cols-1 gap-3 min-[460px]:grid-cols-2">
+        {entries.map((entry) => (
+          <QrCard key={entry.id} entry={entry} baseUrl={baseUrl} />
+        ))}
+      </section>
+    </div>
+  )
+}
 
 
 ===== \src\hooks\usePlayers.tsx =====
@@ -74596,6 +75188,7 @@ import SearchBar from '../components/SearchBar'
 import MiniGameCard from '../components/MiniGameCard'
 import GameDialog from '../components/GameDialog'
 import EmptyState from '../components/EmptyState'
+import TempQrButton from '../features/temp-qr/TempQrButton'
 import { miniGames } from '../data/miniGames'
 import { usePlayers } from '../hooks/usePlayers'
 import type { MiniGame } from '../types'
@@ -74616,6 +75209,8 @@ export default function MainPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-bold tracking-tight">Mini Game</h1>
+      {/* [SEMENTARA] tombol QR untuk tester/tim, hapus sebelum rilis final. */}
+      <TempQrButton />
       <SearchBar value={query} onChange={setQuery} />
 
       {miniGames.length === 0 ? (
@@ -74643,6 +75238,8 @@ export default function MainPage() {
     </div>
   )
 }
+
+
 
 
 ===== \src\pages\MiniGamePage.tsx =====
@@ -74738,10 +75335,11 @@ export default function NotFoundPage() {
 
 ===== \src\pages\PlayerSelectionPage.tsx =====
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
-import { MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowRight, Gamepad2 } from 'lucide-react'
+import { GAME_QUERY_KEY, MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { usePlayers } from '../hooks/usePlayers'
+import { findGame, supportsPlayers } from '../utils/games'
 
 const options = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
 
@@ -74749,11 +75347,15 @@ export default function PlayerSelectionPage() {
   const { players, setPlayers } = usePlayers()
   const [selected, setSelected] = useState<number | null>(players)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // /?game=<slug> (mis. dari QR): setelah memilih pemain langsung masuk ke game itu, bukan ke katalog.
+  // Slug yang tidak dikenal diabaikan, jadi tidak bisa dipakai untuk mengalihkan ke alamat sembarang.
+  const target = findGame(searchParams.get(GAME_QUERY_KEY) ?? undefined)
 
   const proceed = () => {
     if (selected === null) return
     setPlayers(selected)
-    navigate('/games')
+    navigate(target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games')
   }
 
   return (
@@ -74761,6 +75363,12 @@ export default function PlayerSelectionPage() {
       <p className="text-sm font-medium uppercase tracking-widest text-star-400">Selamat datang</p>
       <h1 className="mt-2 text-3xl font-bold leading-tight tracking-tight sm:text-4xl">Berapa jumlah pemain?</h1>
       <p className="mt-2 text-slate-400">Pilih jumlah pemain untuk memulai.</p>
+      {target && (
+        <p className="mt-3 flex items-center gap-2 text-sm font-medium text-star-300">
+          <Gamepad2 className="size-4 shrink-0" aria-hidden />
+          Setelah ini kamu langsung main {target.title}.
+        </p>
+      )}
 
       <div role="radiogroup" aria-label="Jumlah pemain" className="mt-8 grid grid-cols-3 gap-3">
         {options.map((n) => {
@@ -74797,6 +75405,8 @@ export default function PlayerSelectionPage() {
     </div>
   )
 }
+
+
 
 
 ===== \src\src\minigame\minigame-4-snowball-arena\engine.ts =====

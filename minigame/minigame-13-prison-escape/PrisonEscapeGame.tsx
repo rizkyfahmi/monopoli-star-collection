@@ -15,6 +15,8 @@ import type { MiniGameProps } from '../../src/types';
 import { stickCornerOffset, scaleStick } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { PrisonEscapeAudio } from './audio';
 import { createDefaultMoves, PrisonEscapeEngine } from './engine';
 import { PrisonEscapeRenderer } from './render';
@@ -529,7 +531,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
 
       const driven = buildCombinedMoves();
       botRef.current?.(engine.state, driven, delta);
-      const events = engine.update(delta, { moves: driven });
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       for (const event of events) {
         playEvent(event);
       }
@@ -581,9 +583,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     };
   }, [engine, renderer]);
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const winner = ui.winnerId
     ? ui.players.find((player) => player.id === ui.winnerId) ?? null
     : null;
@@ -642,7 +642,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
               accent={player.deepColor}
               outline={player.outline}
               size={layout.stickSize}
-              disabled={!isPlaying}
+              disabled={!controlsActive(ui.phase)}
               ariaLabel={`Kontrol gerak ${player.name}`}
             />
           </div>
@@ -654,29 +654,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
         <RematchBanner names={ui.rematch} />
       ) : null}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(5,12,26,0.42),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(4rem,22vmin,10rem)] font-extrabold leading-none tracking-[-0.06em] text-white [text-shadow:0_8px_0_rgba(4,10,24,0.65),0_0_70px_rgba(250,204,21,0.45)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(3.4rem,18vmin,8.5rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-amber-300 [text-shadow:0_6px_0_rgba(4,10,24,0.65),0_0_70px_rgba(251,191,36,0.55)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (

@@ -14,6 +14,7 @@ import type {
   TargetItem,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const GRID_SIZE = 4;
 export const TILE_COUNT = GRID_SIZE * GRID_SIZE;
@@ -200,6 +201,7 @@ export class MemoryArenaEngine {
       round: this.state.round,
       phaseTimeLeft: this.state.phaseTimeLeft,
       countdown: this.state.countdown,
+      goFlash: this.state.goFlash,
       targets: this.state.targets.map((target) => ({ ...target })),
       players: this.state.players.map((player) => ({
         id: player.id,
@@ -240,6 +242,7 @@ export class MemoryArenaEngine {
     }
 
     this.state.elapsed += dt;
+    this.state.goFlash = Math.max(0, this.state.goFlash - dt);
     this.updateTileRise(dt);
 
     switch (this.state.phase) {
@@ -255,6 +258,7 @@ export class MemoryArenaEngine {
         }
         this.updateParticles(dt);
         if (this.state.countdown <= 0) {
+          this.state.goFlash = START_GO_SECONDS;
           this.beginRoundIntro(events);
         }
         break;
@@ -392,6 +396,7 @@ export class MemoryArenaEngine {
       round: 1,
       phaseTimeLeft: this.config.countdownSeconds,
       countdown: this.config.countdownSeconds,
+      goFlash: 0,
       elapsed: 0,
       revealElapsed: 0,
       revealDuration: 0,
@@ -423,6 +428,7 @@ export class MemoryArenaEngine {
     this.state.stats = { roundsPlayed: 0, eliminations: 0, bumps: 0 };
     this.state.phase = 'COUNTDOWN';
     this.state.countdown = this.config.countdownSeconds;
+    this.state.goFlash = 0;
     this.state.phaseTimeLeft = this.config.countdownSeconds;
     this.countdownLastNumber = Math.ceil(this.config.countdownSeconds);
     this.prepareRound(1);

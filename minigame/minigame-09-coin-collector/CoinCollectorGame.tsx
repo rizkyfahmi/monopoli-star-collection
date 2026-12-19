@@ -14,7 +14,9 @@ import { CoinCollectorEngine, createDefaultMoves, PLAYER_IDS } from './engine';
 import { Hud } from './Hud';
 import { PauseMenu } from './PauseMenu';
 import { CoinCollectorRenderer } from './render';
-import { StartOverlay } from './StartOverlay';
+import { StartLegend } from './StartOverlay';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import type { GameEvent, PlayerId, PlayerMoveMap, UiState, Vec2 } from './types';
 import { computeLayout, controlPosition } from './viewport';
 import type { ViewportLayout } from './viewport';
@@ -345,7 +347,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
       if (!portraitRef.current && viewWidth > 0 && viewHeight > 0) {
         if (!pausedRef.current) {
           botRef.current?.(engine.state, movesRef.current, dt);
-          const events = engine.update(dt, movesRef.current);
+          const events = engine.update(dt, gateMoves(engine.state.phase, 'locked', movesRef.current));
           for (const event of events) handleEvent(event);
           audioRef.current?.setTension(
             engine.state.phase === 'PLAYING' &&
@@ -437,18 +439,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
         </div>
       ))}
 
-      {ui.phase === 'COUNTDOWN' && !layout.portrait ? <StartOverlay countdown={ui.countdown} /> : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-emerald-300 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(52,211,153,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} hidden={layout.portrait} hint={<StartLegend />} />
 
       {ui.banner ? (
         <div className="pointer-events-none absolute inset-x-0 top-[22%] z-30 flex justify-center px-4">

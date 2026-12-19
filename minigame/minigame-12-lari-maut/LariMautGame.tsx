@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { Footprints } from 'lucide-react';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown, StartHint } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
+import { START_POLICY } from './config';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -242,7 +245,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         const { viewW } = viewMetrics(width, height, activeLayout.boardInsets);
         botRef.current?.(engine.state, sticksRef.current, dt);
-        for (const event of engine.update(dt, buildMoves(), viewW)) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, START_POLICY, buildMoves()), viewW)) play(event);
         // Musik makin cepat seiring jarak tempuh.
         audioRef.current?.setIntensity(engine.state.cameraX / 200);
       }
@@ -269,8 +272,6 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -329,27 +330,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-          <p className="rounded-full bg-black/45 px-4 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ash-200">
-            Lari ke kanan! Jangan sampai diterkam
-          </p>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span className="animate-countdown-pop font-display text-[7rem] font-extrabold uppercase leading-none text-ember-300 [text-shadow:0_8px_0_rgba(0,0,0,0.35)]">
-            Lari!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} hint={<StartHint>Boleh bergerak sampai garis 10 m</StartHint>} />
 
       {overlay === 'pause' ? (
         <PauseMenu

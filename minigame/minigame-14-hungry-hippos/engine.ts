@@ -10,6 +10,7 @@ import type {
   HungryHipposUiState,
   ParticleKind,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const POND_RADIUS = 5.0;
 export const ROUND_DURATION = 45;
@@ -146,14 +147,13 @@ export class HungryHipposEngine {
 
   startMatch(): void {
     this.resetCounters();
-    this.state = this.createInitialState('PLAYING');
-    this.state.goFlash = 0.9;
+    // Mulai dari INTRO selalu lewat hitung mundur 3-2-1-GO (sama seperti minigame lain).
+    this.state = this.createInitialState('COUNTDOWN');
   }
 
   restart(): void {
     this.resetCounters();
-    this.state = this.createInitialState('PLAYING');
-    this.state.goFlash = 0.9;
+    this.state = this.createInitialState('COUNTDOWN');
   }
 
   pause(): void {
@@ -230,7 +230,7 @@ export class HungryHipposEngine {
       this.updatePopupsAndParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.85;
+        this.state.goFlash = START_GO_SECONDS;
         this.pendingEvents.push({ type: 'go' });
       }
       return this.pendingEvents;

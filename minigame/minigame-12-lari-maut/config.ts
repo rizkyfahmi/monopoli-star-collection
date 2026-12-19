@@ -1,3 +1,4 @@
+import type { StartPolicy } from '../startSequence';
 import type { PlayerId } from './types';
 
 /** Angka keseimbangan Lari Maut. Satuan: piksel dunia (tinggi jalur = WORLD_H). */
@@ -55,6 +56,12 @@ export const COUNTDOWN_SECONDS = 3;
 export const START_LINE_X = 10 * PIXELS_PER_METER;
 /** Selama hitung mundur pemain bebas berjalan, mentok di garis 10 m. */
 export const COUNTDOWN_MAX_X = START_LINE_X - PLAYER_RADIUS;
+/**
+ * Pengecualian start untuk "Lari dari Raksasa": pada "3", "2", "1" karakter sudah boleh digerakkan
+ * ke mana saja, tetapi tidak boleh melewati garis 10 m (COUNTDOWN_MAX_X). Setelah "GO" batas
+ * ini dilepas. Semua minigame lain memakai 'locked'.
+ */
+export const START_POLICY: StartPolicy = 'free-until-line';
 /** Posisi awal pemain (dari tepi kiri kamera) di area start. */
 export const SPAWN_AHEAD = 256;
 export const FIRST_OBSTACLE_AHEAD = START_LINE_X;

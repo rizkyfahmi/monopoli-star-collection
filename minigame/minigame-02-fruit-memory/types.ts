@@ -166,6 +166,8 @@ export interface GameState {
   round: number;
   phaseTimeLeft: number;
   countdown: number;
+  /** Sisa detik teks "GO" setelah hitung mundur selesai. */
+  goFlash: number;
   elapsed: number;
   revealElapsed: number;
   revealDuration: number;
@@ -198,6 +200,8 @@ export interface MemoryArenaUiState {
   round: number;
   phaseTimeLeft: number;
   countdown: number;
+  /** Sisa detik teks "GO" setelah hitung mundur selesai. */
+  goFlash: number;
   targets: TargetItem[];
   players: PlayerHudInfo[];
   aliveCount: number;

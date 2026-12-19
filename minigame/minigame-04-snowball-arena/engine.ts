@@ -10,6 +10,7 @@ import type {
   ThrownBall,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 /** Faktor pembesaran papan (+10%). Bola salju, knockback, dan jarak spawn ikut dikalikan agar rasio permainan tetap sama. */
 export const ARENA_SCALE = 1.1;
@@ -297,7 +298,7 @@ export class SnowballArenaEngine {
     this.updateFallAnimations(dt);
     if (this.state.countdown <= 0) {
       this.state.phase = 'PLAYING';
-      this.state.goFlash = 0.95;
+      this.state.goFlash = START_GO_SECONDS;
       this.emit({ type: 'go' });
     }
   }

@@ -11,6 +11,7 @@ import type {
   PowerUpItem,
   PowerUpKind,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const GRID_COLS = 110;
 export const GRID_ROWS = 60;
@@ -240,7 +241,7 @@ export class NeonTerritoryEngine {
       this.updateParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.9;
+        this.state.goFlash = START_GO_SECONDS;
         this.pendingEvents.push({ type: 'go' });
       }
       return this.pendingEvents;

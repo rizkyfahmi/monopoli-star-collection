@@ -13,6 +13,7 @@ import type {
   TrapArenaUiState,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const DEFAULT_GRID_SIZE = 6;
 export const HUMAN_SPEED = 1.9;
@@ -469,7 +470,7 @@ export class TrapArenaEngine {
     }
     if (this.state.countdown <= 0) {
       this.state.phase = 'PLAYING';
-      this.state.goFlash = 0.95;
+      this.state.goFlash = START_GO_SECONDS;
       this.state.waveTimer = randomRange(2.5, 3.2);
       this.emit({ type: 'go' });
     }

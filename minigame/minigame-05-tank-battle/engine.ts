@@ -13,6 +13,7 @@ import type {
   Tank,
   TankBattleUiState,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 /* ------------------------------------------------------------------ */
 /* Konstanta permainan                                                 */
@@ -292,7 +293,7 @@ export class TankBattleEngine {
     }
     if (this.state.countdown <= 0) {
       this.state.phase = 'PLAYING';
-      this.state.goFlash = 0.95;
+      this.state.goFlash = START_GO_SECONDS;
       this.emit({ type: 'go' });
     }
   }

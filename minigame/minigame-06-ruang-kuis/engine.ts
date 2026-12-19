@@ -22,6 +22,7 @@ import {
 } from './config';
 import type { PlayerBlueprint } from './config';
 import { makeQuestion } from './questions';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 
@@ -133,7 +134,7 @@ export class QuizEngine {
         this.events.push({ type: 'countdown', value: shown });
       }
       if (state.countdown <= 0) {
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         this.openQuestion();
       }
       return this.events;

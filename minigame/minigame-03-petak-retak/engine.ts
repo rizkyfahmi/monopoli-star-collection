@@ -27,6 +27,7 @@ import {
   TIE_WINDOW,
 } from './config';
 import type { PlayerBlueprint } from './config';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 
@@ -181,7 +182,7 @@ export class ArenaEngine {
 
   private startPlaying(): void {
     this.state.phase = 'PLAYING';
-    this.state.goFlash = 0.9;
+    this.state.goFlash = START_GO_SECONDS;
     // Petak tempat start dianggap sudah dipijak: retak baru mulai setelah 1 detik.
     for (const player of this.state.players) {
       for (const index of this.tilesUnder(player, FOOT_RADIUS)) player.contacts.set(index, 0);

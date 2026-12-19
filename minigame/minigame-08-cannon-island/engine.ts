@@ -23,6 +23,7 @@ import {
   cannonSpawn,
 } from './config';
 import type { PlayerBlueprint } from './config';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -133,7 +134,7 @@ export class CannonEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         this.events.push({ type: 'go' });
       }
       return this.events;

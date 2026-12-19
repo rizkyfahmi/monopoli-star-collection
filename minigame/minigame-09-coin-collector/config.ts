@@ -14,7 +14,7 @@ export const PLAYER_RADIUS = 0.3;
 /* ---------------------------------------------------------------- Ronde */
 
 export const COUNTDOWN_SECONDS = 3;
-export const GO_FLASH_SECONDS = 0.9;
+/** Durasi teks "GO" kini memakai START_GO_SECONDS (../startSequence) agar sama di semua minigame. */
 /** Lama satu ronde. */
 export const ROUND_SECONDS = 90;
 /** Bila skor tertinggi seri, ronde diperpanjang sekian detik. */

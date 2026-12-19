@@ -17,6 +17,7 @@ import type {
   Vec2,
   WallRect,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const MAP_WIDTH = 20;
 export const MAP_HEIGHT = 14;
@@ -487,7 +488,7 @@ export class PrisonEscapeEngine {
       this.updateParticlesAndDecals(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.85;
+        this.state.goFlash = START_GO_SECONDS;
         this.state.rematch = null;
         this.pendingEvents.push({ type: 'go' });
       }
