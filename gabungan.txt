@@ -77,20 +77,21 @@ Catatan perilaku khusus:
 
 
 ===== \CATATAN-REVISI.md =====
-# Kejaran Raksasa (minigame-12-lari-maut) - revisi terakhir
+# Kejaran Raksasa (minigame-12-lari-maut) - revisi performa
 
 Salin folder `minigame/minigame-12-lari-maut/` ke proyek (timpa file yang sama).
 
-File yang berubah:
-- engine.ts      aturan permainan (raksasa terkunci di kamera, jarak ke raksasa hanya mengecil,
-                 bantuan mengejar, gerbang 1-2 celah, tembok duri, start berjalan sampai garis 10 m)
-- config.ts      semua angka keseimbangan
-- render.ts      tampilan baru: hutan realistis, jalur tanah bertekstur HD, kanopi pohon berlapis,
-                 cahaya matahari, rintangan kayu/batu/peti detail, jebakan duri besi, raksasa bershading
-- bot.ts         penyesuaian bot demo untuk celah yang lebih sempit
-- LariMautGame.tsx  hanya satu baris: batas kerapatan piksel canvas 2 -> 3 (lebih tajam di layar HD)
+Penyebab patah-patah: tampilan HD sebelumnya menggambar ulang banyak gradien, bayangan, dan tekstur kulit
+raksasa di setiap frame, dan canvas bisa sampai 3x kerapatan piksel (hingga 9x piksel).
 
-Konsep permainan tidak berubah.
+Perubahan:
+- render.ts: peti, batu, kayu, jebakan duri, kaki/tangan/badan/kepala raksasa, bayangan, bercak cahaya, berkas
+  sinar, dan vinyet kini dilukis SEKALI ke sprite lalu hanya ditempel (drawImage) tiap frame. Partikel memakai
+  lingkaran polos, bukan gradien. Tekstur tanah dibatasi 2,5x dan dibuat lebih sedikit butirannya.
+  Waktu gambar per frame (uji di Node, 1280x720): sebelumnya rata-rata 27 ms (73 ms di dpr 2), kini ~1,2 ms.
+- LariMautGame.tsx: kerapatan piksel dibatasi 2x dan total piksel canvas sekitar 2 juta; ada resolusi adaptif:
+  bila frame rata-rata lebih lambat dari 24 ms, resolusi canvas diturunkan bertahap (minimal 55%).
+- engine.ts, config.ts, bot.ts tidak berubah dari revisi sebelumnya (aturan permainan sama).
 
 
 ===== \CATATAN-REVISI-IKAN.md =====
@@ -22099,15 +22100,19 @@ export const FISH_RADIUS = 11;
 export const STANDARD_SPEED_IN_RADII = 1.9 / 0.33;
 export const PLAYER_SPEED = Math.round(PLAYER_RADIUS * STANDARD_SPEED_IN_RADII);
 export const CARRY_MULTIPLIER = 0.92;
-/** Ikan lurus kira-kira sama cepat dengan karakter (bisa dipotong / dikejar lurus). */
-export const FISH_BASE_SPEED = PLAYER_SPEED;
-export const FISH_FLEE_SPEED = Math.round(PLAYER_SPEED * 1.04);
-/** Saat menggok / cornering mendadak ikan melesat jauh lebih cepat. */
-export const FISH_TURN_BURST_SPEED = Math.round(PLAYER_SPEED * 3.0);
-export const FISH_FLEE_TURN_BURST_SPEED = Math.round(PLAYER_SPEED * 3.3);
-/** Setelah burst belok habis, ikan melambat sebentar: jendela emas untuk menangkap. */
-export const FISH_RECOVER_SPEED = Math.round(PLAYER_SPEED * 0.58);
-/** Lama burst belok, jeda antar-burst, dan waktu pemulihan (detik). */
+/**
+ * Kecepatan ikan = 1,1 x kecepatan pemain (pemain 1 -> ikan 1,1), konstan: saat berenang biasa,
+ * kabur, maupun menggok. Engine juga menjepit kecepatan ikan agar tidak pernah melewatinya.
+ */
+export const FISH_SPEED_RATIO = 1.1;
+export const FISH_SPEED = PLAYER_SPEED * FISH_SPEED_RATIO;
+/** Nama lama dipertahankan (alias) agar impor lain tidak rusak; semuanya kini sama dengan FISH_SPEED. */
+export const FISH_BASE_SPEED = FISH_SPEED;
+export const FISH_FLEE_SPEED = FISH_SPEED;
+export const FISH_TURN_BURST_SPEED = FISH_SPEED;
+export const FISH_FLEE_TURN_BURST_SPEED = FISH_SPEED;
+export const FISH_RECOVER_SPEED = FISH_SPEED;
+/** Lama gerak belok tajam, jeda antar-belokan, dan waktu pemulihan (detik). Hanya memengaruhi kelincahan, bukan kecepatan. */
 export const FISH_TURN_BURST_SECONDS = 0.38;
 export const FISH_TURN_COOLDOWN_SECONDS = 1.05;
 export const FISH_RECOVER_SECONDS = 0.42;
@@ -22154,6 +22159,8 @@ export const zoneCenter = (playerId: PlayerId, playerCount: number): { x: number
   const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return { x: (left ? -1 : 1) * ARENA_RADIUS * 0.92, y: (top ? -1 : 1) * ARENA_RADIUS * 0.62 };
 };
+
+
 
 
 ===== \minigame\minigame-07-fish-frenzy\drawFish.ts =====
@@ -22441,15 +22448,11 @@ import {
   ARENA_RADIUS,
   CARRY_MULTIPLIER,
   COUNTDOWN_SECONDS,
-  FISH_BASE_SPEED,
   FISH_COUNT,
-  FISH_FLEE_SPEED,
-  FISH_FLEE_TURN_BURST_SPEED,
+  FISH_SPEED,
   FISH_RADIUS,
   FISH_RECOVER_SECONDS,
-  FISH_RECOVER_SPEED,
   FISH_TURN_BURST_SECONDS,
-  FISH_TURN_BURST_SPEED,
   FISH_TURN_COOLDOWN_SECONDS,
   FLEE_RADIUS,
   PANIC_SECONDS,
@@ -22943,10 +22946,9 @@ export class FishEngine {
     const bursting = fish.corner > 0;
     const recovering = !bursting && fish.recover > 0;
 
-    // Lurus = kecepatan setara karakter; cornering burst = jauh lebih kencang; setelahnya melambat.
-    const straightSpeed = (fleeing ? FISH_FLEE_SPEED : FISH_BASE_SPEED) * fish.mul;
-    const burstSpeed = (fleeing ? FISH_FLEE_TURN_BURST_SPEED : FISH_TURN_BURST_SPEED) * fish.mul;
-    const targetSpeed = bursting ? burstSpeed : recovering ? FISH_RECOVER_SPEED * fish.mul : straightSpeed;
+    // Kecepatan ikan selalu 1,1 x kecepatan pemain (lurus, kabur, maupun menggok).
+    // Saat menggok hanya kelincahannya yang naik (lihat `agility`), bukan kecepatannya.
+    const targetSpeed = FISH_SPEED;
 
     let desiredX = baseDirX * targetSpeed;
     let desiredY = baseDirY * targetSpeed;
@@ -22969,7 +22971,7 @@ export class FishEngine {
         const ty = nx;
         const side = Math.abs(fleeX * tx + fleeY * ty) > 0.05 ? Math.sign(fleeX * tx + fleeY * ty) : fish.slide;
         fish.slide = side;
-        const slideSpeed = (bursting ? burstSpeed : straightSpeed) * 0.95;
+        const slideSpeed = FISH_SPEED * 0.95;
         desiredX += tx * side * slideSpeed * depth * 0.9;
         desiredY += ty * side * slideSpeed * depth * 0.9;
       }
@@ -23014,6 +23016,12 @@ export class FishEngine {
     const beforeY = fish.y;
     fish.vx += (desiredX - fish.vx) * blend;
     fish.vy += (desiredY - fish.vy) * blend;
+    // Jepit: dorongan dinding/pagar tidak boleh membuat ikan lebih cepat dari 1,1 x pemain.
+    const swimSpeed = Math.hypot(fish.vx, fish.vy);
+    if (swimSpeed > FISH_SPEED) {
+      fish.vx *= FISH_SPEED / swimSpeed;
+      fish.vy *= FISH_SPEED / swimSpeed;
+    }
     fish.x += fish.vx * dt;
     fish.y += fish.vy * dt;
 
@@ -23051,8 +23059,8 @@ export class FishEngine {
       fish.ty = (this.rng() - 0.5) * 80;
       fish.retarget = 3;
       const len = Math.hypot(fish.x, fish.y) || 1;
-      fish.vx = (-fish.x / len) * FISH_FLEE_SPEED * 1.05;
-      fish.vy = (-fish.y / len) * FISH_FLEE_SPEED * 1.05;
+      fish.vx = (-fish.x / len) * FISH_SPEED;
+      fish.vy = (-fish.y / len) * FISH_SPEED;
       fish.slide = -fish.slide;
       fish.panic = 0;
       fish.recover = 0;
@@ -23225,6 +23233,8 @@ export class FishEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+
+
 
 
 ===== \minigame\minigame-07-fish-frenzy\FishFrenzyGame.tsx =====
@@ -43255,15 +43265,30 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
       return keys;
     };
 
+    // Resolusi adaptif: bila frame sering lambat (HP/laptop lemah), kerapatan piksel canvas
+    // diturunkan bertahap agar permainan tetap lancar dan tidak patah-patah.
+    let quality = 1;
+    let frameEma = 16;
+    let lastAdjust = 0;
+
     const loop = (now: number) => {
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      const rawMs = now - last;
+      if (rawMs > 0 && rawMs < 250) frameEma = frameEma * 0.92 + rawMs * 0.08;
+      if (frameEma > 24 && quality > 0.55 && now - lastAdjust > 1500) {
+        quality = Math.max(0.55, quality - 0.15);
+        lastAdjust = now;
+        frameEma = 16;
+      }
+      const dt = Math.min(0.05, Math.max(0, rawMs / 1000));
       last = now;
       const activeLayout = layoutRef.current;
 
       // clientWidth/Height tidak terpengaruh rotasi stage.
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      // Kerapatan piksel dibatasi 2x dan total piksel canvas sekitar 2 juta, lalu dikalikan skala adaptif.
+      const baseDpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2_000_000 / (width * height)));
+      const dpr = Math.max(0.5, baseDpr * quality);
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -43648,7 +43673,7 @@ const buildGround = (q: number): HTMLCanvasElement => {
   g.save();
   g.clip();
   // Bercak tanah terang/gelap yang lembut.
-  for (let i = 0; i < 90; i += 1) {
+  for (let i = 0; i < 56; i += 1) {
     const x = rnd() * TILE_W;
     const y = TRACK_TOP + rnd() * (TRACK_BOTTOM - TRACK_TOP);
     const r = 16 + rnd() * 46;
@@ -43685,7 +43710,7 @@ const buildGround = (q: number): HTMLCanvasElement => {
     g.stroke();
   }
   // Butiran halus.
-  for (let i = 0; i < 5200; i += 1) {
+  for (let i = 0; i < 2600; i += 1) {
     const x = rnd() * TILE_W;
     const y = TRACK_TOP + rnd() * (TRACK_BOTTOM - TRACK_TOP);
     const roll = rnd();
@@ -43694,7 +43719,7 @@ const buildGround = (q: number): HTMLCanvasElement => {
     g.fillRect(x, y, r, r);
   }
   // Kerikil dengan sorot dan bayangan.
-  for (let i = 0; i < 90; i += 1) {
+  for (let i = 0; i < 64; i += 1) {
     const x = rnd() * TILE_W;
     const y = TRACK_TOP + 4 + rnd() * (TRACK_BOTTOM - TRACK_TOP - 8);
     const rx = 1.2 + rnd() * 3.6;
@@ -43812,11 +43837,55 @@ const buildSkin = (): HTMLCanvasElement => {
   return canvas;
 };
 
+/** Gambar yang dilukis sekali lalu ditempel berkali-kali (jauh lebih ringan daripada menggambar ulang tiap frame). */
+interface Sprite {
+  canvas: HTMLCanvasElement;
+  x0: number;
+  y0: number;
+  w: number;
+  h: number;
+}
+
+const makeSprite = (x0: number, y0: number, w: number, h: number, q: number, paint: (g: CanvasRenderingContext2D) => void): Sprite => {
+  const canvas = makeCanvas(w * q, h * q);
+  const g = canvas.getContext('2d') as CanvasRenderingContext2D;
+  g.scale(q, q);
+  g.translate(-x0, -y0);
+  paint(g);
+  return { canvas, x0, y0, w, h };
+};
+
+const blit = (ctx: CanvasRenderingContext2D, s: Sprite, x = 0, y = 0): void => {
+  ctx.drawImage(s.canvas, x + s.x0, y + s.y0, s.w, s.h);
+};
+
+const radialSprite = (size: number, color: string, q: number): Sprite =>
+  makeSprite(-size, -size, size * 2, size * 2, q, (g) => {
+    const grad = g.createRadialGradient(0, 0, 0, 0, 0, size);
+    grad.addColorStop(0, color);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(-size, -size, size * 2, size * 2);
+  });
+
+interface MonsterSprites {
+  body: Sprite;
+  headClosed: Sprite;
+  headOpen: Sprite;
+  foot: Sprite;
+  hand: Sprite;
+}
+
 interface Assets {
   quality: number;
   ground: HTMLCanvasElement;
   crowns: HTMLCanvasElement[];
-  skin: HTMLCanvasElement;
+  blob: Sprite;
+  dust: Sprite;
+  shaft: Sprite;
+  playerShadow: Sprite;
+  giantShadow: Sprite;
+  monster: MonsterSprites;
 }
 
 interface CanopyLayer {
@@ -43838,20 +43907,99 @@ const FAR_CANOPY: CanopyLayer = { parallax: 1.38, cell: 118, yRange: [-52, -30],
 /** Menggambar Lari Maut ke canvas 2D. Tidak mengubah state permainan. */
 export class RunRenderer {
   private assets: Assets | null = null;
+  /** Sprite rintangan dan jebakan, dibuat sekali per ukuran (batasnya dijaga agar memori tidak membengkak). */
+  private sprites = new Map<string, Sprite>();
+  private overlay: { key: string; canvas: HTMLCanvasElement } | null = null;
 
   private getAssets(scale: number, dpr: number): Assets {
-    // Tekstur dibuat sesuai kerapatan piksel layar (dibulatkan 0,5) agar tetap tajam di layar HD.
-    const quality = Math.min(4, Math.max(1, Math.round(scale * dpr * 2) / 2));
+    // Tekstur dibuat sesuai kerapatan piksel layar (dibulatkan 0,5), dibatasi 2,5x agar ringan.
+    const quality = Math.min(2.5, Math.max(1, Math.round(scale * dpr * 2) / 2));
     if (!this.assets || this.assets.quality !== quality) {
-      const crownQ = Math.min(3, quality);
+      const crownQ = Math.min(2, quality);
+      this.sprites.clear();
+      const skin = buildSkin();
       this.assets = {
         quality,
         ground: buildGround(quality),
         crowns: Array.from({ length: CROWN_VARIANTS }, (_, i) => buildCrown(i, crownQ)),
-        skin: buildSkin(),
+        blob: radialSprite(40, 'rgba(255,236,170,0.55)', 1),
+        dust: radialSprite(44, 'rgba(190,156,104,0.9)', 1),
+        shaft: makeSprite(0, 0, 150, 380, 1, (g) => {
+          const grad = g.createLinearGradient(0, 0, 0, 380);
+          grad.addColorStop(0, 'rgba(255,232,160,0.5)');
+          grad.addColorStop(1, 'rgba(255,232,160,0)');
+          g.fillStyle = grad;
+          g.beginPath();
+          g.moveTo(130, 0);
+          g.lineTo(150, 0);
+          g.lineTo(20, 380);
+          g.lineTo(0, 380);
+          g.closePath();
+          g.fill();
+        }),
+        playerShadow: makeSprite(-26, -20, 52, 40, Math.min(2, quality), (g) => {
+          const grad = g.createRadialGradient(1.5, 5, 1, 1.5, 5, 21);
+          grad.addColorStop(0, 'rgba(10,6,2,0.5)');
+          grad.addColorStop(1, 'rgba(10,6,2,0)');
+          g.fillStyle = grad;
+          g.beginPath();
+          g.ellipse(1.5, 5, 21, 15, 0, 0, TAU);
+          g.fill();
+        }),
+        giantShadow: makeSprite(-170, -170, 400, 400, 0.5, (g) => {
+          const grad = g.createRadialGradient(30, 14, 10, 30, 14, 190);
+          grad.addColorStop(0, 'rgba(4,6,2,0.55)');
+          grad.addColorStop(0.6, 'rgba(4,6,2,0.28)');
+          grad.addColorStop(1, 'rgba(4,6,2,0)');
+          g.fillStyle = grad;
+          g.fillRect(-170, -170, 400, 400);
+        }),
+        monster: buildMonsterSprites(quality, skin),
       };
     }
     return this.assets;
+  }
+
+  /** Mengambil (atau membuat) sprite rintangan/jebakan untuk ukuran dan varian yang sama. */
+  private cachedSprite(key: string, w: number, h: number, pad: number, paint: (g: CanvasRenderingContext2D) => void): Sprite {
+    const hit = this.sprites.get(key);
+    if (hit) {
+      this.sprites.delete(key);
+      this.sprites.set(key, hit);
+      return hit;
+    }
+    const q = this.assets ? this.assets.quality : 1;
+    const sprite = makeSprite(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2, q, paint);
+    this.sprites.set(key, sprite);
+    if (this.sprites.size > 260) {
+      const oldest = this.sprites.keys().next().value;
+      if (oldest !== undefined) this.sprites.delete(oldest);
+    }
+    return sprite;
+  }
+
+  /** Vinyet, semburat merah di kiri, dan warna hangat: digambar sekali dalam resolusi rendah lalu ditarik. */
+  private getOverlay(width: number, height: number, offsetX: number, scale: number): HTMLCanvasElement {
+    const key = `${width}x${height}|${offsetX}|${scale.toFixed(3)}`;
+    if (this.overlay && this.overlay.key === key) return this.overlay.canvas;
+    const k = 0.25;
+    const canvas = makeCanvas(width * k, height * k);
+    const g = canvas.getContext('2d') as CanvasRenderingContext2D;
+    g.scale(k, k);
+    const vignette = g.createRadialGradient(width / 2, height / 2, height * 0.45, width / 2, height / 2, Math.max(width, height) * 0.78);
+    vignette.addColorStop(0, 'rgba(6,10,3,0)');
+    vignette.addColorStop(1, 'rgba(6,10,3,0.5)');
+    g.fillStyle = vignette;
+    g.fillRect(0, 0, width, height);
+    const alert = g.createLinearGradient(offsetX, 0, offsetX + 190 * scale, 0);
+    alert.addColorStop(0, 'rgba(110,18,14,0.5)');
+    alert.addColorStop(1, 'rgba(110,18,14,0)');
+    g.fillStyle = alert;
+    g.fillRect(offsetX, 0, 190 * scale, height);
+    g.fillStyle = 'rgba(255,196,120,0.045)';
+    g.fillRect(0, 0, width, height);
+    this.overlay = { key, canvas };
+    return canvas;
   }
 
   draw(ctx: CanvasRenderingContext2D, state: GameState, options: FrameOptions): void {
@@ -43860,8 +44008,6 @@ export class RunRenderer {
     const shake = reducedMotion ? 0 : state.shake;
     const dpr = ctx.getTransform().a || 1;
     const assets = this.getAssets(scale, dpr);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
 
     ctx.fillStyle = '#0a0f07';
     ctx.fillRect(0, 0, width, height);
@@ -43879,33 +44025,21 @@ export class RunRenderer {
     const right = cam + viewW + 120;
     this.drawGround(ctx, assets, left, right);
     this.drawDistanceMarks(ctx, left, right);
-    this.drawDappledLight(ctx, cam, viewW, time);
+    this.drawDappledLight(ctx, assets, cam, viewW, time);
     this.drawCanopy(ctx, assets, cam, viewW, MID_CANOPY);
-    this.drawGiantShadow(ctx, state.monster);
-    for (const hazard of state.hazards) if (hazard.x + hazard.w > left && hazard.x - hazard.w < right) this.drawHazard(ctx, hazard, time);
-    for (const player of state.players) if (!player.alive) this.drawPlayer(ctx, player);
+    this.drawGiantShadow(ctx, assets, state.monster);
+    for (const hazard of state.hazards) if (hazard.x + hazard.w > left && hazard.x - hazard.w < right) this.drawHazard(ctx, assets, hazard);
+    for (const player of state.players) if (!player.alive) this.drawPlayer(ctx, assets, player);
     for (const obstacle of state.obstacles) if (obstacle.x + obstacle.w > left && obstacle.x - obstacle.w < right) this.drawObstacle(ctx, obstacle);
-    for (const player of state.players) if (player.alive) this.drawPlayer(ctx, player);
+    for (const player of state.players) if (player.alive) this.drawPlayer(ctx, assets, player);
     this.drawParticles(ctx, state.particles);
     this.drawMonster(ctx, assets, state.monster, time);
     this.drawCanopy(ctx, assets, cam, viewW, FAR_CANOPY);
-    this.drawLightShafts(ctx, cam, viewW, time);
+    this.drawLightShafts(ctx, assets, cam, viewW, time);
     this.drawLeaves(ctx, cam, viewW, time);
     ctx.restore();
 
-    // Vinyet sinematik dan peringatan bahaya di sisi kiri (raksasa mendekat).
-    const vignette = ctx.createRadialGradient(width / 2, height / 2, height * 0.45, width / 2, height / 2, Math.max(width, height) * 0.78);
-    vignette.addColorStop(0, 'rgba(6,10,3,0)');
-    vignette.addColorStop(1, 'rgba(6,10,3,0.5)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
-    const alert = ctx.createLinearGradient(offsetX, 0, offsetX + 190 * scale, 0);
-    alert.addColorStop(0, 'rgba(110,18,14,0.5)');
-    alert.addColorStop(1, 'rgba(110,18,14,0)');
-    ctx.fillStyle = alert;
-    ctx.fillRect(offsetX, 0, 190 * scale, height);
-    ctx.fillStyle = 'rgba(255,196,120,0.045)';
-    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(this.getOverlay(width, height, offsetX, scale), 0, 0, width, height);
 
     if (state.phase === 'FINISHED') {
       ctx.fillStyle = 'rgba(6,6,10,0.4)';
@@ -43948,12 +44082,11 @@ export class RunRenderer {
     }
   }
 
-  private drawDappledLight(ctx: CanvasRenderingContext2D, cam: number, viewW: number, time: number): void {
+  private drawDappledLight(ctx: CanvasRenderingContext2D, assets: Assets, cam: number, viewW: number, time: number): void {
     const f = 1.12;
     ctx.save();
     ctx.translate((1 - f) * cam, 0);
-    ctx.globalCompositeOperation = 'lighter';
-    const cell = 90;
+    const cell = 110;
     const i0 = Math.floor((f * cam - 60) / cell);
     const i1 = Math.ceil((f * cam + viewW + 60) / cell);
     for (let i = i0; i <= i1; i += 1) {
@@ -43963,18 +44096,8 @@ export class RunRenderer {
         const y = TRACK_TOP + 10 + hash(s + 1.7) * (TRACK_BOTTOM - TRACK_TOP - 20);
         const rx = 16 + hash(s + 2.9) * 30;
         const ry = rx * (0.45 + hash(s + 4.1) * 0.35);
-        const a = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(time * 0.8 + hash(s + 5.3) * 6));
-        const g = ctx.createRadialGradient(x, y, 0, x, y, rx);
-        g.addColorStop(0, `rgba(255,236,170,${a})`);
-        g.addColorStop(1, 'rgba(255,236,170,0)');
-        ctx.fillStyle = g;
-        ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(hash(s + 6.2) * 1.2 - 0.6);
-        ctx.scale(1, ry / rx);
-        ctx.translate(-x, -y);
-        ctx.fillRect(x - rx, y - rx, rx * 2, rx * 2);
-        ctx.restore();
+        ctx.globalAlpha = 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(time * 0.8 + hash(s + 5.3) * 6));
+        ctx.drawImage(assets.blob.canvas, x - rx, y - ry, rx * 2, ry * 2);
       }
     }
     ctx.restore();
@@ -44006,24 +44129,12 @@ export class RunRenderer {
     ctx.restore();
   }
 
-  private drawLightShafts(ctx: CanvasRenderingContext2D, cam: number, viewW: number, time: number): void {
+  private drawLightShafts(ctx: CanvasRenderingContext2D, assets: Assets, cam: number, viewW: number, time: number): void {
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let k = 0; k < 3; k += 1) {
       const x = cam + viewW * (0.28 + k * 0.27) + Math.sin(time * 0.12 + k * 2) * 26;
-      const w = 34 + k * 10;
-      const g = ctx.createLinearGradient(x, 0, x - 120, WORLD_H);
-      const a = 0.07 + 0.025 * Math.sin(time * 0.5 + k);
-      g.addColorStop(0, `rgba(255,232,160,${a})`);
-      g.addColorStop(1, 'rgba(255,232,160,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(x, -10);
-      ctx.lineTo(x + w, -10);
-      ctx.lineTo(x + w - 130, WORLD_H + 10);
-      ctx.lineTo(x - 130, WORLD_H + 10);
-      ctx.closePath();
-      ctx.fill();
+      ctx.globalAlpha = 0.16 + 0.05 * Math.sin(time * 0.5 + k);
+      ctx.drawImage(assets.shaft.canvas, x - 20, -10, 150 + k * 20, WORLD_H + 20);
     }
     ctx.restore();
   }
@@ -44052,9 +44163,19 @@ export class RunRenderer {
   /* ---------- rintangan ---------- */
 
   private drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle): void {
-    if (o.kind === 'crate') this.drawCrate(ctx, o);
-    else if (o.kind === 'rock') this.drawRock(ctx, o);
-    else this.drawLog(ctx, o);
+    const rw = Math.max(2, Math.round(o.w / 2) * 2);
+    const rh = Math.max(2, Math.round(o.h / 2) * 2);
+    const variant = Math.floor(o.seed * 6) % 6;
+    const pad = 10;
+    const sprite = this.cachedSprite(`${o.kind}|${rw}|${rh}|${variant}`, rw, rh, pad, (g) => {
+      const proto: Obstacle = { id: 0, kind: o.kind, x: 0, y: 0, w: rw, h: rh, seed: (variant + 0.5) / 6 };
+      if (o.kind === 'crate') this.drawCrate(g, proto);
+      else if (o.kind === 'rock') this.drawRock(g, proto);
+      else this.drawLog(g, proto);
+    });
+    const sx = o.w / rw;
+    const sy = o.h / rh;
+    ctx.drawImage(sprite.canvas, o.x + sprite.x0 * sx, o.y + sprite.y0 * sy, sprite.w * sx, sprite.h * sy);
   }
 
   private drawCrate(ctx: CanvasRenderingContext2D, o: Obstacle): void {
@@ -44284,10 +44405,36 @@ export class RunRenderer {
     ctx.stroke();
   }
 
-  private drawHazard(ctx: CanvasRenderingContext2D, h: Hazard, time: number): void {
+  /** Jebakan duri: bagian diamnya dari sprite, darah dan kilatan saat terkena digambar langsung. */
+  private drawHazard(ctx: CanvasRenderingContext2D, _assets: Assets, h: Hazard): void {
+    const rw = Math.max(2, Math.round(h.w / 2) * 2);
+    const rh = Math.max(2, Math.round(h.h / 2) * 2);
+    const variant = Math.floor(h.seed * 6) % 6;
+    const sprite = this.cachedSprite(`haz|${rw}|${rh}|${variant}`, rw, rh, 10, (g) => {
+      this.paintHazard(g, { id: 0, x: 0, y: 0, w: rw, h: rh, seed: (variant + 0.5) / 6, hitAge: -1 });
+    });
+    const sx = h.w / rw;
+    const sy = h.h / rh;
+    ctx.drawImage(sprite.canvas, h.x + sprite.x0 * sx, h.y + sprite.y0 * sy, sprite.w * sx, sprite.h * sy);
+    if (h.hitAge >= 0) {
+      ctx.fillStyle = 'rgba(120,10,10,0.55)';
+      for (let i = 0; i < 5; i += 1) {
+        ctx.beginPath();
+        ctx.ellipse(h.x + (hash(h.seed + i) - 0.5) * h.w * 0.7, h.y + (hash(h.seed * 2 + i) - 0.5) * h.h * 0.7, 3 + hash(i + h.seed) * 4, 2 + hash(i * 3 + h.seed) * 3, hash(i) * 3, 0, TAU);
+        ctx.fill();
+      }
+      if (h.hitAge < 0.4) {
+        ctx.fillStyle = `rgba(239,68,68,${0.4 * (1 - h.hitAge / 0.4)})`;
+        ctx.beginPath();
+        ctx.roundRect(h.x - h.w / 2, h.y - h.h / 2, h.w, h.h, 9);
+        ctx.fill();
+      }
+    }
+  }
+
+  private paintHazard(ctx: CanvasRenderingContext2D, h: Hazard): void {
     const x = h.x - h.w / 2;
     const y = h.y - h.h / 2;
-    // Tepi tanah yang remuk dan lubang gelap.
     ctx.fillStyle = 'rgba(8,5,2,0.4)';
     ctx.beginPath();
     ctx.roundRect(x + 2, y + 4, h.w, h.h, 11);
@@ -44308,22 +44455,18 @@ export class RunRenderer {
     ctx.fill();
     for (let i = 0; i < 9; i += 1) {
       const a = (i / 9) * TAU + h.seed;
-      const ex = h.x + Math.cos(a) * (h.w * 0.5);
-      const ey = h.y + Math.sin(a) * (h.h * 0.5);
       ctx.fillStyle = 'rgba(112,82,48,0.7)';
       ctx.beginPath();
-      ctx.ellipse(ex, ey, 2.2, 1.5, a, 0, TAU);
+      ctx.ellipse(h.x + Math.cos(a) * (h.w * 0.5), h.y + Math.sin(a) * (h.h * 0.5), 2.2, 1.5, a, 0, TAU);
       ctx.fill();
     }
-    // Paku besi runcing, dilihat dari atas.
     const cols = Math.max(2, Math.floor(h.w / 16));
     const rows = Math.max(2, Math.floor(h.h / 16));
-    const pop = h.hitAge >= 0 ? 1.12 : 0.92 + Math.sin(time * 3 + h.seed * 6) * 0.04;
     for (let c = 0; c < cols; c += 1) {
       for (let r = 0; r < rows; r += 1) {
         const sx = x + (c + 0.5) * (h.w / cols) + (hash(h.seed * 9 + c * 3 + r) - 0.5) * 2;
         const sy = y + (r + 0.5) * (h.h / rows) + (hash(h.seed * 5 + c + r * 4) - 0.5) * 2;
-        const rad = 5.4 * pop;
+        const rad = 5;
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.beginPath();
         ctx.ellipse(sx + 1.8, sy + 2.6, rad * 0.9, rad * 0.65, 0.5, 0, TAU);
@@ -44338,10 +44481,6 @@ export class RunRenderer {
         cone.addColorStop(1, '#4b525a');
         ctx.fillStyle = cone;
         ctx.beginPath();
-        ctx.moveTo(sx - rad * 0.2, sy - rad * 0.95);
-        ctx.lineTo(sx + rad * 0.9, sy + rad * 0.55);
-        ctx.lineTo(sx - rad * 0.9, sy + rad * 0.55);
-        ctx.closePath();
         ctx.arc(sx, sy, rad * 0.78, 0, TAU);
         ctx.fill();
         ctx.fillStyle = 'rgba(255,255,255,0.8)';
@@ -44350,25 +44489,11 @@ export class RunRenderer {
         ctx.fill();
       }
     }
-    if (h.hitAge >= 0) {
-      ctx.fillStyle = 'rgba(120,10,10,0.55)';
-      for (let i = 0; i < 5; i += 1) {
-        ctx.beginPath();
-        ctx.ellipse(h.x + (hash(h.seed + i) - 0.5) * h.w * 0.7, h.y + (hash(h.seed * 2 + i) - 0.5) * h.h * 0.7, 3 + hash(i + h.seed) * 4, 2 + hash(i * 3 + h.seed) * 3, hash(i) * 3, 0, TAU);
-        ctx.fill();
-      }
-      if (h.hitAge < 0.4) {
-        ctx.fillStyle = `rgba(239,68,68,${0.4 * (1 - h.hitAge / 0.4)})`;
-        ctx.beginPath();
-        ctx.roundRect(x, y, h.w, h.h, 9);
-        ctx.fill();
-      }
-    }
   }
 
   /* ---------- pemain dan efek ---------- */
 
-  private drawPlayer(ctx: CanvasRenderingContext2D, player: Player): void {
+  private drawPlayer(ctx: CanvasRenderingContext2D, assets: Assets, player: Player): void {
     const r = PLAYER_RADIUS * 1.05;
     ctx.save();
     ctx.translate(player.x, player.y);
@@ -44386,14 +44511,8 @@ export class RunRenderer {
         return;
       }
     } else {
-      // Bayangan kontak yang lembut: gelap di tengah, memudar ke tepi.
-      const shadow = ctx.createRadialGradient(1.5, 5, 1, 1.5, 5, r * 1.5);
-      shadow.addColorStop(0, 'rgba(10,6,2,0.5)');
-      shadow.addColorStop(1, 'rgba(10,6,2,0)');
-      ctx.fillStyle = shadow;
-      ctx.beginPath();
-      ctx.ellipse(1.5, 5, r * 1.5, r * 1.05, 0, 0, TAU);
-      ctx.fill();
+      // Bayangan kontak yang lembut (sprite).
+      blit(ctx, assets.playerShadow);
     }
     ctx.rotate(player.facing);
     const speed = Math.hypot(player.vx, player.vy);
@@ -44404,14 +44523,10 @@ export class RunRenderer {
   private drawParticles(ctx: CanvasRenderingContext2D, particles: Particle[]): void {
     for (const p of particles) {
       const life = Math.max(0, p.life / p.maxLife);
-      const size = p.size * (1.4 - life * 0.4);
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, size * 1.6);
-      g.addColorStop(0, p.color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.globalAlpha = life * 0.9;
-      ctx.fillStyle = g;
+      ctx.globalAlpha = life * 0.85;
+      ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, size * 1.6, 0, TAU);
+      ctx.arc(p.x, p.y, p.size * (1.5 - life * 0.5), 0, TAU);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
@@ -44419,22 +44534,12 @@ export class RunRenderer {
 
   /* ---------- raksasa ---------- */
 
-  /** Bayangan raksasa yang jatuh ke tanah di depannya (matahari dari kiri atas). */
-  private drawGiantShadow(ctx: CanvasRenderingContext2D, m: Monster): void {
-    const g = ctx.createRadialGradient(m.x + 30, m.y + 14, 10, m.x + 30, m.y + 14, 190);
-    g.addColorStop(0, 'rgba(4,6,2,0.55)');
-    g.addColorStop(0.6, 'rgba(4,6,2,0.28)');
-    g.addColorStop(1, 'rgba(4,6,2,0)');
-    ctx.save();
-    ctx.translate(m.x + 30, m.y + 14);
-    ctx.scale(1.3, 0.85);
-    ctx.translate(-(m.x + 30), -(m.y + 14));
-    ctx.fillStyle = g;
-    ctx.fillRect(m.x - 170, m.y - 170, 400, 400);
-    ctx.restore();
+  /** Bayangan raksasa yang jatuh ke tanah di depannya (sprite besar, resolusi rendah). */
+  private drawGiantShadow(ctx: CanvasRenderingContext2D, assets: Assets, m: Monster): void {
+    blit(ctx, assets.giantShadow, m.x, m.y);
   }
 
-  /** Raksasa pengejar: tubuh besar di tepi kiri dengan tangan bercakar yang menggapai ke kanan. */
+  /** Raksasa pengejar: bagian diamnya (badan, kepala, kaki, tangan) dari sprite; hanya posisi/sudutnya yang dihitung per frame. */
   private drawMonster(ctx: CanvasRenderingContext2D, assets: Assets, m: Monster, time: number): void {
     // stepPhase dihitung dalam "langkah" (1 langkah = 64 px tanah yang bergeser di bawah kaki).
     const phase = m.stepPhase;
@@ -44442,25 +44547,22 @@ export class RunRenderer {
     const bob = Math.sin(phase * TAU) * 1.4;
     const breathe = 1 + Math.sin(time * 2.6) * 0.012;
     const roar = m.roar > 0 ? 1 + m.roar * 0.12 : 1;
-    const skin = ctx.createPattern(assets.skin, 'repeat');
+    const S = assets.monster;
 
     ctx.save();
     ctx.translate(m.x, m.y + bob);
     ctx.rotate(Math.sin(phase * Math.PI) * 0.02);
     ctx.scale(roar * breathe, roar * breathe);
 
-    // Kontak tanah: bayangan badan dan kepulan debu di sekitar kaki.
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath();
     ctx.ellipse(10, 12, 76, 64, 0, 0, TAU);
     ctx.fill();
     for (const side of [-1, 1]) {
-      const dust = ctx.createRadialGradient(34, side * 52, 2, 34, side * 52, 40);
-      dust.addColorStop(0, `rgba(190,156,104,${0.22 + 0.06 * Math.sin(time * 5 + side)})`);
-      dust.addColorStop(1, 'rgba(190,156,104,0)');
-      ctx.fillStyle = dust;
-      ctx.fillRect(-10, side * 52 - 44, 90, 88);
+      ctx.globalAlpha = 0.24 + 0.06 * Math.sin(time * 5 + side);
+      blit(ctx, assets.dust, 34, side * 52);
     }
+    ctx.globalAlpha = 1;
 
     // Dua telapak kaki melangkah bergantian. Saat menapak, telapak bergeser ke belakang persis
     // secepat tanah bergulir di bawahnya (jarak langkah 64 px), jadi kaki tidak terlihat meluncur.
@@ -44484,74 +44586,40 @@ export class RunRenderer {
       ctx.save();
       ctx.translate(fx, fy - lift * 4);
       ctx.scale(1 + lift * 0.14, 1 + lift * 0.14);
-      const foot = ctx.createRadialGradient(-5, -5, 2, 0, 0, 22);
-      foot.addColorStop(0, '#6f9259');
-      foot.addColorStop(1, '#26401f');
-      ctx.fillStyle = foot;
-      ctx.strokeStyle = '#13240f';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 20, 13, 0, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      if (skin) {
-        ctx.fillStyle = skin;
-        ctx.globalAlpha = 0.5;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-      for (let c = -1; c <= 1; c += 1) {
-        ctx.fillStyle = '#ece3c3';
-        ctx.strokeStyle = '#8a7f5c';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.moveTo(15, c * 6 - 2.6);
-        ctx.quadraticCurveTo(22, c * 6.5 - 1, 26, c * 7);
-        ctx.quadraticCurveTo(21, c * 6 + 1.5, 15, c * 6 + 2.6);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
+      blit(ctx, S.foot);
       ctx.restore();
     }
 
-    // Lengan berotot dengan sorot di sisi atas, ikat lengan kulit, dan tangan bercakar.
+    // Lengan berotot: empat goresan tebal (tepi, kulit, otot, sorot) + ikat lengan + tangan bercakar.
+    ctx.lineCap = 'round';
     for (const side of [-1, 1]) {
       const reach = MONSTER_REACH - 20 + Math.sin(phase * Math.PI + side) * 8;
       const ex = reach + 20;
       const ey = side * (28 + sway * 0.5);
       const cy = side * (46 + sway * side);
-      const arm = (): void => {
+      const arm = (dy: number): void => {
         ctx.beginPath();
-        ctx.moveTo(0, side * 40);
-        ctx.quadraticCurveTo(reach * 0.5, cy, ex, ey);
+        ctx.moveTo(0, side * 40 + dy);
+        ctx.quadraticCurveTo(reach * 0.5, cy + dy, ex, ey + dy);
       };
-      ctx.lineCap = 'round';
       ctx.strokeStyle = '#162b12';
       ctx.lineWidth = 31;
-      arm();
+      arm(0);
       ctx.stroke();
       ctx.strokeStyle = '#3f6b3a';
       ctx.lineWidth = 27;
-      arm();
+      arm(0);
       ctx.stroke();
       ctx.strokeStyle = '#5b8c4f';
       ctx.lineWidth = 12;
-      ctx.save();
-      ctx.translate(0, side * -4.5);
-      arm();
+      arm(side * -4.5);
       ctx.stroke();
-      ctx.restore();
       ctx.strokeStyle = 'rgba(184,226,150,0.35)';
       ctx.lineWidth = 3.2;
-      ctx.save();
-      ctx.translate(0, side * -8);
-      arm();
+      arm(side * -8);
       ctx.stroke();
-      ctx.restore();
-      // Ikat lengan.
       const bx = reach * 0.58;
-      const by = side * (40 + (cy / side - 40) * 0.5 - 2) ;
+      const by = side * (40 + (cy / side - 40) * 0.5 - 2);
       ctx.strokeStyle = '#3a2412';
       ctx.lineWidth = 6.5;
       ctx.beginPath();
@@ -44564,255 +44632,290 @@ export class RunRenderer {
       ctx.moveTo(bx - 1, by - 15);
       ctx.lineTo(bx + 0.5, by + 15);
       ctx.stroke();
-      // Telapak tangan, jari, cakar.
-      const hx = reach + 24;
-      const hand = ctx.createRadialGradient(hx - 6, ey - 6, 2, hx, ey, 20);
-      hand.addColorStop(0, '#7aa166');
-      hand.addColorStop(1, '#2e5429');
-      ctx.fillStyle = hand;
-      ctx.strokeStyle = '#13240f';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(hx, ey, 18, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      for (let c = 0; c < 3; c += 1) {
-        const fy = ey + (c - 1) * 10;
-        ctx.fillStyle = '#5d8e50';
-        ctx.beginPath();
-        ctx.ellipse(hx + 16, fy, 8.5, 5, 0, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#efe6c6';
-        ctx.strokeStyle = '#7d724e';
-        ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(hx + 20, fy - 3.4);
-        ctx.quadraticCurveTo(hx + 30, fy - 1.5, hx + 34, fy + 1.5);
-        ctx.quadraticCurveTo(hx + 27, fy + 2.4, hx + 20, fy + 3.4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = '#13240f';
-        ctx.lineWidth = 2.2;
-      }
-      if (skin) {
-        ctx.save();
-        ctx.fillStyle = skin;
-        ctx.globalAlpha = 0.42;
-        arm();
-        ctx.lineWidth = 27;
-        ctx.strokeStyle = skin;
-        ctx.stroke();
-        ctx.restore();
-      }
+      blit(ctx, S.hand, reach + 24, ey);
     }
 
-    // Badan: bahu, punggung, dan baju kulit compang-camping.
-    const body = ctx.createRadialGradient(-14, -18, 6, 0, 0, 78);
-    body.addColorStop(0, '#7fa769');
-    body.addColorStop(0.55, '#4a7640');
-    body.addColorStop(1, '#223a1d');
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 62, 56, 0, 0, TAU);
-    ctx.fill();
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 62, 56, 0, 0, TAU);
-    ctx.clip();
-    if (skin) {
-      ctx.fillStyle = skin;
-      ctx.globalAlpha = 0.55;
-      ctx.fillRect(-70, -64, 140, 128);
-      ctx.globalAlpha = 1;
-    }
-    // Tulang belakang dan otot punggung.
-    ctx.strokeStyle = 'rgba(18,38,14,0.55)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(-60, 0);
-    ctx.lineTo(18, 0);
-    ctx.stroke();
-    for (let i = 0; i < 6; i += 1) {
-      const px = -48 + i * 11;
-      ctx.beginPath();
-      ctx.arc(px, 0, 3.4, 0, TAU);
-      ctx.fillStyle = 'rgba(140,184,110,0.55)';
-      ctx.fill();
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(px, side * 5);
-        ctx.quadraticCurveTo(px + 6, side * 22, px + 2, side * 44);
-        ctx.stroke();
-      }
-    }
-    // Sabuk kulit dan kain cawat.
-    ctx.fillStyle = '#4a2f18';
-    ctx.fillRect(-26, -62, 11, 124);
-    ctx.fillStyle = '#7a5230';
-    ctx.fillRect(-24, -62, 2.4, 124);
-    for (let i = 0; i < 6; i += 1) {
-      ctx.fillStyle = '#cbd5e1';
-      ctx.beginPath();
-      ctx.arc(-20.5, -50 + i * 20, 1.7, 0, TAU);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(6,14,4,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(18, 8, 62, 56, 0, 0, TAU);
-    ctx.ellipse(0, 0, 62, 56, 0, 0, TAU);
-    ctx.fill('evenodd');
-    ctx.restore();
-    ctx.strokeStyle = '#13240f';
-    ctx.lineWidth = 3.6;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 62, 56, 0, 0, TAU);
-    ctx.stroke();
-    // Pelindung bahu dari kulit bersepuh paku.
-    for (const side of [-1, 1]) {
-      const pad = ctx.createRadialGradient(-2, side * 40 - 3, 1, 0, side * 40, 19);
-      pad.addColorStop(0, '#8a6038');
-      pad.addColorStop(1, '#3a2312');
-      ctx.fillStyle = pad;
-      ctx.strokeStyle = '#1f1208';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(2, side * 40, 17, 19, 0, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#d3d9df';
-      for (let i = 0; i < 4; i += 1) {
-        const a = (i / 4) * TAU + 0.6;
-        ctx.beginPath();
-        ctx.arc(2 + Math.cos(a) * 11, side * 40 + Math.sin(a) * 12, 1.6, 0, TAU);
-        ctx.fill();
-      }
-    }
-
-    // Surai di punggung kepala.
-    ctx.strokeStyle = '#1c1a14';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 16; i += 1) {
-      const a = Math.PI * (0.62 + (i / 15) * 0.76);
-      const wob = Math.sin(time * 3 + i) * 2;
-      ctx.beginPath();
-      ctx.moveTo(20 + Math.cos(a) * 16, Math.sin(a) * 22);
-      ctx.quadraticCurveTo(8 + Math.cos(a) * 26, Math.sin(a) * 34 + wob, -4 + Math.cos(a) * 36, Math.sin(a) * 42 + wob);
-      ctx.stroke();
-    }
-
-    // Kepala: tengkorak, tanduk melengkung, alis tebal, mata merah menyala, taring.
-    const head = ctx.createRadialGradient(18, -8, 3, 26, 0, 32);
-    head.addColorStop(0, '#9fc588');
-    head.addColorStop(0.6, '#6aa05c');
-    head.addColorStop(1, '#31572b');
-    ctx.fillStyle = head;
-    ctx.strokeStyle = '#13240f';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(26, 0, 28, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    if (skin) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(26, 0, 27, 0, TAU);
-      ctx.clip();
-      ctx.fillStyle = skin;
-      ctx.globalAlpha = 0.4;
-      ctx.fillRect(-4, -30, 60, 60);
-      ctx.restore();
-    }
-    for (const side of [-1, 1]) {
-      // Tanduk: lengkung runcing dengan cincin.
-      const horn = ctx.createLinearGradient(18, side * 16, 50, side * 40);
-      horn.addColorStop(0, '#ddd2ae');
-      horn.addColorStop(1, '#a89b72');
-      ctx.fillStyle = horn;
-      ctx.strokeStyle = '#4f452a';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(14, side * 17);
-      ctx.quadraticCurveTo(34, side * 40, 56, side * 38);
-      ctx.quadraticCurveTo(40, side * 28, 31, side * 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(70,58,30,0.55)';
-      ctx.lineWidth = 1;
-      for (let r = 0; r < 3; r += 1) {
-        ctx.beginPath();
-        ctx.moveTo(24 + r * 8, side * (25 + r * 3));
-        ctx.lineTo(27 + r * 8, side * (17 + r * 3));
-        ctx.stroke();
-      }
-      // Alis tebal.
-      ctx.strokeStyle = '#17240f';
-      ctx.lineWidth = 4.2;
-      ctx.beginPath();
-      ctx.moveTo(30, side * 3);
-      ctx.lineTo(47, side * 13);
-      ctx.stroke();
-    }
-    // Mata merah menyala dengan pendar.
-    const glow = 0.8 + Math.sin(time * 6) * 0.15;
-    for (const side of [-1, 1]) {
-      const eye = ctx.createRadialGradient(40, side * 9, 0, 40, side * 9, 11);
-      eye.addColorStop(0, `rgba(255,120,60,${0.7 * glow})`);
-      eye.addColorStop(1, 'rgba(239,68,68,0)');
-      ctx.fillStyle = eye;
-      ctx.beginPath();
-      ctx.arc(40, side * 9, 11, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#ff3b30';
-      ctx.beginPath();
-      ctx.ellipse(40, side * 9, 5.2, 4, side * 0.35, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#2a0505';
-      ctx.beginPath();
-      ctx.ellipse(41.2, side * 9, 1.4, 3, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.beginPath();
-      ctx.arc(38.8, side * 9 - 1.2, 0.9, 0, TAU);
-      ctx.fill();
-    }
-    // Lubang hidung dan mulut (menganga saat meraung) dengan taring.
-    ctx.fillStyle = '#1b2d16';
+    blit(ctx, S.body);
+    blit(ctx, m.roar > 0 ? S.headOpen : S.headClosed);
+    // Mata berdenyut.
+    ctx.fillStyle = `rgba(255,110,50,${0.1 + 0.08 * Math.sin(time * 6)})`;
     for (const side of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse(50, side * 4, 1.6, 2.2, 0, 0, TAU);
+      ctx.arc(40, side * 9, 8.5, 0, TAU);
       ctx.fill();
-    }
-    const open = m.roar > 0 ? 1 : 0;
-    ctx.fillStyle = '#2a0707';
-    ctx.strokeStyle = '#13240f';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.ellipse(46, 0, 5.5 + open * 6, 8.5 + open * 8, 0, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#8a1a1a';
-    ctx.beginPath();
-    ctx.ellipse(46.5, 0, 2.6 + open * 3, 4 + open * 4, 0, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#f4edd2';
-    ctx.strokeStyle = '#7d724e';
-    ctx.lineWidth = 0.8;
-    for (const side of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(44, side * (6 + open * 5));
-      ctx.quadraticCurveTo(54, side * (7 + open * 6), 56, side * (14 + open * 7));
-      ctx.quadraticCurveTo(48, side * (11 + open * 5), 43, side * (9 + open * 4));
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
     }
     ctx.restore();
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Bagian-bagian raksasa (dilukis sekali)                              */
+/* ------------------------------------------------------------------ */
+
+const buildMonsterSprites = (q: number, skinCanvas: HTMLCanvasElement): MonsterSprites => {
+  const mq = Math.min(2, q);
+  const tex = (g: CanvasRenderingContext2D, alpha: number): void => {
+    const pattern = g.createPattern(skinCanvas, 'repeat');
+    if (!pattern) return;
+    g.save();
+    g.globalAlpha = alpha;
+    g.fillStyle = pattern;
+    g.fill();
+    g.restore();
+  };
+
+  const foot = makeSprite(-26, -18, 56, 36, mq, (g) => {
+    const grad = g.createRadialGradient(-5, -5, 2, 0, 0, 22);
+    grad.addColorStop(0, '#6f9259');
+    grad.addColorStop(1, '#26401f');
+    g.fillStyle = grad;
+    g.strokeStyle = '#13240f';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.ellipse(0, 0, 20, 13, 0, 0, TAU);
+    g.fill();
+    g.stroke();
+    tex(g, 0.5);
+    for (let c = -1; c <= 1; c += 1) {
+      g.fillStyle = '#ece3c3';
+      g.strokeStyle = '#8a7f5c';
+      g.lineWidth = 0.8;
+      g.beginPath();
+      g.moveTo(15, c * 6 - 2.6);
+      g.quadraticCurveTo(22, c * 6.5 - 1, 26, c * 7);
+      g.quadraticCurveTo(21, c * 6 + 1.5, 15, c * 6 + 2.6);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+  });
+
+  const hand = makeSprite(-22, -28, 64, 56, mq, (g) => {
+    const grad = g.createRadialGradient(-6, -6, 2, 0, 0, 20);
+    grad.addColorStop(0, '#7aa166');
+    grad.addColorStop(1, '#2e5429');
+    g.fillStyle = grad;
+    g.strokeStyle = '#13240f';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.arc(0, 0, 18, 0, TAU);
+    g.fill();
+    g.stroke();
+    for (let c = 0; c < 3; c += 1) {
+      const fy = (c - 1) * 10;
+      g.fillStyle = '#5d8e50';
+      g.strokeStyle = '#13240f';
+      g.lineWidth = 2.2;
+      g.beginPath();
+      g.ellipse(16, fy, 8.5, 5, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#efe6c6';
+      g.strokeStyle = '#7d724e';
+      g.lineWidth = 0.9;
+      g.beginPath();
+      g.moveTo(20, fy - 3.4);
+      g.quadraticCurveTo(30, fy - 1.5, 34, fy + 1.5);
+      g.quadraticCurveTo(27, fy + 2.4, 20, fy + 3.4);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+  });
+
+  const body = makeSprite(-84, -84, 168, 168, mq, (g) => {
+    const grad = g.createRadialGradient(-14, -18, 6, 0, 0, 78);
+    grad.addColorStop(0, '#7fa769');
+    grad.addColorStop(0.55, '#4a7640');
+    grad.addColorStop(1, '#223a1d');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.ellipse(0, 0, 62, 56, 0, 0, TAU);
+    g.fill();
+    g.save();
+    g.beginPath();
+    g.ellipse(0, 0, 62, 56, 0, 0, TAU);
+    g.clip();
+    g.beginPath();
+    g.rect(-70, -64, 140, 128);
+    tex(g, 0.55);
+    g.strokeStyle = 'rgba(18,38,14,0.55)';
+    g.lineWidth = 2.2;
+    g.beginPath();
+    g.moveTo(-60, 0);
+    g.lineTo(18, 0);
+    g.stroke();
+    for (let i = 0; i < 6; i += 1) {
+      const px = -48 + i * 11;
+      g.beginPath();
+      g.arc(px, 0, 3.4, 0, TAU);
+      g.fillStyle = 'rgba(140,184,110,0.55)';
+      g.fill();
+      for (const side of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(px, side * 5);
+        g.quadraticCurveTo(px + 6, side * 22, px + 2, side * 44);
+        g.stroke();
+      }
+    }
+    g.fillStyle = '#4a2f18';
+    g.fillRect(-26, -62, 11, 124);
+    g.fillStyle = '#7a5230';
+    g.fillRect(-24, -62, 2.4, 124);
+    for (let i = 0; i < 6; i += 1) {
+      g.fillStyle = '#cbd5e1';
+      g.beginPath();
+      g.arc(-20.5, -50 + i * 20, 1.7, 0, TAU);
+      g.fill();
+    }
+    g.fillStyle = 'rgba(6,14,4,0.28)';
+    g.beginPath();
+    g.ellipse(18, 8, 62, 56, 0, 0, TAU);
+    g.ellipse(0, 0, 62, 56, 0, 0, TAU);
+    g.fill('evenodd');
+    g.restore();
+    g.strokeStyle = '#13240f';
+    g.lineWidth = 3.6;
+    g.beginPath();
+    g.ellipse(0, 0, 62, 56, 0, 0, TAU);
+    g.stroke();
+    for (const side of [-1, 1]) {
+      const pad = g.createRadialGradient(-2, side * 40 - 3, 1, 0, side * 40, 19);
+      pad.addColorStop(0, '#8a6038');
+      pad.addColorStop(1, '#3a2312');
+      g.fillStyle = pad;
+      g.strokeStyle = '#1f1208';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.ellipse(2, side * 40, 17, 19, 0, 0, TAU);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#d3d9df';
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * TAU + 0.6;
+        g.beginPath();
+        g.arc(2 + Math.cos(a) * 11, side * 40 + Math.sin(a) * 12, 1.6, 0, TAU);
+        g.fill();
+      }
+    }
+    // Surai di punggung kepala.
+    g.strokeStyle = '#1c1a14';
+    g.lineWidth = 2.2;
+    g.lineCap = 'round';
+    for (let i = 0; i < 16; i += 1) {
+      const a = Math.PI * (0.62 + (i / 15) * 0.76);
+      const wob = Math.sin(i * 1.7) * 2;
+      g.beginPath();
+      g.moveTo(20 + Math.cos(a) * 16, Math.sin(a) * 22);
+      g.quadraticCurveTo(8 + Math.cos(a) * 26, Math.sin(a) * 34 + wob, -4 + Math.cos(a) * 36, Math.sin(a) * 42 + wob);
+      g.stroke();
+    }
+  });
+
+  const paintHead = (g: CanvasRenderingContext2D, open: number): void => {
+    const head = g.createRadialGradient(18, -8, 3, 26, 0, 32);
+    head.addColorStop(0, '#9fc588');
+    head.addColorStop(0.6, '#6aa05c');
+    head.addColorStop(1, '#31572b');
+    g.fillStyle = head;
+    g.strokeStyle = '#13240f';
+    g.lineWidth = 3.2;
+    g.beginPath();
+    g.arc(26, 0, 28, 0, TAU);
+    g.fill();
+    g.stroke();
+    g.save();
+    g.beginPath();
+    g.arc(26, 0, 27, 0, TAU);
+    g.clip();
+    g.beginPath();
+    g.rect(-4, -30, 60, 60);
+    tex(g, 0.4);
+    g.restore();
+    for (const side of [-1, 1]) {
+      const horn = g.createLinearGradient(18, side * 16, 50, side * 40);
+      horn.addColorStop(0, '#ddd2ae');
+      horn.addColorStop(1, '#a89b72');
+      g.fillStyle = horn;
+      g.strokeStyle = '#4f452a';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(14, side * 17);
+      g.quadraticCurveTo(34, side * 40, 56, side * 38);
+      g.quadraticCurveTo(40, side * 28, 31, side * 12);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.strokeStyle = 'rgba(70,58,30,0.55)';
+      g.lineWidth = 1;
+      for (let r = 0; r < 3; r += 1) {
+        g.beginPath();
+        g.moveTo(24 + r * 8, side * (25 + r * 3));
+        g.lineTo(27 + r * 8, side * (17 + r * 3));
+        g.stroke();
+      }
+      g.strokeStyle = '#17240f';
+      g.lineWidth = 4.2;
+      g.beginPath();
+      g.moveTo(30, side * 3);
+      g.lineTo(47, side * 13);
+      g.stroke();
+    }
+    for (const side of [-1, 1]) {
+      const eye = g.createRadialGradient(40, side * 9, 0, 40, side * 9, 11);
+      eye.addColorStop(0, 'rgba(255,120,60,0.6)');
+      eye.addColorStop(1, 'rgba(239,68,68,0)');
+      g.fillStyle = eye;
+      g.beginPath();
+      g.arc(40, side * 9, 11, 0, TAU);
+      g.fill();
+      g.fillStyle = '#ff3b30';
+      g.beginPath();
+      g.ellipse(40, side * 9, 5.2, 4, side * 0.35, 0, TAU);
+      g.fill();
+      g.fillStyle = '#2a0505';
+      g.beginPath();
+      g.ellipse(41.2, side * 9, 1.4, 3, 0, 0, TAU);
+      g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      g.beginPath();
+      g.arc(38.8, side * 9 - 1.2, 0.9, 0, TAU);
+      g.fill();
+    }
+    g.fillStyle = '#1b2d16';
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.ellipse(50, side * 4, 1.6, 2.2, 0, 0, TAU);
+      g.fill();
+    }
+    g.fillStyle = '#2a0707';
+    g.strokeStyle = '#13240f';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.ellipse(46, 0, 5.5 + open * 6, 8.5 + open * 8, 0, 0, TAU);
+    g.fill();
+    g.stroke();
+    g.fillStyle = '#8a1a1a';
+    g.beginPath();
+    g.ellipse(46.5, 0, 2.6 + open * 3, 4 + open * 4, 0, 0, TAU);
+    g.fill();
+    g.fillStyle = '#f4edd2';
+    g.strokeStyle = '#7d724e';
+    g.lineWidth = 0.8;
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(44, side * (6 + open * 5));
+      g.quadraticCurveTo(54, side * (7 + open * 6), 56, side * (14 + open * 7));
+      g.quadraticCurveTo(48, side * (11 + open * 5), 43, side * (9 + open * 4));
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+  };
+  const headClosed = makeSprite(-6, -48, 80, 96, mq, (g) => paintHead(g, 0));
+  const headOpen = makeSprite(-6, -48, 80, 96, mq, (g) => paintHead(g, 1));
+  return { body, headClosed, headOpen, foot, hand };
+};
 
 export { clamp01 };
 
