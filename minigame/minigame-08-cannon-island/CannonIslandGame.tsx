@@ -13,6 +13,7 @@ import { CannonEngine } from './engine';
 import { CannonRenderer } from './render';
 import { formatClock } from './format';
 import { computeLayout, controlPosition } from './viewport';
+import { useBotDriver } from '../../src/bot/useBot';
 
 type Overlay = 'none' | 'pause';
 
@@ -54,6 +55,8 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<CannonAudio | null>(null);
   const sticksRef = useRef<MoveMap>(zeroMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysRef = useRef(new Set<string>());
   const overlayRef = useRef(overlay);
   overlayRef.current = overlay;
@@ -210,7 +213,9 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
       }
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
-        for (const event of engine.update(dt, buildMoves())) play(event);
+        const moves = buildMoves();
+        botRef.current?.(engine.state, moves, dt);
+        for (const event of engine.update(dt, moves)) play(event);
       }
 
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -245,7 +250,7 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
       <canvas
         ref={canvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-label="Cannon Island: pulau pasir dan meriam"
+        aria-label="Benteng Meriam: pulau pasir dan meriam"
       />
 
       <Hud
@@ -321,3 +326,4 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
     </main>
   );
 }
+

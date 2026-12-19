@@ -4,6 +4,7 @@
  * Semua SFX dan musik latar dibuat dengan Web Audio API, jadi game langsung jalan tanpa aset.
  * AudioContext dibuat saat gestur pengguna pertama dan ditutup saat halaman ditinggalkan.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -112,11 +113,13 @@ export class TankBattleAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     this.applyGains();
   }
 
   setMusicEnabled(enabled: boolean): void {
+    bgm.setMusicEnabled(enabled);
     this.musicEnabled = enabled;
     this.applyGains();
     if (!enabled) this.stopMusic();
@@ -128,6 +131,7 @@ export class TankBattleAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (!this.musicEnabled || this.musicPlaying) return;
     const context = this.ensureContext();
     if (!context) return;

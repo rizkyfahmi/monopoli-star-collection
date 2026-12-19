@@ -22,6 +22,7 @@ import { RematchBanner } from '../RematchBanner';
 import { ActionButton } from './ActionButton';
 import { TankBattleAudio } from './audio';
 import { TankBattleEngine, createDefaultInput } from './engine';
+import { useBotDriver } from '../../src/bot/useBot';
 import { TankBattleRenderer } from './render';
 import type { GameEvent, GameInput, PlayerHudInfo, PlayerId, TankBattleUiState } from './types';
 
@@ -155,6 +156,9 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   const audioRef = useRef<TankBattleAudio | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef<GameInput>(createDefaultInput());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
+  const botPadsRef = useRef<Record<string, { x: number; y: number }>>({});
   const audioUnlockedRef = useRef(false);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -393,6 +397,16 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
+      if (botRef.current) {
+        // Kanal bot: x = tombol ditahan, y = ketukan baru (sama seperti menekan tombol aksi).
+        botRef.current(engine.state, botPadsRef.current, delta);
+        for (const id of PLAYER_IDS) {
+          const pad = botPadsRef.current[id];
+          if (!pad) continue;
+          inputRef.current.held[id] = pad.x > 0.5;
+          if (pad.y > 0.5) inputRef.current.presses[id] += 1;
+        }
+      }
       const events = engine.update(delta, inputRef.current);
       for (const event of events) playEvent(event, now);
 
@@ -671,3 +685,5 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
+

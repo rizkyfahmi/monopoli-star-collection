@@ -2,6 +2,7 @@
  * Procedural Web Audio synthesizer for Prison Escape (zero external audio files).
  * Creates sneaky stealth background music and reactive SFX on first user interaction.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -41,6 +42,7 @@ export class PrisonEscapeAudio {
   }
 
   setVolume(nextVolume: number): void {
+    bgm.setVolume(nextVolume);
     this.volume = clamp(nextVolume, 0, 1);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
@@ -51,6 +53,7 @@ export class PrisonEscapeAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (this.disposed || this.volume <= 0 || this.musicTimer !== null) return;
     if (!this.ctx || !this.masterGain || this.ctx.state !== 'running') return;
 
@@ -344,3 +347,4 @@ export class PrisonEscapeAudio {
     source.stop(startTime + duration + 0.01);
   }
 }
+

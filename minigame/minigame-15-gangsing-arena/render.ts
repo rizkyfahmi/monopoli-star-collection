@@ -1539,3 +1539,4 @@ export class GangsingArenaRenderer {
     ctx.restore();
   }
 }
+

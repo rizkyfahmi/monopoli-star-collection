@@ -83,3 +83,4 @@ export function WinBoard({ result, onRestart, onMenu }: WinBoardProps) {
     </div>
   );
 }
+

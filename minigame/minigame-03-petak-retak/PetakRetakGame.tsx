@@ -12,6 +12,7 @@ import { PLAYER_IDS, VOLUME_STORAGE_KEY } from './config';
 import { ArenaEngine } from './engine';
 import { ArenaRenderer } from './render';
 import { computeLayout, controlPosition } from './viewport';
+import { useBotDriver } from '../../src/bot/useBot';
 
 type Overlay = 'none' | 'pause';
 
@@ -53,6 +54,8 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<ArenaAudio | null>(null);
   const sticksRef = useRef<MoveMap>(zeroMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysRef = useRef(new Set<string>());
   const overlayRef = useRef(overlay);
   overlayRef.current = overlay;
@@ -210,6 +213,7 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
       }
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
+        botRef.current?.(engine.state, sticksRef.current, dt);
         for (const event of engine.update(dt, buildMoves())) play(event);
       }
 
@@ -314,3 +318,5 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
+

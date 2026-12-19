@@ -2,7 +2,8 @@ import type { MiniGame } from '../types'
 
 /**
  * Gambar sampul dan klip contoh dicari otomatis dari folder src/assets/games
- * berdasarkan slug game: trap-arena.jpg, trap-arena.mp4, dst.
+ * berdasarkan slug game: trap-arena.jpg untuk sampul, dan trap-arena-1.mp4,
+ * trap-arena-2.mp4, trap-arena-3.mp4 untuk klip contoh (maksimal 3 klip).
  * Bila filenya belum ada, kartu memakai sampul gradien + emoji dan popup
  * menampilkan "klip belum tersedia", jadi menu tetap tampil rapi.
  */
@@ -33,7 +34,23 @@ const clips = byName(
 
 export const coverOf = (game: MiniGame): string | undefined => game.image ?? covers[game.slug]
 
-export const clipOf = (game: MiniGame): string | undefined => game.video ?? clips[game.slug]
+export const MAX_CLIPS = 3
+
+/**
+ * Daftar klip contoh game, berurutan. Field `video` (mis. tautan YouTube) menang
+ * dan dianggap satu klip; selain itu dipakai <slug>-1 .. <slug>-3 yang ada di folder.
+ * Untuk kompatibilitas, <slug>.mp4 tanpa angka dipakai bila klip bernomor belum ada.
+ */
+export const clipsOf = (game: MiniGame): string[] => {
+  if (game.video) return [game.video]
+  const numbered: string[] = []
+  for (let i = 1; i <= MAX_CLIPS; i++) {
+    const url = clips[`${game.slug}-${i}`]
+    if (url) numbered.push(url)
+  }
+  if (numbered.length > 0) return numbered
+  return clips[game.slug] ? [clips[game.slug]] : []
+}
 
 /** ID video bila alamatnya tautan YouTube, selain itu null. */
 export function youtubeId(url: string): string | null {

@@ -178,3 +178,4 @@ export interface ArenaViewport {
   arenaH: number;
   cellSize: number;
 }
+

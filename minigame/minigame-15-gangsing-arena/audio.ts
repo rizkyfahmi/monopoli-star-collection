@@ -2,6 +2,7 @@
  * Zero-asset procedural Web Audio API synthesizer for Gangsing Arena.
  * Generates metallic Beyblade blade clashes, spike warnings, explosions & cosmic arcade BGM.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -52,6 +53,7 @@ export class GangsingArenaAudio {
   }
 
   setVolume(next: number): void {
+    bgm.setVolume(next);
     this.volume = clamp(next, 0, 1);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
@@ -62,6 +64,7 @@ export class GangsingArenaAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (this.disposed || this.volume <= 0 || this.musicTimer !== null) return;
     const ctx = this.readyCtx();
     if (!ctx) return;
@@ -279,3 +282,4 @@ export class GangsingArenaAudio {
     }
   }
 }
+

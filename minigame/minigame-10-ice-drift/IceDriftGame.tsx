@@ -25,6 +25,7 @@ import type {
   Vec2,
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:ice-drift';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -210,6 +211,8 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
   const audioRef = useRef<IceDriftAudio | null>(null);
   const audioUnlockedRef = useRef(false);
   const stickMovesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysPressedRef = useRef<Set<string>>(new Set());
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
@@ -517,7 +520,9 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const events = engine.update(delta, { moves: buildCombinedMoves() });
+      const driven = buildCombinedMoves();
+      botRef.current?.(engine.state, driven, delta);
+      const events = engine.update(delta, { moves: driven });
       for (const event of events) {
         playEvent(event);
       }
@@ -579,7 +584,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none"
-        aria-label="Arena balapan Ice Drift Race"
+        aria-label="Arena balapan Balap Es Beku"
       />
 
       {/* Pause Button: tucked into open ocean bay in landscape so it never overlaps top hairpin */}
@@ -828,3 +833,4 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+

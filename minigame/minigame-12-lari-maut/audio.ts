@@ -2,6 +2,7 @@
  * Efek suara dan musik tanpa file audio: semuanya disintesis lewat Web Audio API,
  * jadi game langsung bunyi. AudioContext dibuat saat pertama kali pemain menyentuh layar.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -50,6 +51,7 @@ export class RunAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;
@@ -72,6 +74,7 @@ export class RunAudio {
   }
 
   setMusic(on: boolean): void {
+    bgm.setMusicEnabled(on);
     this.musicOn = on;
     if (on) this.startMusic();
     else this.stopMusic();
@@ -167,6 +170,7 @@ export class RunAudio {
 
   /** Musik latar kejar-kejaran: denyut bas minor, tendangan, hi-hat, dan melodi pendek. */
   private startMusic(): void {
+    if (CENTRAL_BGM) return;
     const context = this.context;
     if (!this.musicOn || !context || !this.master || this.musicTimer !== null) return;
     const gain = context.createGain();
@@ -374,3 +378,4 @@ export class RunAudio {
     };
   }
 }
+

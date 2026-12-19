@@ -2,6 +2,7 @@
  * Zero-asset procedural Synthwave / Neon Arcade Web Audio synthesiser
  * for Neon Territory.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -89,6 +90,7 @@ export class NeonTerritoryAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;
@@ -113,6 +115,7 @@ export class NeonTerritoryAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (this.disposed || this.musicPlaying || this.volume <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -521,3 +524,4 @@ export class NeonTerritoryAudio {
     source.stop(start + duration + 0.02);
   }
 }
+

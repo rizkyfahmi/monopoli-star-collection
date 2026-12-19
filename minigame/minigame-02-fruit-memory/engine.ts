@@ -246,8 +246,8 @@ export class MemoryArenaEngine {
       case 'COUNTDOWN': {
         this.state.countdown = Math.max(0, this.state.countdown - dt);
         this.state.phaseTimeLeft = this.state.countdown;
-        this.updatePlayers(dt, input);
-        this.resolveCollisions(events);
+        // Hitung mundur: semua karakter diam sampai permainan resmi dimulai.
+        this.holdPlayers();
         const number = Math.ceil(this.state.countdown);
         if (number !== this.countdownLastNumber && number >= 1) {
           this.countdownLastNumber = number;
@@ -885,6 +885,14 @@ export class MemoryArenaEngine {
     this.state.round = round;
     this.state.tiles = tiles;
     this.state.targets = [{ fruit: safeFruit }] satisfies TargetItem[];
+  }
+
+  /** Mengunci semua karakter di tempat (dipakai selama hitung mundur). */
+  private holdPlayers(): void {
+    for (const player of this.state.players) {
+      player.vx = 0;
+      player.vy = 0;
+    }
   }
 
   private updatePlayers(dt: number, input: GameInput): void {

@@ -3,6 +3,7 @@
  * the game ships without a single audio file. The context is created lazily and
  * disposed when the page unmounts.
  */
+import { bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -44,6 +45,7 @@ export class ArenaAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;

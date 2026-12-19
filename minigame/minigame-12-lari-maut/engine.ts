@@ -2,9 +2,11 @@ import type {
   Cause, GameEvent, GameState, MatchResult, MoveMap, Obstacle, Particle, Player, PlayerId, UiState,
 } from './types';
 import {
-  CAMERA_ACCEL, CAMERA_MAX_SPEED, CAMERA_START_SPEED, COUNTDOWN_SECONDS, FIRST_OBSTACLE_AHEAD, LEFT_EDGE_MARGIN,
-  MONSTER_HALF_H, MONSTER_OFFSET, MONSTER_REACH, PIXELS_PER_METER, PLAYER_BLUEPRINTS, PLAYER_RADIUS, PLAYER_SPEED,
-  SPAWN_AHEAD, TRACK_BOTTOM, TRACK_TOP, WORLD_H,
+  CAMERA_LEAD, CAMERA_MAX_SPEED, CAMERA_MIN_FACTOR, CATCHUP_FULL_BEHIND, CATCHUP_MAX_BONUS,
+  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, FIRST_OBSTACLE_AHEAD, GRACE_MS,
+  LEFT_EDGE_MARGIN, MONSTER_FOLLOW_Y, MONSTER_HALF_H, MONSTER_OFFSET, MONSTER_REACH, PIXELS_PER_METER,
+  PLAYER_BLUEPRINTS, PLAYER_RADIUS, PLAYER_SPEED, SPAWN_AHEAD, SPAWN_STAGGER, TRACK_BOTTOM, TRACK_TOP, WORLD_H,
+  monsterSpeedAt,
 } from './config';
 import type { PlayerBlueprint } from './config';
 
@@ -21,9 +23,36 @@ interface Rect {
   h: number;
 }
 
+/** Satu jalur aman: lurus melewati dinding gerbang (`flat`), miring, lalu lurus lagi ke gerbang berikutnya. */
+interface Corridor {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  half: number;
+  flat: number;
+}
+
+/** Rencana satu potongan: letak celah (1 atau 2 jalur pelarian) dan jenis dindingnya. */
+interface Plan {
+  gaps: number[];
+  gate: boolean;
+  columns: number;
+  pitWall: boolean;
+}
+
+/** Jarak antarkolom dinding dan sisa jarak lurus di sekitar dinding (px). */
+const COLUMN_SPACING = 34;
+const FLAT_AFTER_WALL = 40;
+/** Jalur sudah lurus lagi sekian px sebelum dinding berikutnya (setengah tebal dinding + jari-jari pemain + sisa). */
+const FLAT_BEFORE_WALL = 46;
+/** Kemiringan jalur aman paling curam (tinggi/panjang), sekitar 38 derajat. */
+const MAX_SLOPE = 0.8;
+
 /**
- * Seluruh aturan Lari Maut: kamera menggulung ke kanan makin cepat, raksasa mengejar dari kiri,
- * rintangan padat dan jebakan duri muncul tanpa henti. Pemain terakhir yang hidup menang.
+ * Seluruh aturan Lari Maut: kamera menggulung ke kanan makin cepat, raksasa terkunci di tepi
+ * kiri layar (hanya animasi berjalan, 80% badannya terlihat), rintangan padat dan jebakan duri
+ * muncul tanpa henti. Pemain terakhir yang hidup menang.
  * Tidak menyentuh DOM, canvas, ataupun audio.
  */
 export class RunEngine {
@@ -31,13 +60,18 @@ export class RunEngine {
 
   private events: GameEvent[] = [];
   private lastCountdown = 0;
-  private monsterTimer = 0;
   private nextGenX = 0;
   private nextId = 1;
   private startX = 0;
   private rematch: PlayerId[] | null = null;
   private readonly playerCount: number;
   private readonly rng: () => number;
+  /** Jarak terdekat (pusat pemain ke jangkauan raksasa) yang pernah dialami tiap pemain; tidak bisa melebar lagi. */
+  private tether = new Map<PlayerId, number>();
+  /** Jalur-jalur aman potongan terakhir (satu atau dua) yang selalu bisa dilewati. */
+  private corridors: Corridor[] = [];
+  /** Rencana potongan berikutnya (ditentukan lebih dulu agar jalur bisa menuju celahnya). */
+  private plan: Plan | null = null;
 
   constructor(playerCount = 4, rng: () => number = Math.random) {
     this.playerCount = playerCount;
@@ -50,10 +84,16 @@ export class RunEngine {
     this.state = this.createState(lineup(this.playerCount));
   }
 
+  private rand(min: number, max: number): number {
+    return min + this.rng() * (max - min);
+  }
+
   private createState(list: PlayerBlueprint[]): GameState {
     this.lastCountdown = 0;
-    this.monsterTimer = 0;
     this.nextId = 1;
+    this.tether = new Map();
+    this.corridors = [];
+    this.plan = null;
     const cameraX = 0;
     this.startX = cameraX;
     const players: Player[] = list.map((info, i) => {
@@ -61,7 +101,7 @@ export class RunEngine {
       const y = TRACK_TOP + 36 + (slots === 1 ? 0 : (i / (slots - 1)) * (TRACK_BOTTOM - TRACK_TOP - 72));
       return {
         ...info,
-        x: cameraX + SPAWN_AHEAD + (i % 2) * 18,
+        x: cameraX + SPAWN_AHEAD + (i % 2) * SPAWN_STAGGER,
         y,
         vx: 0,
         vy: 0,
@@ -82,7 +122,8 @@ export class RunEngine {
       goFlash: 0,
       elapsedMs: 0,
       cameraX,
-      monster: { x: cameraX - MONSTER_OFFSET, y: WORLD_H / 2, speed: CAMERA_START_SPEED, stepPhase: 0, roar: 0 },
+      // Raksasa sudah terkunci di tepi kiri sejak hitung mundur: 80% badannya terlihat.
+      monster: { x: cameraX + MONSTER_OFFSET, y: WORLD_H / 2, speed: 0, stepPhase: 0, roar: 0 },
       players,
       obstacles: [],
       hazards: [],
@@ -124,6 +165,8 @@ export class RunEngine {
     this.generate(viewW);
 
     if (state.phase === 'COUNTDOWN') {
+      // Selama hitung mundur pemain bebas berjalan di area start, mentok di garis 10 m.
+      this.movePlayers(dt, moves, viewW);
       state.countdown = Math.max(0, state.countdown - dt);
       const shown = Math.ceil(state.countdown);
       if (shown > 0 && shown !== this.lastCountdown) {
@@ -143,13 +186,10 @@ export class RunEngine {
     if (state.phase !== 'PLAYING') return this.events;
 
     state.elapsedMs += dt * 1000;
-    const speed = Math.min(CAMERA_MAX_SPEED, CAMERA_START_SPEED + (state.elapsedMs / 1000) * CAMERA_ACCEL);
-    state.monster.speed = speed;
-    state.cameraX += speed * dt;
-
-    const alive = state.players.filter((p) => p.alive);
     this.movePlayers(dt, moves, viewW);
-    this.updateMonster(dt, alive);
+    const cameraDelta = this.updateCamera(dt, viewW);
+    this.updateMonster(dt, cameraDelta);
+    this.applyTether(dt);
     this.checkDeaths();
     this.cleanup();
 
@@ -162,29 +202,54 @@ export class RunEngine {
 
   private movePlayers(dt: number, moves: MoveMap, viewW: number): void {
     const { state } = this;
+    const countdown = state.phase === 'COUNTDOWN';
+    const leaderX = state.players.reduce((max, p) => (p.alive ? Math.max(max, p.x) : max), -Infinity);
     for (const player of state.players) {
       if (!player.alive) continue;
       player.bumpCooldown = Math.max(0, player.bumpCooldown - dt);
       const move = moves[player.id];
       const length = Math.hypot(move.x, move.y);
-      const scale = length > 1 ? 1 / length : 1;
-      const blend = Math.min(1, dt * 14);
-      player.vx += (move.x * scale * PLAYER_SPEED - player.vx) * blend;
-      player.vy += (move.y * scale * PLAYER_SPEED - player.vy) * blend;
+      // Pemain yang tertinggal jauh dari yang terdepan mendapat tambahan kecepatan (mengejar).
+      const behind = countdown ? 0 : leaderX - player.x;
+      const boost = 1 + CATCHUP_MAX_BONUS * clamp((behind - CATCHUP_MIN_BEHIND) / CATCHUP_FULL_BEHIND, 0, 1);
+
+      const currentSpeed = Math.hypot(player.vx, player.vy);
+      if (length > 0.02) {
+        // Arah diputar cepat, besar kecepatan dijaga: belok (termasuk diagonal) tidak memperlambat
+        // karakter. Memadukan vx/vy secara linear membuat kecepatan anjlok di tengah belokan.
+        const targetSpeed = Math.min(1, length) * PLAYER_SPEED * boost;
+        const targetAngle = Math.atan2(move.y, move.x);
+        let angle = currentSpeed > 2 ? Math.atan2(player.vy, player.vx) : targetAngle;
+        let turn = (targetAngle - angle) % TAU;
+        if (turn > Math.PI) turn -= TAU;
+        if (turn < -Math.PI) turn += TAU;
+        angle += turn * (1 - Math.exp(-30 * dt));
+        const rate = targetSpeed > currentSpeed ? 12 : 9;
+        const speedNow = currentSpeed + (targetSpeed - currentSpeed) * (1 - Math.exp(-rate * dt));
+        player.vx = Math.cos(angle) * speedNow;
+        player.vy = Math.sin(angle) * speedNow;
+      } else {
+        const damp = Math.exp(-11 * dt);
+        player.vx *= damp;
+        player.vy *= damp;
+      }
+
       const beforeX = player.x;
       const beforeY = player.y;
       player.x += player.vx * dt;
       player.y += player.vy * dt;
 
       player.y = clamp(player.y, TRACK_TOP + PLAYER_RADIUS, TRACK_BOTTOM - PLAYER_RADIUS);
-      player.x = Math.min(player.x, state.cameraX + viewW - PLAYER_RADIUS - 6);
+      const screenRight = state.cameraX + viewW - PLAYER_RADIUS - 6;
+      player.x = Math.min(player.x, countdown ? Math.min(screenRight, COUNTDOWN_MAX_X) : screenRight);
+      if (countdown) player.x = Math.max(player.x, state.cameraX + PLAYER_RADIUS + 6);
 
       let bumped = false;
       for (const obstacle of state.obstacles) {
         if (Math.abs(obstacle.x - player.x) > obstacle.w / 2 + PLAYER_RADIUS + 4) continue;
         if (this.pushOut(player, obstacle)) bumped = true;
       }
-      if (bumped && player.bumpCooldown <= 0 && Math.hypot(player.vx, player.vy) > 60) {
+      if (bumped && player.bumpCooldown <= 0 && Math.hypot(player.vx, player.vy) > 30) {
         player.bumpCooldown = 0.25;
         this.events.push({ type: 'bump' });
       }
@@ -248,7 +313,7 @@ export class RunEngine {
     }
     const nx = ox / distance;
     const ny = oy / distance;
-    player.x = qx + nx * PLAYER_RADIUS + (distance === 1 && Math.hypot(ox, oy) === 1 ? nx * 0 : 0);
+    player.x = qx + nx * PLAYER_RADIUS;
     player.y = qy + ny * PLAYER_RADIUS;
     const into = player.vx * nx + player.vy * ny;
     if (into < 0) {
@@ -258,29 +323,87 @@ export class RunEngine {
     return true;
   }
 
-  private updateMonster(dt: number, alive: Player[]): void {
+  /**
+   * Kamera selalu bergerak: minimal secepat kecepatan raksasa x CAMERA_MIN_FACTOR, atau lebih
+   * cepat bila pemain terdepan menariknya. Mengembalikan jarak yang ditempuh pada langkah ini.
+   */
+  private updateCamera(dt: number, viewW: number): number {
+    const { state } = this;
+    const alive = state.players.filter((p) => p.alive);
+    if (alive.length === 0) return 0;
+    const leader = alive.reduce((max, p) => Math.max(max, p.x), -Infinity);
+    const target = leader - viewW * CAMERA_LEAD;
+    const pull = clamp((target - state.cameraX) * 3, 0, CAMERA_MAX_SPEED);
+    // Dunia sudah bergerak sejak awal (tidak berhenti total), supaya langkah raksasa tidak macet.
+    const grace = 0.3 + 0.7 * clamp(state.elapsedMs / GRACE_MS, 0, 1);
+    const forced = monsterSpeedAt(state.elapsedMs / 1000) * CAMERA_MIN_FACTOR * grace;
+    const delta = Math.max(pull, forced) * dt;
+    state.cameraX += delta;
+    return delta;
+  }
+
+  /**
+   * Raksasa terkunci pada kamera: posisinya selalu `kamera + MONSTER_OFFSET`, jadi 80% badannya
+   * terlihat di tepi kiri dan ia tidak pernah bisa maju lebih jauh. Langkah kakinya mengikuti
+   * gerak tanah (kamera) agar terlihat seolah-olah raksasa yang berjalan.
+   */
+  private updateMonster(dt: number, cameraDelta: number): void {
     const { state } = this;
     const monster = state.monster;
-    monster.x = state.cameraX - MONSTER_OFFSET;
-    monster.stepPhase += dt * (monster.speed / 26);
+    const before = monster.x;
+    monster.x = state.cameraX + MONSTER_OFFSET;
+    const moved = monster.x - before;
+    monster.speed = dt > 0 ? moved / dt : 0;
+
+    const alive = state.players.filter((p) => p.alive);
     let nearest: Player | null = null;
     let best = Number.POSITIVE_INFINITY;
     for (const player of alive) {
-      if (!player.alive) continue;
       const d = player.x - monster.x;
       if (d < best) {
         best = d;
         nearest = player;
       }
     }
-    if (nearest) monster.y += (nearest.y - monster.y) * Math.min(1, dt * 3.2);
+    if (nearest) monster.y += clamp(nearest.y - monster.y, -MONSTER_FOLLOW_Y * dt, MONSTER_FOLLOW_Y * dt);
     monster.y = clamp(monster.y, TRACK_TOP + 40, TRACK_BOTTOM - 40);
 
-    this.monsterTimer -= dt;
-    if (this.monsterTimer <= 0 && nearest) {
-      this.monsterTimer = 0.46 - (monster.speed - CAMERA_START_SPEED) / 900;
-      const proximity = clamp(1 - (best - 40) / 300, 0, 1);
+    // Satu langkah = 64 px tanah yang bergeser di bawah kaki.
+    const stepBefore = Math.floor(monster.stepPhase);
+    monster.stepPhase += cameraDelta / 64;
+    if (Math.floor(monster.stepPhase) !== stepBefore && nearest) {
+      const proximity = clamp(1 - (best - 130) / 300, 0, 1);
       this.events.push({ type: 'monster-step', proximity });
+      state.shake = Math.max(state.shake, 0.4 + 1.1 * proximity);
+      this.burst(monster.x + MONSTER_REACH * 0.3, monster.y + this.rand(-50, 50), '#c9a26a', 3, 50);
+    }
+  }
+
+  /**
+   * Jarak pemain ke jangkauan raksasa hanya bisa mengecil. Setiap kali jaraknya berkurang
+   * (menabrak, berhenti, melambat), jarak terkecil itu menjadi batas baru: pemain tidak bisa
+   * menjauh lebih dari itu, sehingga kesalahan dihukum permanen dan permainan tidak berlarut.
+   * Pemain yang tertinggal boleh memulihkan batasnya pelan-pelan, paling jauh sampai batas
+   * pemain tepat di depannya (bisa menyusul, tidak bisa melampaui).
+   */
+  private applyTether(dt: number): void {
+    const { state } = this;
+    const front = state.monster.x + MONSTER_REACH;
+    const order = state.players.filter((p) => p.alive).sort((a, b) => b.x - a.x);
+    order.forEach((player, index) => {
+      const ahead = order[index - 1];
+      if (!ahead || ahead.x - player.x <= CATCHUP_MIN_BEHIND) return;
+      const own = this.tether.get(player.id);
+      const cap = this.tether.get(ahead.id);
+      if (own === undefined || cap === undefined || own >= cap) return;
+      this.tether.set(player.id, Math.min(cap, own + CATCHUP_RECOVER * dt));
+    });
+    for (const player of state.players) {
+      if (!player.alive) continue;
+      const gap = player.x - front;
+      const limit = this.tether.get(player.id) ?? Infinity;
+      if (gap < limit) this.tether.set(player.id, gap);
+      else if (gap > limit) player.x = front + limit;
     }
   }
 
@@ -381,18 +504,94 @@ export class RunEngine {
   /* ---------- peta tanpa ujung ---------- */
 
   private generate(viewW: number): void {
-    const { state } = this;
-    const horizon = state.cameraX + viewW + 520;
+    this.ensureWorld(this.state.cameraX + viewW + 520);
+  }
+
+  private difficultyAt(x: number): number {
+    return clamp(0.45 + (x - FIRST_OBSTACLE_AHEAD) / 2800, 0, 1);
+  }
+
+  /** Lebar celah: sedikit lebih lebar dari karakter (diameter 26 px): 39 -> 30 px. Celah jebakan duri +10 px. */
+  private gapFor(difficulty: number, pitWall: boolean): number {
+    return PLAYER_RADIUS * 2 * (1.5 - difficulty / 3) + (pitWall ? 10 : 0);
+  }
+
+  /**
+   * Menentukan letak celah potongan di jarak `x`. Kadang (acak) dinding punya DUA celah,
+   * yaitu dua jalur pelarian; letak keduanya acak dan dipisahkan dinding.
+   */
+  private planAt(x: number, prevY: number): Plan {
+    const difficulty = this.difficultyAt(x);
+    const pitWall = this.rng() < 0.1 + difficulty * 0.2;
+    const gap = this.gapFor(difficulty, pitWall);
+    const lo = TRACK_TOP + gap / 2 + 4;
+    const hi = TRACK_BOTTOM - gap / 2 - 4;
+    const gate = this.rng() < 0.94;
+    const columns = gate ? (pitWall ? 1 : this.rng() < 0.3 + difficulty * 0.35 ? 2 : 1) : 0;
+
+    const twoRoutes = gate && this.rng() < 0.28 + difficulty * 0.1;
+    const swing = (64 + difficulty * 36) * (twoRoutes ? 0.75 : 1);
+    let y = clamp(prevY + this.rand(-swing, swing), lo, hi);
+    if (Math.abs(y - prevY) < 36) {
+      y = clamp(prevY + (prevY > (lo + hi) / 2 ? -1 : 1) * this.rand(40, swing), lo, hi);
+    }
+    const gaps = [y];
+    if (twoRoutes) {
+      const sep = gap + 36;
+      for (let attempt = 0; attempt < 12; attempt += 1) {
+        const y2 = clamp(y + (this.rng() < 0.5 ? -1 : 1) * this.rand(sep, sep + 52), lo, hi);
+        if (Math.abs(y2 - y) >= sep) {
+          gaps.push(y2);
+          break;
+        }
+      }
+    }
+    gaps.sort((a, b) => a - b);
+    return { gaps, gate, columns, pitWall };
+  }
+
+  /** Memasangkan tiap jalur sekarang ke celah berikutnya tanpa saling menyilang. */
+  private pairRoutes(from: number[], to: number[]): Array<[number, number]> {
+    if (from.length === to.length) return from.map((y, i) => [y, to[i]]);
+    if (from.length === 1) return to.map((y) => [from[0], y]);
+    return from.map((y) => [y, to[0]]);
+  }
+
+  /**
+   * Membuat rintangan secara acak sampai jarak `untilX`. Setiap potongan punya satu atau dua
+   * "jalur aman" (garis dari celah gerbang ke celah gerbang berikutnya, selebar celah). Semua
+   * rintangan dan jebakan hanya boleh diletakkan di luar jalur-jalur itu, sehingga selalu ada
+   * jalan yang cukup lebar, dan bila ada dua celah keduanya benar-benar bisa dilewati.
+   */
+  private ensureWorld(untilX: number): void {
+    if (!this.plan) {
+      this.plan = this.planAt(this.nextGenX, (TRACK_TOP + TRACK_BOTTOM) / 2);
+      this.plan.pitWall = false;
+    }
     let guard = 0;
-    while (this.nextGenX < horizon && guard < 30) {
+    while (this.nextGenX < untilX && guard < 40) {
       guard += 1;
       const x = this.nextGenX;
-      const roll = this.rng();
-      const difficulty = clamp((x - this.startX) / 6000, 0, 1);
-      if (roll < 0.42) this.makeGate(x, difficulty);
-      else if (roll < 0.72) this.makeHazards(x, difficulty);
-      else this.makeScatter(x);
-      this.nextGenX += 230 + this.rng() * 120 - difficulty * 50;
+      const difficulty = this.difficultyAt(x);
+      const cur = this.plan as Plan;
+      const gap = this.gapFor(difficulty, cur.pitWall);
+
+      const flat = cur.gate ? (cur.columns - 1) * COLUMN_SPACING + FLAT_AFTER_WALL : 20;
+      const mean = cur.gaps.reduce((s, v) => s + v, 0) / cur.gaps.length;
+      const next = this.planAt(x + flat + 180, mean);
+      // Bagian miring dibuat cukup panjang agar kemiringannya tidak lebih dari ~38 derajat
+      // (kecepatan maju pemain tetap wajar dan jarak rintangan ke jalur tetap cukup).
+      const routes = this.pairRoutes(cur.gaps, next.gaps);
+      const maxDy = routes.reduce((m, [a, b]) => Math.max(m, Math.abs(b - a)), 0);
+      const ramp = Math.max(92 + this.rand(0, 64) - difficulty * 20, maxDy / MAX_SLOPE);
+      const span = flat + FLAT_BEFORE_WALL + ramp;
+
+      if (cur.gate) this.spawnGate(x, cur.gaps, gap, cur.columns, cur.pitWall);
+      this.corridors = routes.map(([y0, y1]) => ({ x0: x, y0, x1: x + span, y1, half: gap / 2, flat }));
+      this.spawnScatter(x + cur.columns * COLUMN_SPACING + 32, x + span - 36, difficulty);
+
+      this.plan = next;
+      this.nextGenX += span;
     }
   }
 
@@ -404,57 +603,94 @@ export class RunEngine {
     this.state.hazards.push({ id: this.nextId++, x, y, w, h, seed: this.rng(), hitAge: -1 });
   }
 
-  /** Dinding dengan satu celah: balok kayu panjang atau tumpukan peti, atau duri di salah satu sisi. */
-  private makeGate(x: number, difficulty: number): void {
-    const gapHalf = 52 - difficulty * 8 + this.rng() * 10;
-    const gapCenter = TRACK_TOP + gapHalf + 14 + this.rng() * (TRACK_BOTTOM - TRACK_TOP - gapHalf * 2 - 28);
-    const spans: Array<[number, number]> = [
-      [TRACK_TOP, gapCenter - gapHalf],
-      [gapCenter + gapHalf, TRACK_BOTTOM],
-    ];
-    for (const [from, to] of spans) {
-      const span = to - from;
-      if (span < 26) continue;
-      const style = this.rng();
-      if (style < 0.5) {
-        this.addObstacle('log', x, from + span / 2, 28, span);
-      } else if (style < 0.85) {
-        const count = Math.max(1, Math.round(span / 38));
-        const size = span / count;
-        for (let i = 0; i < count; i += 1) this.addObstacle(i % 2 ? 'crate' : 'rock', x + (i % 2) * 6, from + size * (i + 0.5), size - 2, size - 2);
-      } else {
-        this.addHazard(x, from + span / 2, 58, span);
+  /** Dinding melintang jalur dengan satu atau dua celah (jalur pelarian): balok kayu, tumpukan peti/batu, atau duri. */
+  private spawnGate(x: number, gaps: number[], gap: number, columns: number, pitWall: boolean): void {
+    const useLog = this.rng() < 0.5;
+    const segments: Array<[number, number]> = [];
+    let from = TRACK_TOP;
+    for (const y of gaps) {
+      segments.push([from, y - gap / 2]);
+      from = y + gap / 2;
+    }
+    segments.push([from, TRACK_BOTTOM]);
+    for (const [start, end] of segments) {
+      const length = end - start;
+      if (length < 16) continue;
+      if (pitWall) {
+        const count = Math.max(1, Math.round(length / 52));
+        const h = length / count;
+        for (let i = 0; i < count; i += 1) this.addHazard(x, start + h * (i + 0.5), 54, h);
+        continue;
+      }
+      for (let c = 0; c < columns; c += 1) {
+        const cx = x + c * COLUMN_SPACING;
+        if (useLog) {
+          this.addObstacle('log', cx, start + length / 2, 28, length);
+        } else {
+          const count = Math.max(1, Math.round(length / 36));
+          const size = length / count;
+          for (let i = 0; i < count; i += 1) this.addObstacle(i % 2 ? 'crate' : 'rock', cx, start + size * (i + 0.5), 32, size);
+        }
       }
     }
   }
 
-  /** Jebakan duri tersebar dengan jalan lewat yang jelas. */
-  private makeHazards(x: number, difficulty: number): void {
-    const count = this.rng() < 0.4 + difficulty * 0.3 ? 2 : 1;
-    const lanes = [TRACK_TOP + 50, (TRACK_TOP + TRACK_BOTTOM) / 2, TRACK_BOTTOM - 50];
-    const first = Math.floor(this.rng() * 3);
-    for (let i = 0; i < count; i += 1) {
-      const lane = lanes[(first + i * (1 + Math.floor(this.rng() * 2))) % 3];
-      this.addHazard(x + i * 70, lane + (this.rng() - 0.5) * 30, 62, 66 + this.rng() * 24);
+  /** Rintangan lepas dan jebakan duri di luar jalur aman. */
+  private spawnScatter(fromX: number, toX: number, difficulty: number): void {
+    if (toX - fromX < 32) return;
+    const pits = Math.floor(this.rand(2, 3.5 + difficulty * 3.5));
+    for (let i = 0; i < pits; i += 1) {
+      const spot = this.findSpot(fromX, toX, 54, 54, 12);
+      if (spot) this.addHazard(spot.x, spot.y, 54, 54);
     }
-    if (this.rng() < 0.5) this.addObstacle('rock', x + 130, lanes[Math.floor(this.rng() * 3)], 42, 38);
+    const singles = Math.floor(this.rand(3, 6 + difficulty * 4));
+    for (let i = 0; i < singles; i += 1) {
+      const roll = this.rng();
+      const size =
+        roll < 0.4
+          ? { kind: 'crate' as const, w: 38, h: 38 }
+          : roll < 0.75
+            ? { kind: 'rock' as const, w: 48, h: 38 }
+            : { kind: 'log' as const, w: 34, h: 88 };
+      const spot = this.findSpot(fromX, toX, size.w, size.h, 6);
+      if (spot) this.addObstacle(size.kind, spot.x, spot.y, size.w, size.h);
+    }
   }
 
-  private makeScatter(x: number): void {
-    const count = 2 + Math.floor(this.rng() * 3);
-    const used: number[] = [];
-    for (let i = 0; i < count; i += 1) {
-      let y = TRACK_TOP + 30 + this.rng() * (TRACK_BOTTOM - TRACK_TOP - 60);
-      let tries = 0;
-      while (used.some((u) => Math.abs(u - y) < 84) && tries < 8) {
-        y = TRACK_TOP + 30 + this.rng() * (TRACK_BOTTOM - TRACK_TOP - 60);
-        tries += 1;
-      }
-      used.push(y);
-      const kind = this.rng() < 0.5 ? 'crate' : 'rock';
-      const size = 34 + this.rng() * 14;
-      this.addObstacle(kind, x + i * 44, y, size, size);
+  /** Mencari titik acak yang tidak menyentuh koridor aman maupun rintangan lain. */
+  private findSpot(fromX: number, toX: number, w: number, h: number, margin: number): { x: number; y: number } | null {
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const x = this.rand(fromX + w / 2, Math.max(fromX + w / 2, toX - w / 2));
+      const y = this.rand(TRACK_TOP + h / 2 + 4, TRACK_BOTTOM - h / 2 - 4);
+      if (!this.clearOfCorridor(x, y, w, h, margin)) continue;
+      if (!this.isFree(x, y, w, h, 12)) continue;
+      return { x, y };
     }
+    return null;
+  }
+
+  private corridorY(c: Corridor, x: number): number {
+    const rampEnd = c.x1 - FLAT_BEFORE_WALL;
+    const t = clamp((x - c.x0 - c.flat) / Math.max(0.001, rampEnd - c.x0 - c.flat), 0, 1);
+    return c.y0 + (c.y1 - c.y0) * t;
+  }
+
+  private clearOfCorridor(x: number, y: number, w: number, h: number, margin: number): boolean {
+    for (const c of this.corridors) {
+      for (let i = 0; i <= 4; i += 1) {
+        const sx = x - w / 2 + (w * i) / 4;
+        const cy = this.corridorY(c, sx);
+        if (y + h / 2 > cy - c.half - margin && y - h / 2 < cy + c.half + margin) return false;
+      }
+    }
+    return true;
+  }
+
+  private isFree(x: number, y: number, w: number, h: number, pad: number): boolean {
+    const hits = (o: Rect): boolean => Math.abs(x - o.x) < (w + o.w) / 2 + pad && Math.abs(y - o.y) < (h + o.h) / 2 + pad;
+    for (const o of this.state.obstacles) if (hits(o)) return false;
+    for (const o of this.state.hazards) if (hits(o)) return false;
+    return true;
   }
 
   private cleanup(): void {

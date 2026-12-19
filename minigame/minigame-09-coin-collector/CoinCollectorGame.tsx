@@ -20,6 +20,7 @@ import { computeLayout, controlPosition } from './viewport';
 import type { ViewportLayout } from './viewport';
 import { VirtualJoystick } from './VirtualJoystick';
 import { WinBoard } from './WinBoard';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 const DEFAULT_VOLUME = 0.72;
@@ -75,6 +76,8 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const audioRef = useRef<CoinCollectorAudio | null>(null);
   const audioUnlockedRef = useRef(false);
   const pausedRef = useRef(false);
@@ -341,6 +344,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
 
       if (!portraitRef.current && viewWidth > 0 && viewHeight > 0) {
         if (!pausedRef.current) {
+          botRef.current?.(engine.state, movesRef.current, dt);
           const events = engine.update(dt, movesRef.current);
           for (const event of events) handleEvent(event);
           audioRef.current?.setTension(
@@ -399,7 +403,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
       <canvas
         ref={canvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-label="Papan permainan Coin Collector"
+        aria-label="Papan permainan Rebut Harta"
       />
 
       <Hud
@@ -492,7 +496,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
             Putar layar ke samping
           </h2>
           <p className="max-w-sm text-sm font-semibold leading-snug text-ash-300">
-            Coin Collector dirancang untuk landscape. Putar HP atau tablet agar papan dan keempat analog muat dalam
+            Rebut Harta dirancang untuk landscape. Putar HP atau tablet agar papan dan keempat analog muat dalam
             satu layar.
           </p>
           <button
@@ -508,3 +512,4 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+

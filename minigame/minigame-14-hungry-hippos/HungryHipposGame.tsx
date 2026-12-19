@@ -26,6 +26,7 @@ import type {
   HippoId,
   HungryHipposUiState,
 } from './types';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:hungry-hippos';
 
@@ -171,6 +172,8 @@ const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`
 export default function HungryHipposGame({ players: initialPlayers }: MiniGameProps) {
   const navigate = useNavigate();
   const [engine] = useState(() => new HungryHipposEngine(initialPlayers, true));
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const [renderer] = useState(() => new HungryHipposRenderer());
 
   const [ui, setUi] = useState<HungryHipposUiState>(() => engine.getUiState());
@@ -378,6 +381,16 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
+      if (botRef.current) {
+        if (engine.state.phase === 'INTRO') {
+          engine.startMatch();
+          setUi(engine.getUiState());
+        } else {
+          const taps: Record<string, { x: number; y: number }> = {};
+          botRef.current(engine.state, taps, delta);
+          for (const hippo of engine.state.hippos) if (taps[hippo.id]?.x) engine.triggerChomp(hippo.id);
+        }
+      }
       const events = engine.update(delta);
       for (const event of events) {
         playEvent(event);
@@ -524,7 +537,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none"
-        aria-label="Arena permainan Hungry Hippos"
+        aria-label="Arena permainan Hippo Rakus"
       />
 
       {/* Top-Center Crest Logo + Digital Clock Badge + Pause Control (matching reference!) */}
@@ -535,10 +548,10 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         <div className="flex items-start gap-1.5">
           <div className="flex flex-col items-center">
             <span className="text-[9px] font-black uppercase leading-none tracking-[0.14em] text-sky-200 [text-shadow:0_2px_0_#082f49] sm:text-[10px]">
-              Hungry Hungry
+              Si Kuda Nil
             </span>
             <span className="text-lg font-black uppercase leading-[0.9] tracking-[-0.03em] text-orange-400 [text-shadow:0_2.5px_0_#7c2d12,0_0_12px_rgba(251,146,60,0.45)] sm:text-[22px]">
-              HiPPOS
+              RAKUS
             </span>
             <div
               className={[
@@ -921,3 +934,4 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     </main>
   );
 }
+

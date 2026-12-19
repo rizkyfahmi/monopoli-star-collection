@@ -31,6 +31,7 @@ import {
   MemoryArenaEngine,
 } from './engine';
 import { MemoryArenaRenderer } from './render';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const VOLUME_STORAGE_KEY = 'fruit-memory-arena:volume';
 const HUD_TOP_INSET = 56;
@@ -165,6 +166,8 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
   const [renderer] = useState(() => new MemoryArenaRenderer());
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const audioRef = useRef<MemoryArenaAudio | null>(null);
   const audioUnlockedRef = useRef(false);
   const pausedRef = useRef(false);
@@ -464,6 +467,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
 
       if (!portraitRef.current && viewWidth > 0 && viewHeight > 0) {
         if (!pausedRef.current) {
+          botRef.current?.(engine.state, movesRef.current, dt);
           const events = engine.update(dt, { moves: movesRef.current });
           for (const event of events) handleEvent(event);
         }
@@ -530,7 +534,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       <canvas
         ref={canvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-label="Fruit Memory Arena board"
+        aria-label="Buah di Awan board"
       />
 
       <div
@@ -695,7 +699,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
             Turn it sideways
           </h2>
           <p className="max-w-sm text-sm font-semibold leading-snug text-ash-300">
-            Fruit Memory Arena is built for landscape. Rotate your phone or
+            Buah di Awan is built for landscape. Rotate your phone or
             tablet so the board and all four analog sticks fit on one screen.
           </p>
           <button
@@ -711,3 +715,5 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     </main>
   );
 }
+
+

@@ -179,9 +179,13 @@ export class CoinCollectorEngine {
       return this.events;
     }
 
-    // Analog selalu hidup: pemain bebas bergerak di semua fase, termasuk hitung mundur.
-    this.movePlayers(dt, moves);
-    this.separatePlayers();
+    // Hitung mundur: semua karakter diam. Analog baru berfungsi setelah permainan dimulai.
+    if (state.phase === 'COUNTDOWN') {
+      this.holdPlayers();
+    } else {
+      this.movePlayers(dt, moves);
+      this.separatePlayers();
+    }
 
     if (state.phase === 'COUNTDOWN') {
       state.countdown = Math.max(0, state.countdown - dt);
@@ -318,6 +322,14 @@ export class CoinCollectorEngine {
   }
 
   /* ------------------------------------------------------------ Pemain */
+
+  /** Mengunci semua karakter di tempat (dipakai selama hitung mundur). */
+  private holdPlayers(): void {
+    for (const player of this.state.players) {
+      player.vx = 0;
+      player.vy = 0;
+    }
+  }
 
   private movePlayers(dt: number, moves: PlayerMoveMap): void {
     for (const player of this.state.players) {
@@ -610,3 +622,4 @@ export class CoinCollectorEngine {
     state.popups = state.popups.filter((popup) => popup.age < popup.life);
   }
 }
+

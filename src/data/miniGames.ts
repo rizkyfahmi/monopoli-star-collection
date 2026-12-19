@@ -14,7 +14,7 @@ import type { MiniGame } from '../types'
 export const miniGames: MiniGame[] = [
   {
     slug: 'trap-arena',
-    title: 'Trap Arena',
+    title: 'Lantai Neraka',
     description: 'Hindari lantai yang runtuh dan meledak. Pemain terakhir yang bertahan menang.',
     howToPlay: [
       'Geser analog di pojok layarmu untuk menggerakkan karakter.',
@@ -32,7 +32,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'fruit-memory',
-    title: 'Fruit Memory Arena',
+    title: 'Buah di Awan',
     description: 'Hafalkan letak buah, lalu berdiri di buah yang tampil di TV terbang.',
     howToPlay: [
       'Geser analog di pojok layarmu untuk menggerakkan karakter.',
@@ -50,7 +50,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'petak-retak',
-    title: 'Arena Petak Retak',
+    title: 'Jembatan Runtuh',
     description: 'Lantai coklat makin retak tiap diinjak. Jangan jatuh ke lubang!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk menggerakkan karakter.',
@@ -68,7 +68,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'snowball-arena',
-    title: 'Arena Bola Salju',
+    title: 'Perang Salju',
     description: 'Gulung bola salju, lempar lawan, dan dorong mereka keluar arena es!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk berjalan. Selama bergerak, bola salju terbentuk dan makin besar.',
@@ -86,7 +86,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'tank-battle',
-    title: 'Tank Battle Arena',
+    title: 'Badai Baja',
     description: 'Tank berputar terus. Tap untuk menembak dan berbalik arah, tahan untuk melaju. Sisakan tank terakhir!',
     howToPlay: [
       'Tanknya berputar terus di tempat. Tiap pemain punya satu tombol di layarnya untuk menembak dan maju.',
@@ -104,7 +104,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'ruang-kuis',
-    title: 'Ruang Kuis Maut',
+    title: 'Kuis Meledak',
     description: 'Jawab soal hitungan dengan berdiri di petak jawaban yang benar. Petak yang salah meledak!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk menggerakkan karakter.',
@@ -122,7 +122,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'fish-frenzy',
-    title: 'Fish Frenzy',
+    title: 'Bajak Kolam',
     description: 'Tangkap ikan di kolam, bawa ke kandangmu, dan curi ikan lawan. Ikan terbanyak menang!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk bergerak di kolam.',
@@ -140,7 +140,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'cannon-island',
-    title: 'Cannon Island',
+    title: 'Benteng Meriam',
     description: 'Tembak monster yang menyerbu pulau. Poin diberikan ke yang menembak peluru terakhir!',
     howToPlay: [
       'Tiap pemain memegang satu meriam dengan satu analog di pojok layarnya.',
@@ -158,7 +158,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'coin-collector',
-    title: 'Coin Collector',
+    title: 'Rebut Harta',
     description: 'Rebut koin sebanyak-banyaknya, incar koin khusus, dan hindari bom! Koin terbanyak menang.',
     howToPlay: [
       'Geser analog di pojok layarmu untuk menggerakkan karakter. Keempat analog bisa dipakai bersamaan.',
@@ -176,7 +176,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'ice-drift',
-    title: 'Ice Drift Race',
+    title: 'Balap Es Beku',
     description: 'Balapan meluncur di lintasan es berkelok. Lewati semua checkpoint dan jadi yang pertama menyelesaikan 4 lap!',
     howToPlay: [
       'Geser analog di pojok layarmu ke arah yang ingin kamu tuju. Es itu licin, jadi kendaraanmu meluncur dan drifting di tikungan.',
@@ -194,7 +194,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'neon-territory',
-    title: 'Neon Territory',
+    title: 'Perang Neon',
     description: 'Rebut wilayah dengan membuat jejak neon. Putuskan jejak lawan dan kuasai peta!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk mengemudikan mobil. Mobil berhenti saat analog dilepas.',
@@ -213,7 +213,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'lari-maut',
-    title: 'Lari Maut',
+    title: 'Kejaran Raksasa',
     description: 'Lari dari raksasa pengejar! Hindari rintangan dan jebakan duri, jadilah yang terakhir bertahan.',
     howToPlay: [
       'Geser analog di pojok layarmu untuk berlari ke segala arah. Layar terus bergeser ke kanan dan makin cepat.',
@@ -231,7 +231,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'prison-escape',
-    title: 'Prison Escape',
+    title: 'Kabur Sel Maut',
     description: 'Menyelinap dari sorotan senter penjaga dan laser, kumpulkan 2 kunci emas, lalu buka pintu keluar warnamu!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk bergerak di dalam penjara.',
@@ -249,7 +249,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'hungry-hippos',
-    title: 'Hungry Hippos',
+    title: 'Hippo Rakus',
     description: 'Adu cepat melahap kelereng di kolam! Tangkap bola emas (+5), hindari bola bom (-3 & beku), dan jaga staminamu!',
     howToPlay: [
       'Tiap pemain punya satu kuda nil dengan kartu di sisi layarnya. Ketuk kartumu untuk menerjang dan menggigit kelereng yang lewat di depan mulutnya.',
@@ -267,7 +267,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'gangsing-arena',
-    title: 'Gangsing Arena',
+    title: 'Gasing Galaksi',
     description: 'Adu benturan gangsing berputar di arena oktagon luar angkasa! Dorong lawan ke duri dinding dan jadilah gangsing terakhir yang bertahan!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk mengarahkan gangsing.',

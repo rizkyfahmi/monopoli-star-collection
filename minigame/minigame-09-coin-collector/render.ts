@@ -627,3 +627,4 @@ export class CoinCollectorRenderer {
     ctx.restore();
   }
 }
+

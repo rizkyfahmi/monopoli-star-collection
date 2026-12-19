@@ -2,6 +2,7 @@
  * Zero-asset sound design for Snowball Arena.
  * All cues are synthesized with Web Audio API (no external files).
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -48,6 +49,7 @@ export class SnowballAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;
@@ -56,6 +58,7 @@ export class SnowballAudio {
   }
 
   setMusicEnabled(enabled: boolean): void {
+    bgm.setMusicEnabled(enabled);
     this.musicEnabled = enabled;
     if (!enabled) this.stopMusic();
     else this.startMusic();
@@ -75,6 +78,7 @@ export class SnowballAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (!this.musicEnabled || this.musicTimer !== null) return;
     const tick = () => {
       if (!this.musicEnabled || this.volume <= 0) return;

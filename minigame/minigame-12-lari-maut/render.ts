@@ -1,5 +1,5 @@
 import type { GameState, Hazard, Monster, Obstacle, Particle, Player } from './types';
-import { MONSTER_REACH, PLAYER_RADIUS, TRACK_BOTTOM, TRACK_TOP, WORLD_H } from './config';
+import { MONSTER_REACH, PIXELS_PER_METER, PLAYER_RADIUS, TRACK_BOTTOM, TRACK_TOP, WORLD_H } from './config';
 import { drawStickman } from './drawStickman';
 import type { SafeInsets } from './viewport';
 
@@ -51,6 +51,7 @@ export class RunRenderer {
     const left = state.cameraX - 80;
     const right = state.cameraX + viewW + 80;
     this.drawGround(ctx, left, right);
+    this.drawDistanceMarks(ctx, left, right);
     for (const hazard of state.hazards) if (hazard.x + hazard.w > left && hazard.x - hazard.w < right) this.drawHazard(ctx, hazard, time);
     for (const player of state.players) if (!player.alive) this.drawPlayer(ctx, player, time);
     for (const obstacle of state.obstacles) if (obstacle.x + obstacle.w > left && obstacle.x - obstacle.w < right) this.drawObstacle(ctx, obstacle);
@@ -121,6 +122,21 @@ export class RunRenderer {
     ctx.moveTo(left, TRACK_BOTTOM);
     ctx.lineTo(right, TRACK_BOTTOM);
     ctx.stroke();
+  }
+
+  /** Garis dan tulisan jarak tiap 10 m ("10 m" adalah ujung area start tempat gerbang pertama berdiri). */
+  private drawDistanceMarks(ctx: CanvasRenderingContext2D, left: number, right: number): void {
+    const mark = 10 * PIXELS_PER_METER;
+    for (let x = Math.ceil(left / mark) * mark; x < right; x += mark) {
+      if (x < mark) continue;
+      ctx.fillStyle = 'rgba(255,243,196,0.16)';
+      ctx.fillRect(x - 1.8, TRACK_TOP, 3.6, TRACK_BOTTOM - TRACK_TOP);
+      ctx.fillStyle = 'rgba(255,243,196,0.4)';
+      ctx.font = '800 17px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${Math.round(x / PIXELS_PER_METER)} m`, x + 8, TRACK_TOP + 18);
+    }
   }
 
   private drawObstacle(ctx: CanvasRenderingContext2D, o: Obstacle): void {
@@ -250,18 +266,62 @@ export class RunRenderer {
   /** Raksasa pengejar: tubuh besar di tepi kiri dengan tangan yang menggapai ke kanan. */
   private drawMonster(ctx: CanvasRenderingContext2D, m: Monster, cameraX: number, time: number): void {
     const x = m.x;
-    const sway = Math.sin(m.stepPhase) * 6;
+    // stepPhase dihitung dalam "langkah" (1 langkah = 64 px tanah yang bergeser di bawah kaki).
+    const phase = m.stepPhase;
+    const sway = Math.sin(phase * Math.PI) * 6;
+    const bob = Math.sin(phase * TAU) * 1.4;
     const roar = m.roar > 0 ? 1 + m.roar * 0.12 : 1;
     ctx.save();
-    ctx.translate(x, m.y);
+    ctx.translate(x, m.y + bob);
+    ctx.rotate(Math.sin(phase * Math.PI) * 0.02);
     ctx.scale(roar, roar);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     ctx.ellipse(8, 10, 74, 62, 0, 0, TAU);
     ctx.fill();
+    // Dua telapak kaki melangkah bergantian. Saat menapak, telapak bergeser ke belakang persis
+    // secepat tanah bergulir di bawahnya (jarak langkah 64 px), jadi kaki tidak terlihat meluncur.
+    for (const side of [-1, 1] as const) {
+      const cycle = ((((phase + (side === 1 ? 1 : 0)) % 2) + 2) % 2) / 2;
+      let footX: number;
+      let lift = 0;
+      if (cycle < 0.5) {
+        footX = 32 * (1 - 4 * cycle);
+      } else {
+        const u = (cycle - 0.5) * 2;
+        footX = -32 + 64 * (u * u * (3 - 2 * u));
+        lift = Math.sin(Math.PI * u);
+      }
+      const fx = 8 + footX;
+      const fy = side * 50;
+      ctx.fillStyle = `rgba(0,0,0,${0.3 * (1 - 0.5 * lift)})`;
+      ctx.beginPath();
+      ctx.ellipse(fx + 2, fy + 5, 21, 13, 0, 0, TAU);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(fx, fy - lift * 4);
+      ctx.scale(1 + lift * 0.14, 1 + lift * 0.14);
+      ctx.fillStyle = '#2f5a2a';
+      ctx.strokeStyle = '#1b3517';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20, 13, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e8e2c0';
+      for (let c = -1; c <= 1; c += 1) {
+        ctx.beginPath();
+        ctx.moveTo(15, c * 6 - 2);
+        ctx.lineTo(25, c * 6.5);
+        ctx.lineTo(15, c * 6 + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     // Lengan.
     for (const side of [-1, 1]) {
-      const reach = MONSTER_REACH - 20 + Math.sin(m.stepPhase + side) * 8;
+      const reach = MONSTER_REACH - 20 + Math.sin(phase * Math.PI + side) * 8;
       ctx.strokeStyle = '#3f6b3a';
       ctx.lineWidth = 26;
       ctx.lineCap = 'round';
@@ -335,3 +395,6 @@ export class RunRenderer {
     ctx.globalAlpha = 1;
   }
 }
+
+
+

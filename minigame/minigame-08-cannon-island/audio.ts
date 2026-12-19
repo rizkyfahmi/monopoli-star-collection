@@ -2,6 +2,7 @@
  * Efek suara tanpa file audio: semuanya disintesis dengan Web Audio API.
  * AudioContext dibuat saat pertama kali ada sentuhan dan dibuang saat halaman ditutup.
  */
+import { bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -28,6 +29,7 @@ export class CannonAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;
@@ -129,3 +131,4 @@ export class CannonAudio {
     this.master = null;
   }
 }
+

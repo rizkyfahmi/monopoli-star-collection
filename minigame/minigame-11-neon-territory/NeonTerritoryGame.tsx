@@ -29,6 +29,7 @@ import type {
   Vec2,
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:neon-territory';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -221,6 +222,8 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
   const audioRef = useRef<NeonTerritoryAudio | null>(null);
   const audioUnlockedRef = useRef(false);
   const stickMovesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysPressedRef = useRef<Set<string>>(new Set());
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
@@ -508,7 +511,9 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const events = engine.update(delta, { moves: buildCombinedMoves() });
+      const driven = buildCombinedMoves();
+      botRef.current?.(engine.state, driven, delta);
+      const events = engine.update(delta, { moves: driven });
       for (const event of events) {
         playEvent(event);
       }
@@ -594,7 +599,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none"
-        aria-label="Arena permainan Neon Territory"
+        aria-label="Arena permainan Perang Neon"
       />
 
       {/* TOP TABLETOP HUD: Pause button + 180-degree rotated percentages & timer */}
@@ -816,3 +821,4 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+

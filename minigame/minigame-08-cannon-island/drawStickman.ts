@@ -85,3 +85,4 @@ export function drawStickman(
     ctx.fill();
   }
 }
+

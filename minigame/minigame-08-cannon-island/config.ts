@@ -59,3 +59,4 @@ export const cannonSpawn = (playerId: PlayerId, playerCount: number): { x: numbe
   const top = playerId === 'player-1' || playerId === 'player-2';
   return { x: ARENA_W * (left ? 0.34 : 0.66), y: ARENA_H * (top ? 0.3 : 0.71) };
 };
+

@@ -35,3 +35,4 @@ export function StartOverlay({ countdown }: StartOverlayProps) {
     </div>
   );
 }
+

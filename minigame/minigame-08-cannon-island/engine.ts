@@ -124,7 +124,7 @@ export class CannonEngine {
     }
 
     if (state.phase === 'COUNTDOWN') {
-      this.aimCannons(dt, moves, false);
+      this.aimCannons(dt, moves, false, false);
       state.countdown = Math.max(0, state.countdown - dt);
       const shown = Math.ceil(state.countdown);
       if (shown > 0 && shown !== this.lastCountdown) {
@@ -165,11 +165,13 @@ export class CannonEngine {
   }
 
   /** Satu analog: arahnya membidik, dan selama didorong meriam menembak otomatis. */
-  private aimCannons(dt: number, moves: MoveMap, canFire: boolean): void {
+  private aimCannons(dt: number, moves: MoveMap, canFire: boolean, canAim = true): void {
     const step = (AIM_SPEED_DEG * Math.PI) / 180 * dt;
     for (const cannon of this.state.cannons) {
       if (cannon.eliminated) continue;
       cannon.cooldown = Math.max(0, cannon.cooldown - dt);
+      // Hitung mundur: meriam tidak bisa dibidik sampai permainan resmi dimulai.
+      if (!canAim) continue;
       const move = moves[cannon.id];
       if (Math.hypot(move.x, move.y) < 0.14) continue;
       const target = Math.atan2(move.y, move.x);
@@ -359,3 +361,4 @@ export class CannonEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+

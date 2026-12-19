@@ -27,6 +27,7 @@ import type {
   Vec2,
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:prison-escape';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -194,6 +195,8 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
   const audioRef = useRef<PrisonEscapeAudio | null>(null);
   const audioUnlockedRef = useRef(false);
   const stickMovesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysPressedRef = useRef<Set<string>>(new Set());
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
@@ -524,7 +527,9 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const events = engine.update(delta, { moves: buildCombinedMoves() });
+      const driven = buildCombinedMoves();
+      botRef.current?.(engine.state, driven, delta);
+      const events = engine.update(delta, { moves: driven });
       for (const event of events) {
         playEvent(event);
       }
@@ -596,7 +601,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none"
-        aria-label="Arena permainan Prison Escape"
+        aria-label="Arena permainan Kabur Sel Maut"
       />
 
       {/* Top-Center Wooden-Framed Digital Escape Timer ("00" format) & Pause Control */}
@@ -823,3 +828,4 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     </main>
   );
 }
+

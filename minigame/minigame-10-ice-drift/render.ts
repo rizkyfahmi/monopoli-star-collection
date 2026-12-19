@@ -1916,3 +1916,4 @@ export class IceDriftRenderer {
     ctx.fillRect(0, 0, width, height);
   }
 }
+

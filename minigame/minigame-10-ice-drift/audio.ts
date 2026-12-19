@@ -5,6 +5,7 @@
  * water splash, lap chime, final-seconds tick, and victory fanfare) plus a light
  * upbeat arctic synth race loop without loading external audio files.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -86,6 +87,7 @@ export class IceDriftAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;
@@ -110,6 +112,7 @@ export class IceDriftAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (this.disposed || this.musicPlaying || this.volume <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -464,3 +467,4 @@ export class IceDriftAudio {
     source.stop(start + duration + 0.02);
   }
 }
+

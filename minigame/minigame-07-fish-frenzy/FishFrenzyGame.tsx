@@ -13,6 +13,7 @@ import { FishEngine } from './engine';
 import { FishRenderer } from './render';
 import { formatClock } from './format';
 import { computeLayout, controlPosition } from './viewport';
+import { useBotDriver } from '../../src/bot/useBot';
 
 type Overlay = 'none' | 'pause';
 
@@ -54,6 +55,8 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<FishAudio | null>(null);
   const sticksRef = useRef<MoveMap>(zeroMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysRef = useRef(new Set<string>());
   const overlayRef = useRef(overlay);
   overlayRef.current = overlay;
@@ -209,6 +212,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
       }
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
+        botRef.current?.(engine.state, sticksRef.current, dt);
         for (const event of engine.update(dt, buildMoves())) play(event);
       }
 
@@ -244,7 +248,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
       <canvas
         ref={canvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-label="Fish Frenzy: arena tangkap ikan"
+        aria-label="Bajak Kolam: arena tangkap ikan"
       />
 
       <Hud
@@ -320,3 +324,5 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
+

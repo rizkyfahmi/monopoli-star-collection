@@ -5,6 +5,7 @@
  * so the game ships without a single media file. The context is created on the
  * first user gesture and fully disposed when the page unmounts.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -122,11 +123,13 @@ export class MemoryArenaAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     this.applyGains();
   }
 
   setMusicEnabled(enabled: boolean): void {
+    bgm.setMusicEnabled(enabled);
     this.musicEnabled = enabled;
     this.applyGains();
     if (!enabled) this.stopMusic();
@@ -138,6 +141,7 @@ export class MemoryArenaAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (!this.musicEnabled || this.musicPlaying) return;
     const context = this.ensureContext();
     if (!context) return;

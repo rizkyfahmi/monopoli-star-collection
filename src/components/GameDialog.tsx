@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { Play, TriangleAlert, Users, VideoOff, X } from 'lucide-react'
 import type { MiniGame } from '../types'
 import { playerRangeLabel, supportsPlayers } from '../utils/games'
-import { clipOf, coverOf, youtubeId } from '../utils/media'
+import { clipsOf, coverOf, youtubeId } from '../utils/media'
 import GameCover from './GameCover'
 
 interface Props {
@@ -15,14 +15,25 @@ interface Props {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), video[controls], iframe'
 
-/** Klip contoh permainan: video, YouTube, atau pengganti bila belum ada. */
+/** Klip contoh permainan: sampai 3 klip (tab Klip 1-3) diputar berurutan, muted, lanjut otomatis. */
 function GameClip({ game }: { game: MiniGame }) {
-  const clip = clipOf(game)
-  const [failed, setFailed] = useState(false)
-  const youtube = clip ? youtubeId(clip) : null
+  const clips = clipsOf(game)
+  const [index, setIndex] = useState(0)
+  const [failed, setFailed] = useState<number[]>([])
   const frame = 'relative aspect-video w-full overflow-hidden bg-black'
 
-  if (clip && !failed && youtube) {
+  const playable = clips.map((_, i) => i).filter((i) => !failed.includes(i))
+  const current = playable.includes(index) ? index : playable[0]
+  const clip = current === undefined ? undefined : clips[current]
+  const youtube = clip ? youtubeId(clip) : null
+
+  const advance = () => {
+    if (playable.length === 0) return
+    const pos = playable.indexOf(current as number)
+    setIndex(playable[(pos + 1) % playable.length])
+  }
+
+  if (clip && youtube) {
     return (
       <div className={frame}>
         <iframe
@@ -36,22 +47,45 @@ function GameClip({ game }: { game: MiniGame }) {
     )
   }
 
-  if (clip && !failed) {
+  if (clip) {
     return (
-      <div className={frame}>
-        <video
-          src={clip}
-          poster={coverOf(game)}
-          aria-label={`Klip contoh permainan ${game.title}`}
-          controls
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          onError={() => setFailed(true)}
-          className="size-full object-contain"
-        />
+      <div>
+        <div className={frame}>
+          <video
+            key={clip}
+            src={clip}
+            poster={coverOf(game)}
+            aria-label={`Klip ${(current as number) + 1} contoh permainan ${game.title}`}
+            controls
+            autoPlay
+            muted
+            loop={playable.length === 1}
+            playsInline
+            preload="auto"
+            onEnded={advance}
+            onError={() => setFailed((list) => [...list, current as number])}
+            className="size-full object-contain"
+          />
+        </div>
+        {clips.length > 1 && (
+          <div role="tablist" aria-label="Klip contoh permainan" className="flex gap-2 px-5 pt-3">
+            {clips.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                role="tab"
+                aria-selected={i === current}
+                disabled={failed.includes(i)}
+                onClick={() => setIndex(i)}
+                className={`min-h-9 flex-1 rounded-full text-sm font-semibold transition disabled:opacity-40 ${
+                  i === current ? 'bg-star-400 text-ink-950' : 'bg-ink-800 text-slate-300 active:bg-ink-700'
+                }`}
+              >
+                Klip {i + 1}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     )
   }

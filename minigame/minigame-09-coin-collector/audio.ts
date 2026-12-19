@@ -5,6 +5,7 @@
  * AudioContext baru dibuat setelah gestur pengguna pertama (aturan browser) dan
  * ditutup penuh saat game dilepas. Suara bisa dibisukan lewat `setMuted`.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -99,11 +100,14 @@ export class CoinCollectorAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     this.applyGains();
   }
 
   setMuted(muted: boolean): void {
+    bgm.setMusicEnabled(!muted);
+    bgm.setMusicEnabled(!muted);
     this.muted = muted;
     this.applyGains();
   }
@@ -118,6 +122,7 @@ export class CoinCollectorAudio {
   }
 
   startMusic(): void {
+    if (CENTRAL_BGM) return;
     if (this.isSilent || this.musicPlaying) return;
     const context = this.ensureContext();
     if (!context) return;
@@ -470,3 +475,4 @@ export class CoinCollectorAudio {
     };
   }
 }
+

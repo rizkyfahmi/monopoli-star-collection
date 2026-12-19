@@ -8,6 +8,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useBotDriver } from '../../src/bot/useBot';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
@@ -170,6 +171,8 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
   const audioRef = useRef<TrapArenaAudio | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createZeroMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const audioUnlockedRef = useRef(false);
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
@@ -384,6 +387,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
+      botRef.current?.(engine.state, movesRef.current, delta);
       const input: GameInput = { moves: movesRef.current };
       const events = engine.update(delta, input);
       for (const event of events) {
@@ -445,7 +449,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full touch-none"
-        aria-label="Arena permainan Trap Arena"
+        aria-label="Arena permainan Lantai Neraka"
       />
 
       <div

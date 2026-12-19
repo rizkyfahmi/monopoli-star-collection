@@ -124,8 +124,8 @@ export class QuizEngine {
     this.events = [];
 
     if (state.phase === 'COUNTDOWN') {
-      this.movePlayers(dt, moves);
-      this.separatePlayers();
+      // Hitung mundur: semua karakter diam sampai permainan resmi dimulai.
+      this.holdPlayers();
       state.countdown = Math.max(0, state.countdown - dt);
       const shown = Math.ceil(state.countdown);
       if (shown > 0 && shown !== this.lastCountdown) {
@@ -299,6 +299,14 @@ export class QuizEngine {
       fell = true;
     }
     if (fell) this.events.push({ type: 'fall' });
+  }
+
+  /** Mengunci semua karakter di tempat (dipakai selama hitung mundur). */
+  private holdPlayers(): void {
+    for (const player of this.state.players) {
+      player.vx = 0;
+      player.vy = 0;
+    }
   }
 
   private movePlayers(dt: number, moves: MoveMap): void {

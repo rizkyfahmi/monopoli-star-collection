@@ -147,7 +147,8 @@ export class FishEngine {
     this.updateRipples(dt);
 
     if (state.phase === 'COUNTDOWN') {
-      this.movePlayers(dt, moves);
+      // Hitung mundur: semua karakter diam sampai permainan resmi dimulai.
+      this.holdPlayers();
       this.updateFish(dt);
       state.countdown = Math.max(0, state.countdown - dt);
       const shown = Math.ceil(state.countdown);
@@ -182,6 +183,14 @@ export class FishEngine {
       this.updateFish(dt);
     }
     return this.events;
+  }
+
+  /** Mengunci semua karakter di tempat (dipakai selama hitung mundur). */
+  private holdPlayers(): void {
+    for (const player of this.state.players) {
+      player.vx = 0;
+      player.vy = 0;
+    }
   }
 
   private movePlayers(dt: number, moves: MoveMap): void {

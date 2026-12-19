@@ -13,6 +13,7 @@ import { MUSIC_STORAGE_KEY, PLAYER_IDS, VOLUME_STORAGE_KEY } from './config';
 import { RunEngine } from './engine';
 import { RunRenderer, viewMetrics } from './render';
 import { computeLayout, controlPosition } from './viewport';
+import { useBotDriver } from '../../src/bot/useBot';
 
 type Overlay = 'none' | 'pause';
 
@@ -63,6 +64,8 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<RunAudio | null>(null);
   const sticksRef = useRef<MoveMap>(zeroMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const keysRef = useRef(new Set<string>());
   const overlayRef = useRef(overlay);
   overlayRef.current = overlay;
@@ -238,6 +241,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         const { viewW } = viewMetrics(width, height, activeLayout.boardInsets);
+        botRef.current?.(engine.state, sticksRef.current, dt);
         for (const event of engine.update(dt, buildMoves(), viewW)) play(event);
         // Musik makin cepat seiring jarak tempuh.
         audioRef.current?.setIntensity(engine.state.cameraX / 200);
@@ -376,3 +380,4 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+

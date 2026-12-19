@@ -3,6 +3,7 @@
  * the game ships without a single audio file. The context is created lazily and
  * disposed when the page unmounts.
  */
+import { CENTRAL_BGM, bgm } from '../../src/audio/bgm';
 
 interface WindowWithWebkitAudio extends Window {
   webkitAudioContext?: typeof AudioContext;
@@ -49,6 +50,7 @@ export class QuizAudio {
   }
 
   setVolume(volume: number): void {
+    bgm.setVolume(volume);
     this.volume = clampVolume(volume);
     if (!this.context || !this.master) return;
     const now = this.context.currentTime;
@@ -138,6 +140,7 @@ export class QuizAudio {
   }
 
   setMusic(on: boolean): void {
+    bgm.setMusicEnabled(on);
     this.musicOn = on;
     if (on) this.startMusic();
     else this.stopMusic();
@@ -222,6 +225,7 @@ export class QuizAudio {
 
   /** Musik latar: bas dan nada pendek bergaya acara kuis, dijadwalkan sedikit di depan. */
   private startMusic(): void {
+    if (CENTRAL_BGM) return;
     const context = this.context;
     if (!this.musicOn || !context || !this.master || this.musicTimer !== null) return;
     const gain = context.createGain();

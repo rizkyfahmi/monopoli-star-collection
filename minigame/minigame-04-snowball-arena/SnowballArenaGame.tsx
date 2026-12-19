@@ -19,6 +19,7 @@ import type { GameInput, PlayerHudInfo, PlayerId, PlayerMoveMap, SnowballUiState
 import { SnowballAudio } from './audio';
 import { SnowballArenaEngine } from './engine';
 import { SnowballArenaRenderer } from './render';
+import { useBotDriver } from '../../src/bot/useBot';
 
 const VOLUME_STORAGE_KEY = 'snowball-arena:volume';
 const PLAYER_IDS: readonly PlayerId[] = ['player-1', 'player-2', 'player-3', 'player-4'];
@@ -156,6 +157,8 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
   const audioRef = useRef<SnowballAudio | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createZeroMoves());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
   const audioUnlockedRef = useRef(false);
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
@@ -373,6 +376,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
       previous = now;
 
       const input: GameInput = { moves: movesRef.current };
+      botRef.current?.(engine.state, movesRef.current, delta);
       const events = engine.update(delta, input);
       for (const event of events) {
         playEvent(event);
@@ -612,3 +616,5 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+
+
