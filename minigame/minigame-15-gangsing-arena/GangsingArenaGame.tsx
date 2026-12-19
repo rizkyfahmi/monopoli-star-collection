@@ -730,6 +730,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
               size={layout.stickSize}
               disabled={!controlsActive(ui.phase) || !player.alive}
               ariaLabel={`Kontrol gangsing ${player.name}`}
+              slot={player.id}
             />
           </div>
         );

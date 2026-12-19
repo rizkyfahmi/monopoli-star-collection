@@ -568,6 +568,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
             size={layout.stickSize}
             disabled={paused}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

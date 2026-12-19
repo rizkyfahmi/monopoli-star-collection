@@ -283,6 +283,7 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
             size={layout.stickSize}
             disabled={overlay !== 'none' || ui.phase === 'FINISHED'}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

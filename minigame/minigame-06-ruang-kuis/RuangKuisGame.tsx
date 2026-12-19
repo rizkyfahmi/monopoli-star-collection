@@ -291,6 +291,7 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
             size={layout.stickSize}
             disabled={overlay !== 'none'}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

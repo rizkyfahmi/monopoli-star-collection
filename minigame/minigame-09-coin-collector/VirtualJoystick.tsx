@@ -1,7 +1,9 @@
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Move } from 'lucide-react';
+import { Move } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { Vec2 } from './types';
+import { KEY_LEGEND } from '../keyboardControls';
+import type { PlayerSlot } from '../keyboardControls';
 import { toStageVector } from '../../src/utils/orientation';
 
 interface VirtualJoystickProps {
@@ -13,6 +15,10 @@ interface VirtualJoystickProps {
   disabled?: boolean;
   className?: string;
   ariaLabel: string;
+  /** Slot pemain ('player-1'..'player-4'): menentukan label tombol keyboard yang ditampilkan. */
+  slot?: string;
+  /** Tambahkan nama tombol aksi (Spasi / Enter) pada keterangan. */
+  withAction?: boolean;
 }
 
 const ZERO: Vec2 = { x: 0, y: 0 };
@@ -29,6 +35,8 @@ export function VirtualJoystick({
   disabled = false,
   className = '',
   ariaLabel,
+  slot,
+  withAction = false,
 }: VirtualJoystickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointer = useRef<number | null>(null);
@@ -115,6 +123,11 @@ export function VirtualJoystick({
     boxShadow: `inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -10px 22px rgba(0,0,0,0.42), 0 12px 30px rgba(0,0,0,0.42), 0 0 24px ${color}22`,
   };
 
+  const legend = slot ? KEY_LEGEND[slot as PlayerSlot] : undefined;
+  const keys = legend?.move ?? ['↑', '←', '↓', '→'];
+  const keyFont = Math.max(11, Math.round(size * 0.15));
+  const caption = [keys[0] === '↑' ? 'Panah' : keys.join('')].concat(withAction && legend ? [legend.action] : []).join(' · ');
+
   return (
     <div
       className={`vjoy shrink-0 ${className}`}
@@ -157,36 +170,43 @@ export function VirtualJoystick({
           aria-hidden="true"
         />
 
-        <ChevronUp
-          size={Math.max(10, Math.round(size * 0.13))}
-          strokeWidth={2.2}
-          className="pointer-events-none absolute left-1/2 top-1.5 -translate-x-1/2"
-          style={{ color: accent }}
+        <span
+          className="pointer-events-none absolute left-1/2 top-1.5 -translate-x-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
           aria-hidden="true"
-        />
-        <ChevronDown
-          size={Math.max(10, Math.round(size * 0.13))}
-          strokeWidth={2.2}
-          className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2"
-          style={{ color: accent }}
+        >
+          {keys[0]}
+        </span>
+        <span
+          className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
           aria-hidden="true"
-        />
-        <ChevronLeft
-          size={Math.max(10, Math.round(size * 0.13))}
-          strokeWidth={2.2}
-          className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2"
-          style={{ color: accent }}
+        >
+          {keys[2]}
+        </span>
+        <span
+          className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
           aria-hidden="true"
-        />
-        <ChevronRight
-          size={Math.max(10, Math.round(size * 0.13))}
-          strokeWidth={2.2}
-          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2"
-          style={{ color: accent }}
+        >
+          {keys[1]}
+        </span>
+        <span
+          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
           aria-hidden="true"
-        />
+        >
+          {keys[3]}
+        </span>
         </div>
 
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-[19%] select-none text-center font-display font-extrabold uppercase leading-none tracking-wider"
+          style={{ fontSize: Math.max(8, Math.round(size * 0.085)), color: accent, opacity: 0.75 }}
+          aria-hidden="true"
+        >
+          {caption}
+        </span>
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border"
           style={{

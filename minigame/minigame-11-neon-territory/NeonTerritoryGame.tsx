@@ -654,6 +654,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
               size={layout.stickSize}
               disabled={!controlsActive(ui.phase) || player.respawning}
               ariaLabel={`Kontrol gerak ${player.name}`}
+              slot={player.id}
             />
           </div>
         );

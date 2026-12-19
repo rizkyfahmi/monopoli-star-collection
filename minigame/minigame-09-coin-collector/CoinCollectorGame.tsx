@@ -436,6 +436,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
             size={layout.stickSize}
             disabled={paused}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

@@ -51,10 +51,10 @@ body {
 
 /* ---------- Input hybrid: sentuh + keyboard (lihat src/utils/inputMode.ts) ---------- */
 
-/* Tanpa layar sentuh: analog virtual disembunyikan, petunjuk keyboard tampil. */
-html[data-touch="0"] .vjoy { display: none; }
-/* Dengan layar sentuh (HP, tablet, laptop touchscreen): analog selalu aktif, petunjuk keyboard disembunyikan. */
-html[data-touch="1"] .key-hints { display: none; }
+/* Analog (.vjoy) selalu tampil, juga di desktop/laptop: isinya label teks tombol keyboard tiap pemain
+   (WASD, Panah, TFGH, IJKL), sementara sentuh dan keyboard tetap bekerja berdampingan.
+   Petunjuk terpisah (.key-hints) digantikan label itu agar tidak dobel. */
+.key-hints { display: none; }
 
 /*
  * Skala antarmuka untuk layar besar (monitor 1440p/4K, TV). Seluruh HUD, tombol, dan teks memakai

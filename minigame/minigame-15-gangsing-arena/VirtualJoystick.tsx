@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { toStageVector } from '../../src/utils/orientation';
 import type { Vec2 } from './types';
+import { KEY_LEGEND } from '../keyboardControls';
+import type { PlayerSlot } from '../keyboardControls';
 
 interface VirtualJoystickProps {
   onChange: (vector: Vec2) => void;
@@ -13,6 +15,10 @@ interface VirtualJoystickProps {
   decorativeOnly?: boolean;
   className?: string;
   ariaLabel: string;
+  /** Slot pemain ('player-1'..'player-4'): menentukan label tombol keyboard yang ditampilkan. */
+  slot?: string;
+  /** Tambahkan nama tombol aksi (Spasi / Enter) pada keterangan. */
+  withAction?: boolean;
 }
 
 const ZERO: Vec2 = { x: 0, y: 0 };
@@ -33,6 +39,8 @@ export function VirtualJoystick({
   decorativeOnly = false,
   className = '',
   ariaLabel,
+  slot,
+  withAction = false,
 }: VirtualJoystickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointer = useRef<number | null>(null);
@@ -114,6 +122,11 @@ export function VirtualJoystick({
   const ny = magnitude > 0 ? knob.y / magnitude : 0;
   const thumbSize = Math.round(size * 0.39);
 
+  const legend = slot ? KEY_LEGEND[slot as PlayerSlot] : undefined;
+  const keys = legend?.move ?? ['↑', '←', '↓', '→'];
+  const keyFont = Math.max(11, Math.round(size * 0.15));
+  const caption = [keys[0] === '↑' ? 'Panah' : keys.join('')].concat(withAction && legend ? [legend.action] : []).join(' · ');
+
   return (
     <div className={`vjoy shrink-0 ${className}`} style={{ width: size, height: size }}>
       <div
@@ -190,30 +203,45 @@ export function VirtualJoystick({
             strokeWidth="1.2"
           />
 
-          {/* 4 Cardinal Directional Arrowheads (Up, Down, Left, Right) */}
-          <polygon
-            points="50,14 45.5,20.5 54.5,20.5"
-            fill={ny < -0.25 ? '#FFFFFF' : lightColor}
-            fillOpacity={0.55 + Math.max(0, -ny) * 0.45}
-          />
-          <polygon
-            points="50,86 45.5,79.5 54.5,79.5"
-            fill={ny > 0.25 ? '#FFFFFF' : lightColor}
-            fillOpacity={0.55 + Math.max(0, ny) * 0.45}
-          />
-          <polygon
-            points="14,50 20.5,45.5 20.5,54.5"
-            fill={nx < -0.25 ? '#FFFFFF' : lightColor}
-            fillOpacity={0.55 + Math.max(0, -nx) * 0.45}
-          />
-          <polygon
-            points="86,50 79.5,45.5 79.5,54.5"
-            fill={nx > 0.25 ? '#FFFFFF' : lightColor}
-            fillOpacity={0.55 + Math.max(0, nx) * 0.45}
-          />
         </svg>
 
+        <span
+          className="pointer-events-none absolute left-1/2 top-[5%] -translate-x-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: ny < -0.25 ? '#FFFFFF' : lightColor, opacity: ny < -0.25 ? 1 : 0.8 }}
+          aria-hidden="true"
+        >
+          {keys[0]}
+        </span>
+        <span
+          className="pointer-events-none absolute left-[6%] top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: nx < -0.25 ? '#FFFFFF' : lightColor, opacity: nx < -0.25 ? 1 : 0.8 }}
+          aria-hidden="true"
+        >
+          {keys[1]}
+        </span>
+        <span
+          className="pointer-events-none absolute bottom-[5%] left-1/2 -translate-x-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: ny > 0.25 ? '#FFFFFF' : lightColor, opacity: ny > 0.25 ? 1 : 0.8 }}
+          aria-hidden="true"
+        >
+          {keys[2]}
+        </span>
+        <span
+          className="pointer-events-none absolute right-[6%] top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: nx > 0.25 ? '#FFFFFF' : lightColor, opacity: nx > 0.25 ? 1 : 0.8 }}
+          aria-hidden="true"
+        >
+          {keys[3]}
+        </span>
+
         {/* Glowing Circular Center Knob with Inner Ring */}
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-[19%] select-none text-center font-display font-extrabold uppercase leading-none tracking-wider"
+          style={{ fontSize: Math.max(8, Math.round(size * 0.085)), color: lightColor, opacity: 0.75 }}
+          aria-hidden="true"
+        >
+          {caption}
+        </span>
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border-2"
           style={{

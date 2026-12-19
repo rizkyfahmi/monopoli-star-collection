@@ -325,6 +325,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
             outline={player.outline}
             size={layout.stickSize}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

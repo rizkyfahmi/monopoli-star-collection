@@ -281,6 +281,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
             size={layout.stickSize}
             disabled={overlay !== 'none' || ui.phase === 'FINISHED'}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

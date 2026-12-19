@@ -645,6 +645,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
               size={layout.stickSize}
               disabled={!controlsActive(ui.phase)}
               ariaLabel={`Kontrol gerak ${player.name}`}
+              slot={player.id}
             />
           </div>
         );
