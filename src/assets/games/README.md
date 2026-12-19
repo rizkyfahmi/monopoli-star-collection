@@ -29,3 +29,5 @@ Bot hanya aktif lewat `?bot=<seed>&skill=<0-1>` (lihat `src/bot/bridge.ts`).
 
 Saran: klip rasio 16:9 (640x360, 20 fps) dan di bawah ~5 MB per klip. Bila terlalu besar, pakai tautan YouTube
 atau file di folder `public/`, lalu isi field `video` di `src/data/miniGames.ts` (dianggap satu klip).
+
+

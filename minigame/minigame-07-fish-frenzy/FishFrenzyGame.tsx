@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -181,7 +183,9 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
       else audio.playVictory();
     };
 
+    const quality = createQualityGovernor();
     const loop = (now: number) => {
+      quality.tick(now);
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       const activeLayout = layoutRef.current;
@@ -189,7 +193,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
       // clientWidth/Height tidak terpengaruh rotasi stage.
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -208,6 +212,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
         insets: activeLayout.boardInsets,
         reducedMotion: motion.matches,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       if (engine.state.phase !== lastPhase || now - lastUi > 80) {
         lastPhase = engine.state.phase;

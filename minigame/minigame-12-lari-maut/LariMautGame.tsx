@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Footprints } from 'lucide-react';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown, StartHint } from '../StartCountdown';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -226,20 +228,12 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
       return keys;
     };
 
-    // Resolusi adaptif: bila frame sering lambat (HP/laptop lemah), kerapatan piksel canvas
-    // diturunkan bertahap agar permainan tetap lancar dan tidak patah-patah.
-    let quality = 1;
-    let frameEma = 16;
-    let lastAdjust = 0;
+    // Resolusi adaptif bersama (turun saat lambat, naik lagi saat perangkat kuat).
+    const quality = createQualityGovernor();
 
     const loop = (now: number) => {
       const rawMs = now - last;
-      if (rawMs > 0 && rawMs < 250) frameEma = frameEma * 0.92 + rawMs * 0.08;
-      if (frameEma > 24 && quality > 0.55 && now - lastAdjust > 1500) {
-        quality = Math.max(0.55, quality - 0.15);
-        lastAdjust = now;
-        frameEma = 16;
-      }
+      quality.tick(now);
       const dt = Math.min(0.05, Math.max(0, rawMs / 1000));
       last = now;
       const activeLayout = layoutRef.current;
@@ -247,9 +241,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
       // clientWidth/Height tidak terpengaruh rotasi stage.
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      // Kerapatan piksel dibatasi 2x dan total piksel canvas sekitar 2 juta, lalu dikalikan skala adaptif.
-      const baseDpr = Math.min(2, window.devicePixelRatio || 1, Math.sqrt(2_000_000 / (width * height)));
-      const dpr = Math.max(0.5, baseDpr * quality);
+      const dpr = quality.dpr(width, height);
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -271,6 +263,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
         insets: activeLayout.boardInsets,
         reducedMotion: motion.matches,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       const alive = engine.state.players.filter((p) => p.alive).length;
       if (engine.state.phase !== lastPhase || alive !== lastAlive || now - lastUi > 100) {

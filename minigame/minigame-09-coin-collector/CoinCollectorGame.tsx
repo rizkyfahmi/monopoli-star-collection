@@ -15,6 +15,8 @@ import { Hud } from './Hud';
 import { PauseMenu } from './PauseMenu';
 import { CoinCollectorRenderer } from './render';
 import { StartLegend } from './StartOverlay';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves } from '../startSequence';
 import type { GameEvent, PlayerId, PlayerMoveMap, UiState, Vec2 } from './types';
@@ -278,10 +280,11 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+    const quality = createQualityGovernor();
     const resize = (): void => {
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
       viewWidth = width;
@@ -354,6 +357,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
     };
 
     const loop = (now: number): void => {
+      if (quality.tick(now)) resize();
       if (disposed) return;
       const dt = clamp((now - last) / 1000, 0, 0.05);
       last = now;
@@ -378,6 +382,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
           insets: layoutRef.current.boardInsets,
           reducedMotion: motionQuery.matches,
         });
+        if (quality.level === 0) drawCinematic(context, canvas);
 
         if (!pausedRef.current) {
           const next = engine.getUiState();
@@ -519,6 +524,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+
 
 
 

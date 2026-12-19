@@ -14,6 +14,8 @@ import type { MiniGameProps } from '../../src/types';
 import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
 import { GangsingArenaAudio } from './audio';
@@ -361,11 +363,12 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
     const viewport = { width: 1, height: 1, dpr: 1 };
 
+    const quality = createQualityGovernor();
     const resizeCanvas = () => {
       const stage = getStageSize();
       const rectW = container.clientWidth || stage.width;
       const rectH = container.clientHeight || stage.height;
-      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
 
       viewport.width = rectW;
       viewport.height = rectH;
@@ -388,6 +391,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     let lastUiPhase = engine.state.phase;
 
     const frame = (now: number) => {
+      if (quality.tick(now)) resizeCanvas();
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
@@ -409,6 +413,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         rightInset: activeLayout.boardInsets.right,
         reducedMotion: reducedMotionRef.current,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       const phase = engine.state.phase;
       const hasImportantEvent = events.some(
@@ -788,6 +793,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+
 
 
 

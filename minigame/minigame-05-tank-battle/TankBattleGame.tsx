@@ -20,6 +20,8 @@ import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
 import { stageScale } from '../../src/utils/joystickLayout';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { ActionButton } from './ActionButton';
 import { TankBattleAudio } from './audio';
@@ -339,8 +341,9 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     let lastCrumbleSound = 0;
     let viewport = { width: 0, height: 0, dpr: 1 };
 
+    const quality = createQualityGovernor();
     const resizeCanvas = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
@@ -417,6 +420,7 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     };
 
     const frame = (now: number) => {
+      if (quality.tick(now)) resizeCanvas();
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
@@ -444,6 +448,7 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
         leftInset: activeLayout.boardInsets.left,
         rightInset: activeLayout.boardInsets.right,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       const phase = engine.state.phase;
       const isLive = phase === 'PLAYING' || phase === 'COUNTDOWN';
@@ -693,6 +698,7 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
 
 
 

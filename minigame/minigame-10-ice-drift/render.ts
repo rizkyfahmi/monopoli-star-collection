@@ -1,3 +1,4 @@
+import { LayerCache } from '../layerCache';
 import { FINISH_LINE_X, isOnIce, MAX_SPEED, RESPAWN_DURATION } from './engine';
 import type {
   CurbQuad,
@@ -773,6 +774,7 @@ const FLAG_BUOYS: ReadonlyArray<{ x: number; y: number; color: string }> = [
 
 export class IceDriftRenderer {
   private cliffQuads: CliffQuad[] | null = null;
+  private readonly circuitLayer = new LayerCache();
   private edgeCracks: EdgeCrack[] | null = null;
   private trackBounds: TrackBounds | null = null;
   private jetSkiSprites: Map<PlayerId, HTMLCanvasElement> | null = null;
@@ -793,7 +795,23 @@ export class IceDriftRenderer {
     this.drawSeaCreatures(ctx, state.creatures, vp, time, reducedMotion);
     this.drawFloatingFloes(ctx, state.floes, vp, time, reducedMotion);
     this.drawFlagBuoys(ctx, vp, time, reducedMotion);
-    this.drawIcebergCircuit(ctx, state, vp, time, reducedMotion);
+    // Sirkuit es (tebing, permukaan, rambu, garis) tidak berubah selama balapan: satu lapisan cache.
+    // Hanya bekas ban (skid) yang bergerak, digambar langsung dan dipotong ke permukaan es.
+    const circuitKey = `${Object.values(vp).join(',')}|${this.cliffQuads?.length ?? 0}|${state.curbs.length}`;
+    const circuitOk = this.circuitLayer.draw(ctx, options.width, options.height, circuitKey, (g) =>
+      this.drawIcebergCircuit(g, state, vp, 0, true, false),
+    );
+    if (circuitOk) {
+      if (state.skids.length > 0) {
+        ctx.save();
+        traceIceSurfacePath(ctx, state, vp);
+        ctx.clip('evenodd');
+        this.drawSkidTrails(ctx, state, vp);
+        ctx.restore();
+      }
+    } else {
+      this.drawIcebergCircuit(ctx, state, vp, time, reducedMotion);
+    }
     this.drawRacers(ctx, state, vp, time, reducedMotion);
     this.drawParticles(ctx, state.particles, vp);
     this.drawOceanVignette(ctx, width, height);
@@ -1138,6 +1156,7 @@ export class IceDriftRenderer {
     vp: WorldViewport,
     time: number,
     reducedMotion: boolean,
+    withSkids = true,
   ): void {
     // Proportional cliff depth so water channels between narrow hairpin switchbacks stay crisp & visible.
     const cliffDepth = vp.scaleY * 0.34;
@@ -1223,7 +1242,7 @@ export class IceDriftRenderer {
     this.drawTrackArrows(ctx, state.arrows, vp);
     this.drawSectorAndFinishLines(ctx, state.sectorLines, vp);
     this.drawStartingBoxes(ctx, state, vp);
-    this.drawSkidTrails(ctx, state, vp);
+    if (withSkids) this.drawSkidTrails(ctx, state, vp);
     this.drawChiseledEdgeCracks(ctx, vp);
 
     ctx.restore();
@@ -1432,13 +1451,25 @@ export class IceDriftRenderer {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineWidth = Math.max(1.1, vp.scale * 0.046);
-    for (const skid of state.skids) {
-      const alpha = clamp(skid.life / skid.maxLife, 0, 1) * 0.36;
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = '#2B86C8';
+    ctx.strokeStyle = '#2B86C8';
+    // Bekas ban dikelompokkan per tingkat transparansi: satu stroke per kelompok, bukan satu per segmen.
+    const LEVELS = 8;
+    const buckets: number[][] = Array.from({ length: LEVELS }, () => []);
+    for (let i = 0; i < state.skids.length; i += 1) {
+      const skid = state.skids[i];
+      const level = Math.min(LEVELS - 1, Math.floor(clamp(skid.life / skid.maxLife, 0, 1) * LEVELS));
+      buckets[level].push(i);
+    }
+    for (let level = 0; level < LEVELS; level += 1) {
+      const list = buckets[level];
+      if (list.length === 0) continue;
+      ctx.globalAlpha = ((level + 0.5) / LEVELS) * 0.36;
       ctx.beginPath();
-      ctx.moveTo(wx(vp, skid.x1), wy(vp, skid.y1));
-      ctx.lineTo(wx(vp, skid.x2), wy(vp, skid.y2));
+      for (const index of list) {
+        const skid = state.skids[index];
+        ctx.moveTo(wx(vp, skid.x1), wy(vp, skid.y1));
+        ctx.lineTo(wx(vp, skid.x2), wy(vp, skid.y2));
+      }
       ctx.stroke();
     }
     ctx.restore();
@@ -1916,4 +1947,5 @@ export class IceDriftRenderer {
     ctx.fillRect(0, 0, width, height);
   }
 }
+
 

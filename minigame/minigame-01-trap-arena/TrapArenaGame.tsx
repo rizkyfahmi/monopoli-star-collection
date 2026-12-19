@@ -13,6 +13,8 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -336,8 +338,9 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     let lastWarningSound = 0;
     let viewport = { width: 0, height: 0, dpr: 1 };
 
+    const quality = createQualityGovernor();
     const resizeCanvas = () => {
-        const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
@@ -392,6 +395,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     };
 
     const frame = (now: number) => {
+      if (quality.tick(now)) resizeCanvas();
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
@@ -417,6 +421,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
         reducedMotion: reducedMotionRef.current,
         dpr: viewport.dpr,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       const phase = engine.state.phase;
       const isLive = phase === 'PLAYING' || phase === 'COUNTDOWN';
@@ -606,5 +611,6 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+
 
 

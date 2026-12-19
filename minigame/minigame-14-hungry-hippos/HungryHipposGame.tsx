@@ -30,6 +30,8 @@ import type {
 } from './types';
 import { useBotDriver } from '../../src/bot/useBot';
 import { ActionPad, PadPips } from '../ActionPad';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { usePlayerInput } from '../input';
 import type { PlayerInputController, PlayerSlot } from '../input';
@@ -312,11 +314,12 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
 
     const viewport = { width: 1, height: 1, dpr: 1 };
 
+    const quality = createQualityGovernor();
     const resizeCanvas = () => {
       const stage = getStageSize();
       const rectW = container.clientWidth || stage.width;
       const rectH = container.clientHeight || stage.height;
-      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
 
       viewport.width = rectW;
       viewport.height = rectH;
@@ -388,6 +391,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     };
 
     const frame = (now: number) => {
+      if (quality.tick(now)) resizeCanvas();
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
@@ -414,6 +418,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         rightInset: activeLayout.boardInsets.right,
         reducedMotion: reducedMotionRef.current,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       const phase = engine.state.phase;
       const hasScoreOrStateEvent = events.some(

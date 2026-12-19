@@ -141,20 +141,20 @@ export const miniGames: MiniGame[] = [
   {
     slug: 'cannon-island',
     title: 'Benteng Meriam',
-    description: 'Tembak monster yang menyerbu pulau. Poin diberikan ke yang menembak peluru terakhir!',
+    description: 'Pertahankan bentengmu dari serbuan monster dengan meriam! Tahan dan geser analog untuk membidik, lepas untuk menembak. Raksasa yang tumbang memberi +5 poin!',
     howToPlay: [
-      'Tiap pemain memegang satu meriam dengan satu analog di pojok layarnya.',
-      'Dorong analog ke arah monster untuk membidik. Selama analog didorong, meriam menembak otomatis.',
-      'Setiap monster butuh 3 tembakan. Poin 1 untuk pemain yang menembak peluru terakhir, jadi rebut sasaran sebelum yang lain.',
-      'Hati-hati: monster mengejar meriam terdekat. Setiap sentuhan mengurangi nyawa (3 nyawa), dan meriam tanpa nyawa gugur.',
-      'Ronde berakhir setelah 60 detik atau saat semua meriam gugur. Skor tertinggi menang. Kalau skor sama, dilanjutkan rematch.',
+      'Tiap pemain punya satu benteng dengan meriam di bagian bawah arena. Tahan dan geser analog di pojok layarmu untuk membidik, meriam berputar dan garis bidik muncul.',
+      'Lepas analog untuk menembak. Ada jeda singkat antartembakan, jadi bidik dengan tenang.',
+      'Monster biasa (3 HP) keluar dari hutan atas dan menabrak benteng: HP benteng berkurang satu (3, 2, 1, lalu hancur).',
+      'Monster raksasa (12 HP) berjalan dari hutan kiri atau kanan ke seberang. Yang menghancurkannya mendapat +5 poin.',
+      'Permainan selesai setelah 2:30 atau saat semua benteng hancur. Skor tertinggi menang. Jika skor sama, yang bertahan lebih lama menang, lalu HP benteng terbanyak.',
     ],
-    keywords: ['cannon', 'meriam', 'pulau', 'island', 'monster', 'tembak'],
+    keywords: ['benteng', 'meriam', 'cannon', 'castle', 'monster', 'raksasa', 'tembak', 'bidik', 'pertahanan'],
     minPlayers: 2,
     maxPlayers: 4,
-    emoji: '🏝️',
-    colors: ['#78350f', '#0891b2'],
-    component: lazy(() => import('../../minigame/minigame-08-cannon-island/CannonIslandGame')),
+    emoji: '🏰',
+    colors: ['#14532d', '#f59e0b'],
+    component: lazy(() => import('../../minigame/minigame-08-benteng-meriam/BentengMeriamGame')),
   },
   {
     slug: 'coin-collector',
@@ -284,5 +284,7 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-15-gangsing-arena/GangsingArenaGame')),
   },
 ]
+
+
 
 

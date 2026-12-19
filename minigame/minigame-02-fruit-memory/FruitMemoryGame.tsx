@@ -14,6 +14,8 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -379,10 +381,11 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
+    const quality = createQualityGovernor();
     const resize = (): void => {
         const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
 
@@ -469,6 +472,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     };
 
     const loop = (now: number): void => {
+      if (quality.tick(now)) resize();
       if (disposed) return;
       const dt = clamp((now - last) / 1000, 0, 0.05);
       last = now;
@@ -492,6 +496,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
           rightInset: activeLayout.boardInsets.right,
           reducedMotion: motionQuery.matches,
         });
+        if (quality.level === 0) drawCinematic(context, canvas);
 
         if (!pausedRef.current) {
           uiClock += dt;
@@ -715,6 +720,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     </main>
   );
 }
+
 
 
 

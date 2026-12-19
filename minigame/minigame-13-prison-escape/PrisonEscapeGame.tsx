@@ -15,6 +15,8 @@ import type { MiniGameProps } from '../../src/types';
 import { stickCornerOffset, scaleStick, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
 import { PrisonEscapeAudio } from './audio';
@@ -378,8 +380,9 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     let lastUiPhase = engine.state.phase;
     let viewport = { width: 0, height: 0, dpr: 1 };
 
+    const quality = createQualityGovernor();
     const resizeCanvas = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
@@ -446,6 +449,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     };
 
     const frame = (now: number) => {
+      if (quality.tick(now)) resizeCanvas();
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
@@ -470,6 +474,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
         rightInset: activeLayout.boardInsets.right,
         reducedMotion: reducedMotionRef.current,
       });
+      if (quality.level === 0) drawCinematic(context, canvas);
 
       const phase = engine.state.phase;
       const hasStateEvent = events.some(
@@ -728,6 +733,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     </main>
   );
 }
+
 
 
 

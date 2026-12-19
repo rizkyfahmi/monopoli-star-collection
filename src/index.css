@@ -6,7 +6,7 @@
 @import "../minigame/minigame-05-tank-battle/theme.css";
 @import "../minigame/minigame-06-ruang-kuis/theme.css";
 @import "../minigame/minigame-07-fish-frenzy/theme.css";
-@import "../minigame/minigame-08-cannon-island/theme.css";
+@import "../minigame/minigame-08-benteng-meriam/theme.css";
 @import "../minigame/minigame-09-coin-collector/theme.css";
 @import "../minigame/minigame-10-ice-drift/theme.css";
 @import "../minigame/minigame-11-neon-territory/theme.css";
@@ -63,3 +63,5 @@ body {
 @media (min-height: 1081px) {
   html { font-size: calc(16px * min(100vh, 2400px) / 1080); }
 }
+
+

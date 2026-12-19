@@ -1,3 +1,4 @@
+import { LayerCache } from '../layerCache';
 import type {
   ArenaViewport,
   GameState,
@@ -649,6 +650,8 @@ const buildHypercarSprite = (theme: HypercarTheme): HTMLCanvasElement => {
 };
 
 export class NeonTerritoryRenderer {
+  private readonly backgroundLayer = new LayerCache();
+  private readonly frameLayer = new LayerCache();
   private territoryCanvas: HTMLCanvasElement | null = null;
   private edgeMaskBuffer: Uint8Array | null = null;
   private cachedGridVersion = -1;
@@ -667,8 +670,17 @@ export class NeonTerritoryRenderer {
     this.ensureCarSprites();
     const vp = this.computeViewport(state, options);
 
-    this.drawOuterSurround(ctx, width, height, vp, time, reducedMotion);
-    this.drawArenaFloor(ctx, state, vp);
+    // Latar + lantai + garis grid sepenuhnya statis: digambar sekali ke lapisan cache.
+    const bgKey = `${vp.arenaX.toFixed(1)},${vp.arenaY.toFixed(1)},${vp.arenaW.toFixed(1)},${vp.arenaH.toFixed(1)},${vp.cellSize.toFixed(2)},${state.gridCols},${state.gridRows}`;
+    const bgOk = this.backgroundLayer.draw(ctx, width, height, bgKey, (g) => {
+      this.drawOuterSurroundStatic(g, width, height, vp);
+      this.drawArenaFloor(g, state, vp);
+    });
+    if (!bgOk) {
+      this.drawOuterSurroundStatic(ctx, width, height, vp);
+      this.drawArenaFloor(ctx, state, vp);
+    }
+    this.drawSidelineProps(ctx, width, height, vp, time, reducedMotion);
     this.drawCachedTerritories(ctx, state, vp);
     this.drawReactiveGridGlow(ctx, state, vp);
     this.drawHomePads(ctx, state.players, vp, time, reducedMotion);
@@ -676,7 +688,9 @@ export class NeonTerritoryRenderer {
     this.drawPowerUps(ctx, state.powerUps, vp, time, reducedMotion);
     this.drawCars(ctx, state.players, vp, time, reducedMotion);
     this.drawParticles(ctx, state.particles, vp);
-    this.drawStadiumFrame(ctx, vp, time, reducedMotion);
+    // Bingkai stadium (rel neon, gantry, lampu, spotlight) juga statis: lapisan transparan di atas mobil.
+    const frameOk = this.frameLayer.draw(ctx, width, height, bgKey, (g) => this.drawStadiumFrame(g, vp, time, true));
+    if (!frameOk) this.drawStadiumFrame(ctx, vp, time, reducedMotion);
   }
 
   private ensureCarSprites(): void {
@@ -708,13 +722,12 @@ export class NeonTerritoryRenderer {
     return { arenaX, arenaY, arenaW, arenaH, cellSize };
   }
 
-  private drawOuterSurround(
+  /** Latar paddock statis (lantai, bayangan neon, cahaya). Dicache lewat LayerCache, tidak digambar ulang tiap frame. */
+  private drawOuterSurroundStatic(
     ctx: CanvasRenderingContext2D,
     width: number,
     height: number,
     vp: ArenaViewport,
-    time: number,
-    reducedMotion: boolean,
   ): void {
     // Rich indigo-violet stadium paddock floor
     const bg = ctx.createRadialGradient(
@@ -806,6 +819,20 @@ export class NeonTerritoryRenderer {
     );
     ctx.fill();
     ctx.restore();
+
+  }
+
+  /** Mobil dekoratif di paddock: satu-satunya bagian latar yang berdenyut, jadi digambar langsung. */
+  private drawSidelineProps(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    vp: ArenaViewport,
+    time: number,
+    reducedMotion: boolean,
+  ): void {
+    const leftSpace = vp.arenaX;
+    const rightSpace = width - (vp.arenaX + vp.arenaW);
 
     // Decorative parked prop cars with glowing rear pennant antennas in the outer paddock
     const propLen = vp.cellSize * 6.0;
@@ -2296,4 +2323,5 @@ export class NeonTerritoryRenderer {
     ctx.restore();
   }
 }
+
 

@@ -1,3 +1,4 @@
+import { LayerCache } from '../layerCache';
 import type { BoardGeometry, GameState, Player, Tile } from './types';
 
 interface RendererFrame {
@@ -407,6 +408,51 @@ export class TrapArenaRenderer {
     }
   }
 
+  private readonly lavaBase = new LayerCache();
+  private readonly lavaGlow = new LayerCache();
+  private readonly foregroundLayer = new LayerCache();
+
+  private paintLavaBase(g: CanvasRenderingContext2D, width: number, height: number): void {
+    const base = g.createLinearGradient(0, 0, 0, height);
+    base.addColorStop(0, '#100607');
+    base.addColorStop(0.45, '#1d0908');
+    base.addColorStop(0.78, '#2b0d08');
+    base.addColorStop(1, '#150607');
+    g.fillStyle = base;
+    g.fillRect(0, 0, width, height);
+  }
+
+  /** Cahaya lahar pada intensitas puncak. Denyutnya dibuat dengan globalAlpha, bukan menggambar ulang gradien. */
+  private paintLavaGlow(g: CanvasRenderingContext2D, width: number, height: number, geometry: BoardGeometry): void {
+    const bottomGlow = g.createRadialGradient(width * 0.5, height * 1.04, 0, width * 0.5, height * 1.04, Math.max(width, height) * 0.72);
+    bottomGlow.addColorStop(0, 'rgba(255,112,38,0.6)');
+    bottomGlow.addColorStop(0.4, 'rgba(180,44,12,0.22)');
+    bottomGlow.addColorStop(1, 'rgba(20,5,5,0)');
+    g.fillStyle = bottomGlow;
+    g.fillRect(0, 0, width, height);
+
+    const leftGlow = g.createRadialGradient(width * 0.04, height * 0.48, 0, width * 0.04, height * 0.48, width * 0.48);
+    leftGlow.addColorStop(0, 'rgba(255,137,46,0.24)');
+    leftGlow.addColorStop(1, 'rgba(20,5,5,0)');
+    g.fillStyle = leftGlow;
+    g.fillRect(0, 0, width * 0.52, height);
+
+    const rightGlow = g.createRadialGradient(width * 0.96, height * 0.62, 0, width * 0.96, height * 0.62, width * 0.46);
+    rightGlow.addColorStop(0, 'rgba(220,65,18,0.24)');
+    rightGlow.addColorStop(1, 'rgba(20,5,5,0)');
+    g.fillStyle = rightGlow;
+    g.fillRect(width * 0.5, 0, width * 0.5, height);
+
+    const cx = geometry.boardX + geometry.boardSize / 2;
+    const cy = geometry.boardY + geometry.boardSize + 12;
+    const boardGlow = g.createRadialGradient(cx, cy, 0, cx, cy, geometry.boardSize * 0.66);
+    boardGlow.addColorStop(0, 'rgba(255,104,34,0.38)');
+    boardGlow.addColorStop(0.55, 'rgba(180,43,12,0.11)');
+    boardGlow.addColorStop(1, 'rgba(20,5,5,0)');
+    g.fillStyle = boardGlow;
+    g.fillRect(cx - geometry.boardSize * 0.7, cy - geometry.boardSize * 0.7, geometry.boardSize * 1.4, geometry.boardSize * 1.4);
+  }
+
   private drawLava(
     ctx: CanvasRenderingContext2D,
     width: number,
@@ -415,55 +461,15 @@ export class TrapArenaRenderer {
     geometry: BoardGeometry,
     reducedMotion: boolean,
   ): void {
-    const base = ctx.createLinearGradient(0, 0, 0, height);
-    base.addColorStop(0, '#100607');
-    base.addColorStop(0.45, '#1d0908');
-    base.addColorStop(0.78, '#2b0d08');
-    base.addColorStop(1, '#150607');
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, width, height);
-
     const pulse = reducedMotion ? 0.5 : 0.5 + Math.sin(time * 1.4) * 0.18;
-
-    const bottomGlow = ctx.createRadialGradient(
-      width * 0.5,
-      height * 1.04,
-      0,
-      width * 0.5,
-      height * 1.04,
-      Math.max(width, height) * 0.72,
-    );
-    bottomGlow.addColorStop(0, `rgba(255,112,38,${0.42 * pulse + 0.18})`);
-    bottomGlow.addColorStop(0.4, 'rgba(180,44,12,0.22)');
-    bottomGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    ctx.fillStyle = bottomGlow;
-    ctx.fillRect(0, 0, width, height);
-
-    const leftGlow = ctx.createRadialGradient(
-      width * 0.04,
-      height * 0.48,
-      0,
-      width * 0.04,
-      height * 0.48,
-      width * 0.48,
-    );
-    leftGlow.addColorStop(0, `rgba(255,137,46,${0.14 + pulse * 0.1})`);
-    leftGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    ctx.fillStyle = leftGlow;
-    ctx.fillRect(0, 0, width, height);
-
-    const rightGlow = ctx.createRadialGradient(
-      width * 0.96,
-      height * 0.62,
-      0,
-      width * 0.96,
-      height * 0.62,
-      width * 0.46,
-    );
-    rightGlow.addColorStop(0, `rgba(220,65,18,${0.16 + pulse * 0.08})`);
-    rightGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    ctx.fillStyle = rightGlow;
-    ctx.fillRect(0, 0, width, height);
+    const glowKey = `${Math.round(geometry.boardX)},${Math.round(geometry.boardY)},${Math.round(geometry.boardSize)}`;
+    const ok =
+      this.lavaBase.draw(ctx, width, height, 'base', (g) => this.paintLavaBase(g, width, height)) &&
+      this.lavaGlow.draw(ctx, width, height, glowKey, (g) => this.paintLavaGlow(g, width, height, geometry), 0.55 + pulse * 0.45);
+    if (!ok) {
+      this.paintLavaBase(ctx, width, height);
+      this.paintLavaGlow(ctx, width, height, geometry);
+    }
 
     // Slow lava veins in the moat around the arena.
     ctx.save();
@@ -484,21 +490,6 @@ export class TrapArenaRenderer {
       ctx.stroke();
     }
     ctx.restore();
-
-    // Heat bloom underneath the stone platform.
-    const boardGlow = ctx.createRadialGradient(
-      geometry.boardX + geometry.boardSize / 2,
-      geometry.boardY + geometry.boardSize + 12,
-      0,
-      geometry.boardX + geometry.boardSize / 2,
-      geometry.boardY + geometry.boardSize + 12,
-      geometry.boardSize * 0.66,
-    );
-    boardGlow.addColorStop(0, `rgba(255,104,34,${0.26 + pulse * 0.12})`);
-    boardGlow.addColorStop(0.55, 'rgba(180,43,12,0.11)');
-    boardGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    ctx.fillStyle = boardGlow;
-    ctx.fillRect(0, 0, width, height);
 
     // Embers.
     ctx.save();
@@ -1268,14 +1259,8 @@ export class TrapArenaRenderer {
     ctx.restore();
   }
 
-  private drawForeground(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    time: number,
-    reducedMotion: boolean,
-  ): void {
-    const vignette = ctx.createRadialGradient(
+  private paintVignette(g: CanvasRenderingContext2D, width: number, height: number): void {
+    const vignette = g.createRadialGradient(
       width / 2,
       height / 2,
       Math.min(width, height) * 0.24,
@@ -1286,8 +1271,19 @@ export class TrapArenaRenderer {
     vignette.addColorStop(0, 'rgba(6,3,4,0)');
     vignette.addColorStop(0.72, 'rgba(6,3,4,0.14)');
     vignette.addColorStop(1, 'rgba(4,2,3,0.6)');
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
+    g.fillStyle = vignette;
+    g.fillRect(0, 0, width, height);
+  }
+
+  private drawForeground(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    time: number,
+    reducedMotion: boolean,
+  ): void {
+    const drawn = this.foregroundLayer.draw(ctx, width, height, 'vignette', (g) => this.paintVignette(g, width, height));
+    if (!drawn) this.paintVignette(ctx, width, height);
 
     if (!reducedMotion) {
       const glow = ctx.createLinearGradient(0, height * 0.82, 0, height);
@@ -1298,3 +1294,4 @@ export class TrapArenaRenderer {
     }
   }
 }
+
