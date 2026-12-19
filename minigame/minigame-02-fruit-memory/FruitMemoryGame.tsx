@@ -18,7 +18,7 @@ import { StartCountdown } from '../StartCountdown';
 import { gateMoves } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import type {
   GameEvent,
   MemoryArenaUiState,
@@ -34,6 +34,7 @@ import {
 } from './engine';
 import { MemoryArenaRenderer } from './render';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'fruit-memory-arena:volume';
 const HUD_TOP_INSET = 56;
@@ -94,10 +95,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 20;
+  const stickGap = Math.round(20 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap,
@@ -704,7 +705,10 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
           </button>
         </div>
       )}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

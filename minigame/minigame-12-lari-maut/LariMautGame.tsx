@@ -17,6 +17,7 @@ import { RunEngine } from './engine';
 import { RunRenderer, viewMetrics } from './render';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -358,7 +359,10 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

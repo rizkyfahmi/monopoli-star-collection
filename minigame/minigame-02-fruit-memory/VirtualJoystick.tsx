@@ -117,7 +117,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 ${className}`}
+      className={`vjoy shrink-0 ${className}`}
       style={{
         width: size,
         height: size,
@@ -209,3 +209,5 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+

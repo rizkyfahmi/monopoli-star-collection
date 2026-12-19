@@ -16,6 +16,7 @@ import { FishRenderer } from './render';
 import { formatClock } from './format';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -312,7 +313,10 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

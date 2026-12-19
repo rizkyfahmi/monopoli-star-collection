@@ -23,6 +23,7 @@ import type { ViewportLayout } from './viewport';
 import { VirtualJoystick } from './VirtualJoystick';
 import { WinBoard } from './WinBoard';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 const DEFAULT_VOLUME = 0.72;
@@ -500,7 +501,10 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
           </button>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

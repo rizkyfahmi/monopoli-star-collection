@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
+import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
 import { StartCountdown } from '../StartCountdown';
@@ -29,6 +29,7 @@ import type {
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:gangsing-arena';
 const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
@@ -129,7 +130,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const height = measuredH && measuredH > 0 ? measuredH : stage.height;
   const safe = toStageInsets(readSafeArea());
   const shortEdge = Math.min(width, height);
-  const stickSize = scaleStick(clamp(Math.round(shortEdge * 0.24), 90, 148));
+  const stickSize = scaleStick(Math.round(clamp(Math.round(shortEdge * 0.24), 90, 148) * stageScale(width, height)));
   const corner = stickCornerOffset(width, height, stickSize);
 
   const sideReserve =
@@ -855,7 +856,10 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

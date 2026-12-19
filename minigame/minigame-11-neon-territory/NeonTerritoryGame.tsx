@@ -16,7 +16,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import { NeonTerritoryAudio } from './audio';
 import { createDefaultMoves, NeonTerritoryEngine } from './engine';
 import { NeonTerritoryRenderer } from './render';
@@ -32,6 +32,7 @@ import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:neon-territory';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -103,10 +104,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 124));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 124) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 14;
+  const stickGap = Math.round(14 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap + 30,
@@ -329,7 +330,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
     };
   }, []);
 
-  // Desktop keyboard fallback (WASD for P1, Arrow keys for P2)
+  // Desktop keyboard fallback (P1 WASD, P2 panah, P3 TFGH, P4 IJKL)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       keysPressedRef.current.add(e.key.toLowerCase());
@@ -451,17 +452,18 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
       };
 
       if (keys.size > 0) {
-        if (combined['player-1'].x === 0 && combined['player-1'].y === 0) {
-          const kx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-          const ky = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+        const sets: Array<[PlayerId, string, string, string, string]> = [
+          ['player-1', 'w', 'a', 's', 'd'],
+          ['player-2', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'],
+          ['player-3', 't', 'f', 'g', 'h'],
+          ['player-4', 'i', 'j', 'k', 'l'],
+        ];
+        for (const [id, up, left, down, right] of sets) {
+          if (combined[id].x !== 0 || combined[id].y !== 0) continue;
+          const kx = (keys.has(right) ? 1 : 0) - (keys.has(left) ? 1 : 0);
+          const ky = (keys.has(down) ? 1 : 0) - (keys.has(up) ? 1 : 0);
           const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-1'] = { x: kx / mag, y: ky / mag };
-        }
-        if (combined['player-2'].x === 0 && combined['player-2'].y === 0) {
-          const kx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
-          const ky = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
-          const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-2'] = { x: kx / mag, y: ky / mag };
+          if (mag > 0) combined[id] = { x: kx / mag, y: ky / mag };
         }
       }
 
@@ -797,7 +799,10 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

@@ -12,7 +12,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import { IceDriftAudio } from './audio';
 import { createDefaultMoves, IceDriftEngine } from './engine';
 import { IceDriftRenderer } from './render';
@@ -28,6 +28,7 @@ import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:ice-drift';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -118,7 +119,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   // Ukuran lama: hanya dipakai untuk menghitung sirkuit agar ukuran sirkuit tetap seperti semula.
   const baseStick = isPhone
     ? Math.round(clamp(shortSide * 0.3, 102, 134))
-    : Math.round(clamp(shortSide * 0.22, 128, 176));
+    : Math.round(clamp(shortSide * 0.22, 128, 176) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const margin = compact ? 6 : 10;
   const corner = stickCornerOffset(width, height, stickSize);
@@ -343,7 +344,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
     };
   }, []);
 
-  // Optional keyboard fallback on desktop/laptop (WASD for P1, Arrow keys for P2).
+  // Optional keyboard fallback on desktop/laptop (P1 WASD, P2 panah, P3 TFGH, P4 IJKL).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       keysPressedRef.current.add(e.key.toLowerCase());
@@ -466,17 +467,18 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
       };
 
       if (keys.size > 0) {
-        if (combined['player-1'].x === 0 && combined['player-1'].y === 0) {
-          const kx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-          const ky = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+        const sets: Array<[PlayerId, string, string, string, string]> = [
+          ['player-1', 'w', 'a', 's', 'd'],
+          ['player-2', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'],
+          ['player-3', 't', 'f', 'g', 'h'],
+          ['player-4', 'i', 'j', 'k', 'l'],
+        ];
+        for (const [id, up, left, down, right] of sets) {
+          if (combined[id].x !== 0 || combined[id].y !== 0) continue;
+          const kx = (keys.has(right) ? 1 : 0) - (keys.has(left) ? 1 : 0);
+          const ky = (keys.has(down) ? 1 : 0) - (keys.has(up) ? 1 : 0);
           const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-1'] = { x: kx / mag, y: ky / mag };
-        }
-        if (combined['player-2'].x === 0 && combined['player-2'].y === 0) {
-          const kx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
-          const ky = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
-          const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-2'] = { x: kx / mag, y: ky / mag };
+          if (mag > 0) combined[id] = { x: kx / mag, y: ky / mag };
         }
       }
 
@@ -808,7 +810,10 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

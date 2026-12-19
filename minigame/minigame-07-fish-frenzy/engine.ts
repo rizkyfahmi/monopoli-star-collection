@@ -1,4 +1,4 @@
-import type { Fish, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, UiState, Zone } from './types';
+import type { Fish, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, Swimmer, UiState, WakeBit, Zone } from './types';
 import {
   ARENA_RADIUS,
   CARRY_MULTIPLIER,
@@ -8,7 +8,10 @@ import {
   FISH_RADIUS,
   FISH_WANDER_SPEED,
   FLEE_RADIUS,
+  IDLE_SPEED,
   PANIC_SECONDS,
+  WAKE_MAX,
+  WAKE_RING_STEP,
   WALL_MARGIN,
   PLAYER_BLUEPRINTS,
   PLAYER_RADIUS,
@@ -25,6 +28,18 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 
 const lineup = (playerCount: number): PlayerBlueprint[] =>
   PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4));
+
+/** Warna ikan: sprite stickman yang sama dengan karakter, tetapi berwarna ikan hias. */
+const FISH_LOOKS = [
+  { color: '#FB923C', deepColor: '#C2410C', outline: '#FFEDD5' },
+  { color: '#E5E7EB', deepColor: '#9CA3AF', outline: '#FFFFFF' },
+  { color: '#F472B6', deepColor: '#BE185D', outline: '#FCE7F3' },
+];
+
+const newFx = () => ({ idle: 0, idleFade: 0, wakeDist: 0 });
+
+/** Dorongan dinding/kandang dulu disetel untuk kecepatan kabur 205; diskalakan ke kecepatan sekarang. */
+const K = FISH_FLEE_SPEED / 205;
 
 /** Seluruh aturan Fish Frenzy. Tidak menyentuh DOM, canvas, ataupun audio. */
 export class FishEngine {
@@ -69,6 +84,7 @@ export class FishEngine {
         carrying: null,
         score: 0,
         inWater: false,
+        fx: newFx(),
       };
     });
     return {
@@ -80,7 +96,7 @@ export class FishEngine {
       fish: this.spawnFish(zones),
       zones,
       particles: [],
-      ripples: [],
+      wake: [],
       result: null,
       rematch,
       finishAge: 0,
@@ -101,24 +117,28 @@ export class FishEngine {
         if (fish.every((f) => Math.hypot(f.x - x, f.y - y) > FISH_RADIUS * 2.6) && !this.nearPen(zones, x, y, WALL_MARGIN + FISH_RADIUS)) break;
       }
       const wander = this.rng() * TAU;
+      const look = FISH_LOOKS[i % FISH_LOOKS.length];
       fish.push({
         id: i + 1,
+        ...look,
         x,
         y,
         vx: 0,
         vy: 0,
-        angle: wander,
+        facing: wander,
+        walkPhase: this.rng() * TAU,
+        inWater: true,
+        fx: newFx(),
         wander,
         status: 'free',
         carrier: null,
         owner: null,
-        flap: this.rng() * TAU,
         lock: 0,
         tx: x,
         ty: y,
         retarget: 0,
         panic: 0,
-        mul: 0.85 + this.rng() * 0.3,
+        mul: 0.92 + this.rng() * 0.16,
         stuck: 0,
         slide: this.rng() > 0.5 ? 1 : -1,
       });
@@ -145,7 +165,6 @@ export class FishEngine {
     this.events = [];
     this.clock += dt;
     this.updateParticles(dt);
-    this.updateRipples(dt);
 
     if (state.phase === 'COUNTDOWN') {
       // Hitung mundur: semua karakter diam sampai permainan resmi dimulai.
@@ -162,6 +181,7 @@ export class FishEngine {
         state.goFlash = START_GO_SECONDS;
         this.events.push({ type: 'go' });
       }
+      this.updateSwimFx(dt);
       return this.events;
     }
 
@@ -183,6 +203,7 @@ export class FishEngine {
       state.finishAge += dt;
       this.updateFish(dt);
     }
+    this.updateSwimFx(dt);
     return this.events;
   }
 
@@ -213,7 +234,7 @@ export class FishEngine {
         if (delta > Math.PI) delta -= TAU;
         if (delta < -Math.PI) delta += TAU;
         player.facing += delta * (1 - Math.exp(-14 * dt));
-        player.walkPhase += speed * dt * 0.075;
+        player.walkPhase += speed * dt * 0.11;
       }
       this.clampToArenaOrOwnZone(player);
     }
@@ -264,7 +285,6 @@ export class FishEngine {
   private updateFish(dt: number): void {
     const { state } = this;
     for (const fish of state.fish) {
-      fish.flap += dt * (fish.status === 'free' ? 9 : 16);
       fish.lock = Math.max(0, fish.lock - dt);
       if (fish.status === 'carried' && fish.carrier) {
         const carrier = state.players.find((p) => p.id === fish.carrier);
@@ -272,7 +292,10 @@ export class FishEngine {
           const attach = PLAYER_RADIUS + FISH_RADIUS - 2;
           fish.x = carrier.x + Math.cos(carrier.facing) * attach;
           fish.y = carrier.y + Math.sin(carrier.facing) * attach;
-          fish.angle = carrier.facing;
+          fish.facing = carrier.facing;
+          fish.vx = carrier.vx;
+          fish.vy = carrier.vy;
+          fish.inWater = false;
         }
         continue;
       }
@@ -288,7 +311,11 @@ export class FishEngine {
           if (fish.x > zone.x + pad) { fish.x = zone.x + pad; fish.wander = Math.PI; }
           if (fish.y < zone.y - pad) { fish.y = zone.y - pad; fish.wander = Math.PI / 2; }
           if (fish.y > zone.y + pad) { fish.y = zone.y + pad; fish.wander = -Math.PI / 2; }
-          fish.angle = fish.wander;
+          fish.facing = fish.wander;
+          fish.vx = Math.cos(fish.wander) * 20;
+          fish.vy = Math.sin(fish.wander) * 20;
+          fish.walkPhase += 20 * dt * 0.11;
+          fish.inWater = false;
         }
         continue;
       }
@@ -323,6 +350,7 @@ export class FishEngine {
    */
   private swimFree(fish: Fish, dt: number): void {
     const { state } = this;
+    fish.inWater = true;
     fish.retarget -= dt;
     fish.panic = Math.max(0, fish.panic - dt);
 
@@ -363,17 +391,20 @@ export class FishEngine {
       desiredY = (dy / distance + (dx / distance) * sway) * speed;
     }
 
-    // Dinding kolam: jangan menempel, geser menyusuri dinding menjauhi pengancam, dan dorong ke dalam.
+    // Dinding kolam: ikan menjauhi dinding sejak dini, lalu berputar menyusuri kolam (menjauhi
+    // pengancam) alih-alih terpojok menempel. Hanya jalur potong / kepungan yang bisa menjepitnya.
     const fromCenter = Math.hypot(fish.x, fish.y);
-    const safe = ARENA_RADIUS - FISH_RADIUS - WALL_MARGIN;
-    if (fromCenter > safe - 20 && fromCenter > 0.001) {
+    const hardEdge = ARENA_RADIUS - FISH_RADIUS - WALL_MARGIN;
+    const softEdge = 115;
+    if (fromCenter > softEdge && fromCenter > 0.001) {
       const nx = fish.x / fromCenter;
       const ny = fish.y / fromCenter;
-      const depth = Math.min(1, (fromCenter - (safe - 20)) / 30);
+      const depth = Math.min(1, (fromCenter - softEdge) / (hardEdge - softEdge));
       const radialOut = desiredX * nx + desiredY * ny;
       if (radialOut > 0) {
-        desiredX -= nx * radialOut * (0.6 + depth * 0.7);
-        desiredY -= ny * radialOut * (0.6 + depth * 0.7);
+        const cancel = fleeing ? 0.3 + depth * 0.75 : 0.6 + depth * 0.7;
+        desiredX -= nx * radialOut * cancel;
+        desiredY -= ny * radialOut * cancel;
       }
       if (fleeing) {
         // Geser ke sisi tepi yang menjauhi pemain.
@@ -381,12 +412,13 @@ export class FishEngine {
         const ty = nx;
         const side = Math.abs(fleeX * tx + fleeY * ty) > 0.05 ? Math.sign(fleeX * tx + fleeY * ty) : fish.slide;
         fish.slide = side;
-        const speed = FISH_FLEE_SPEED * fish.mul * 0.95;
+        const speed = FISH_FLEE_SPEED * fish.mul;
         desiredX += tx * side * speed * depth * 0.9;
         desiredY += ty * side * speed * depth * 0.9;
       }
-      desiredX -= nx * (30 + depth * 80);
-      desiredY -= ny * (30 + depth * 80);
+      const inward = (30 * depth + 80 * depth * depth) * K;
+      desiredX -= nx * inward;
+      desiredY -= ny * inward;
     }
 
     // Pagar kandang: hindari sudut dan pagar seperti dinding.
@@ -414,8 +446,8 @@ export class FishEngine {
         const tx = -ny;
         const ty = nx;
         const along = fleeing ? fish.slide : 1;
-        desiredX += tx * along * 55 * depth + nx * (40 + depth * 120);
-        desiredY += ty * along * 55 * depth + ny * (40 + depth * 120);
+        desiredX += (tx * along * 55 * depth + nx * (40 + depth * 120)) * K;
+        desiredY += (ty * along * 55 * depth + ny * (40 + depth * 120)) * K;
       }
     }
 
@@ -454,8 +486,8 @@ export class FishEngine {
 
     // Anti macet: bila hampir tidak bergerak, ikan melesat ke tengah kolam.
     const moved = Math.hypot(fish.x - beforeX, fish.y - beforeY) / Math.max(dt, 1e-4);
-    const trying = Math.hypot(desiredX, desiredY) > 40;
-    fish.stuck = trying && moved < 14 ? fish.stuck + dt : Math.max(0, fish.stuck - dt * 2);
+    const trying = Math.hypot(desiredX, desiredY) > 40 * K;
+    fish.stuck = trying && moved < 14 * K ? fish.stuck + dt : Math.max(0, fish.stuck - dt * 2);
     if (fish.stuck > 0.35) {
       fish.stuck = 0;
       fish.tx = (this.rng() - 0.5) * 80;
@@ -468,11 +500,13 @@ export class FishEngine {
       fish.panic = 0;
     }
 
-    if (Math.hypot(fish.vx, fish.vy) > 6) {
-      let delta = (Math.atan2(fish.vy, fish.vx) - fish.angle) % TAU;
+    const swimSpeed = Math.hypot(fish.vx, fish.vy);
+    if (swimSpeed > 6) {
+      let delta = (Math.atan2(fish.vy, fish.vx) - fish.facing) % TAU;
       if (delta > Math.PI) delta -= TAU;
       if (delta < -Math.PI) delta += TAU;
-      fish.angle += delta * Math.min(1, dt * 10);
+      fish.facing += delta * (1 - Math.exp(-14 * dt));
+      fish.walkPhase += swimSpeed * dt * 0.11;
     }
   }
 
@@ -577,31 +611,118 @@ export class FishEngine {
     }
   }
 
-  private rippleTimer = 0;
+  private splashCooldown = 0;
 
-  private updateRipples(dt: number): void {
+  /**
+   * Efek air untuk SEMUA perenang (pemain dan ikan, aturan yang sama):
+   *  - bergerak : riak busur + percikan terlempar ke arah KEBALIKAN vektor gerak (kanan -> ke kiri,
+   *               diagonal -> arah berlawanan). Dibuat per jarak tempuh, bukan per waktu, jadi rapat
+   *               saat cepat dan jarang saat pelan.
+   *  - diam     : hanya menaikkan jam `fx.idle`; gelombang melingkarnya dihitung langsung dari jam itu
+   *               saat menggambar (tanpa objek baru), jadi mulus, berulang teratur, dan murah.
+   */
+  private updateSwimFx(dt: number): void {
     const { state } = this;
-    this.rippleTimer -= dt;
-    const spawn = this.rippleTimer <= 0;
-    if (spawn) this.rippleTimer = 0.13;
+    this.splashCooldown -= dt;
+
+    // Gerakkan elemen jejak yang sudah ada (dipadatkan di tempat, tanpa membuat array baru).
+    const wake = state.wake;
+    let kept = 0;
+    for (let i = 0; i < wake.length; i += 1) {
+      const bit = wake[i];
+      bit.age += dt;
+      if (bit.age >= bit.life) continue;
+      bit.x += bit.vx * dt;
+      bit.y += bit.vy * dt;
+      const drag = Math.exp((bit.kind === 'drop' ? -3.2 : -2.4) * dt);
+      bit.vx *= drag;
+      bit.vy *= drag;
+      wake[kept] = bit;
+      kept += 1;
+    }
+    wake.length = kept;
+
     let splashed = false;
     for (const player of state.players) {
-      if (!spawn || !player.inWater || Math.hypot(player.vx, player.vy) < 40) continue;
-      state.ripples.push({ x: player.x, y: player.y + PLAYER_RADIUS * 0.5, age: 0, life: 1.1, size: PLAYER_RADIUS });
-      for (let i = 0; i < 3; i += 1) {
-        const angle = this.rng() * TAU;
-        const v = 30 + this.rng() * 60;
-        const life = 0.25 + this.rng() * 0.25;
-        state.particles.push({
-          x: player.x + Math.cos(angle) * PLAYER_RADIUS * 0.8, y: player.y + PLAYER_RADIUS * 0.4 + Math.sin(angle) * 6,
-          vx: Math.cos(angle) * v, vy: Math.sin(angle) * v * 0.6 - 10, life, maxLife: life, size: 1.3 + this.rng() * 1.6, color: '#E6F7FF',
+      if (this.swimFx(player, PLAYER_RADIUS, dt, 1)) splashed = true;
+    }
+    for (const fish of state.fish) {
+      this.swimFx(fish, FISH_RADIUS, dt, 0.5);
+    }
+    if (splashed && state.phase === 'PLAYING' && this.splashCooldown <= 0) {
+      this.splashCooldown = 0.13;
+      this.events.push({ type: 'splash' });
+    }
+  }
+
+  /** @returns true bila perenang ini memunculkan riak baru pada frame ini. */
+  private swimFx(body: Swimmer, radius: number, dt: number, density: number): boolean {
+    const fx = body.fx;
+    const speed = Math.hypot(body.vx, body.vy);
+
+    if (!body.inWater) {
+      fx.idle = 0;
+      fx.idleFade = Math.max(0, fx.idleFade - dt * 6);
+      fx.wakeDist = 0;
+      return false;
+    }
+
+    if (speed < IDLE_SPEED) {
+      fx.idle += dt;
+      fx.idleFade = Math.min(1, fx.idleFade + dt * 3);
+      fx.wakeDist = 0;
+      return false;
+    }
+
+    // Bergerak: gelombang diam padam cepat dan jamnya diulang dari nol.
+    fx.idle = 0;
+    fx.idleFade = Math.max(0, fx.idleFade - dt * 7);
+    if (speed < IDLE_SPEED * 2) return false;
+
+    fx.wakeDist += speed * dt;
+    let spawned = false;
+    const wake = this.state.wake;
+    const budget = density >= 1 ? WAKE_MAX : Math.floor(WAKE_MAX * 0.8);
+    while (fx.wakeDist >= WAKE_RING_STEP) {
+      fx.wakeDist -= WAKE_RING_STEP;
+      if (wake.length >= budget) continue;
+      const bx = -body.vx / speed;
+      const by = -body.vy / speed;
+      const px = -by;
+      const py = bx;
+      const back = Math.atan2(by, bx);
+      const ring: WakeBit = {
+        kind: 'ring',
+        x: body.x + bx * radius * 0.55,
+        y: body.y + by * radius * 0.55,
+        vx: bx * 16,
+        vy: by * 16,
+        age: 0,
+        life: 0.85 + this.rng() * 0.2,
+        size: radius * 0.9,
+        angle: back,
+      };
+      wake.push(ring);
+      const drops = density >= 1 ? 2 : 1;
+      for (let i = 0; i < drops; i += 1) {
+        if (wake.length >= budget) break;
+        const side = (this.rng() - 0.5) * 2;
+        const life = 0.28 + this.rng() * 0.25;
+        wake.push({
+          kind: 'drop',
+          x: body.x + bx * radius * 0.8 + px * side * radius * 0.7,
+          y: body.y + by * radius * 0.8 + py * side * radius * 0.7,
+          vx: bx * (26 + speed * 0.5 * this.rng()) + px * side * (22 + this.rng() * 34),
+          vy: by * (26 + speed * 0.5 * this.rng()) + py * side * (22 + this.rng() * 34),
+          age: 0,
+          life,
+          size: 1.2 + this.rng() * 1.5,
+          angle: back,
         });
       }
-      splashed = true;
+      spawned = true;
     }
-    if (splashed && state.phase === 'PLAYING') this.events.push({ type: 'splash' });
-    for (const ripple of state.ripples) ripple.age += dt;
-    state.ripples = state.ripples.filter((r) => r.age < r.life);
+    return spawned;
   }
 
   private updateParticles(dt: number): void {
@@ -616,3 +737,5 @@ export class FishEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+
+

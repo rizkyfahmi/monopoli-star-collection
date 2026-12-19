@@ -115,7 +115,7 @@ export function VirtualJoystick({
   const thumbSize = Math.round(size * 0.39);
 
   return (
-    <div className={`shrink-0 ${className}`} style={{ width: size, height: size }}>
+    <div className={`vjoy shrink-0 ${className}`} style={{ width: size, height: size }}>
       <div
         ref={baseRef}
         role="group"
@@ -240,4 +240,6 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 

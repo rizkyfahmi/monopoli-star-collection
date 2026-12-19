@@ -17,7 +17,7 @@ import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import type {
   GameInput,
   PlayerHudInfo,
@@ -32,6 +32,8 @@ import {
   TrapArenaEngine,
 } from './engine';
 import { TrapArenaRenderer } from './render';
+import { KeyHints } from '../KeyHints';
+import { useKeyboardControls } from '../keyboardControls';
 
 const GRID_SIZE = DEFAULT_GRID_SIZE;
 const DIFFICULTY = 'normal' as const;
@@ -105,10 +107,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 20;
+  const stickGap = Math.round(20 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap,
@@ -117,7 +119,7 @@ const computeLayout = (): ViewportLayout => {
         left: safe.left,
       }
     : {
-        top: safe.top + 54,
+        top: safe.top + Math.round(54 * stageScale(width, height)),
         right: safe.right + baseStick + stickGap,
         bottom: safe.bottom + 10,
         left: safe.left + baseStick + stickGap,
@@ -247,6 +249,14 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     },
     [unlockAudio],
   );
+
+  // Keyboard (WASD / panah / TFGH / IJKL) berdampingan dengan analog sentuh.
+  useKeyboardControls({
+    enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
+    playerCount,
+    onMove: (id, vector) => handleJoystick(id as PlayerId, vector),
+    onActivity: unlockAudio,
+  });
 
   const beginRound = useCallback(() => {
     engine.startRound(DIFFICULTY);
@@ -595,6 +605,9 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+

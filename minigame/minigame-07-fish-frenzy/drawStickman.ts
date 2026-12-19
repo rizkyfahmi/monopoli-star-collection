@@ -1,4 +1,4 @@
-import type { Player } from './types';
+import type { Swimmer } from './types';
 
 const TAU = Math.PI * 2;
 
@@ -8,7 +8,7 @@ const TAU = Math.PI * 2;
  */
 export function drawStickman(
   ctx: CanvasRenderingContext2D,
-  player: Player,
+  player: Pick<Swimmer, 'color' | 'deepColor'>,
   r: number,
   stride: number,
   spread: number,
@@ -85,3 +85,5 @@ export function drawStickman(
     ctx.fill();
   }
 }
+
+

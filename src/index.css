@@ -46,3 +46,20 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-rise { animation: none; }
 }
+
+
+
+/* ---------- Input hybrid: sentuh + keyboard (lihat src/utils/inputMode.ts) ---------- */
+
+/* Tanpa layar sentuh: analog virtual disembunyikan, petunjuk keyboard tampil. */
+html[data-touch="0"] .vjoy { display: none; }
+/* Dengan layar sentuh (HP, tablet, laptop touchscreen): analog selalu aktif, petunjuk keyboard disembunyikan. */
+html[data-touch="1"] .key-hints { display: none; }
+
+/*
+ * Skala antarmuka untuk layar besar (monitor 1440p/4K, TV). Seluruh HUD, tombol, dan teks memakai
+ * satuan rem, jadi cukup membesarkan ukuran dasar. Sampai tinggi 1080 px tetap 16 px seperti sebelumnya.
+ */
+@media (min-height: 1081px) {
+  html { font-size: calc(16px * min(100vh, 2400px) / 1080); }
+}

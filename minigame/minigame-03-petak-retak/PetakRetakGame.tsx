@@ -15,6 +15,7 @@ import { ArenaEngine } from './engine';
 import { ArenaRenderer } from './render';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -306,7 +307,10 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 

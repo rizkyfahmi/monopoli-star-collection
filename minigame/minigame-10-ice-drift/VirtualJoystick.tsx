@@ -119,7 +119,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -207,4 +207,6 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 

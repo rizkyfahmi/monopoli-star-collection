@@ -19,6 +19,7 @@ import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { stageScale } from '../../src/utils/joystickLayout';
 import { StartCountdown } from '../StartCountdown';
 import { ActionButton } from './ActionButton';
 import { TankBattleAudio } from './audio';
@@ -26,6 +27,7 @@ import { TankBattleEngine, createDefaultInput } from './engine';
 import { useBotDriver } from '../../src/bot/useBot';
 import { TankBattleRenderer } from './render';
 import type { GameEvent, GameInput, PlayerHudInfo, PlayerId, TankBattleUiState } from './types';
+import { useKeyboardControls } from '../keyboardControls';
 
 const VOLUME_STORAGE_KEY = 'tank-battle:volume';
 const MUSIC_STORAGE_KEY = 'tank-battle:music';
@@ -94,8 +96,8 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Tombol aksi dibuat besar supaya mudah dijangkau ibu jari di layar landscape.
-  const buttonSize = Math.round(clamp(Math.min(width, height) * 0.24, 78, 150));
-  const gap = 14;
+  const buttonSize = Math.round(clamp(Math.min(width, height) * 0.24, 78, 150) * stageScale(width, height));
+  const gap = Math.round(14 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + buttonSize + gap,
@@ -104,7 +106,7 @@ const computeLayout = (): ViewportLayout => {
         left: safe.left,
       }
     : {
-        top: safe.top + 54,
+        top: safe.top + Math.round(54 * stageScale(width, height)),
         right: safe.right + buttonSize + gap,
         bottom: safe.bottom + 10,
         left: safe.left + buttonSize + gap,
@@ -238,6 +240,13 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   const handleRelease = useCallback((playerId: PlayerId) => {
     inputRef.current.held[playerId] = false;
   }, []);
+
+  // Keyboard: satu tombol per pemain (tap = tembak, tahan = maju), seperti tombol aksi di layar.
+  useKeyboardControls({
+    enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
+    playerCount,
+    onAction: (id, down) => (down ? handlePress(id as PlayerId) : handleRelease(id as PlayerId)),
+  });
 
   const beginMatch = useCallback(() => {
     engine.restart();
@@ -671,4 +680,6 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
+
 

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
+import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { HungryHipposAudio } from './audio';
 import { HungryHipposEngine } from './engine';
@@ -119,7 +119,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const height = measuredH && measuredH > 0 ? measuredH : stage.height;
   const safe = toStageInsets(readSafeArea());
   const shortEdge = Math.min(width, height);
-  const buttonSize = scaleStick(clamp(Math.round(shortEdge * 0.19), 74, 118));
+  const buttonSize = scaleStick(Math.round(clamp(Math.round(shortEdge * 0.19), 74, 118) * stageScale(width, height)));
   const corner = stickCornerOffset(width, height, buttonSize);
 
   return {
@@ -910,4 +910,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     </main>
   );
 }
+
+
 

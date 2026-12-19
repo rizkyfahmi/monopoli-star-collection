@@ -23,11 +23,20 @@ export const stickCornerOffset = (
 ): { x: number; y: number } => {
   const maxY = (stageHeight - stickSize * 2 - 16) / 2
   const maxX = stageWidth / 2 - stickSize - 24
+  const base = STICK_CORNER_OFFSET * stageScale(stageWidth, stageHeight)
   return {
-    x: Math.round(Math.max(8, Math.min(STICK_CORNER_OFFSET, maxX))),
-    y: Math.round(Math.max(8, Math.min(STICK_CORNER_OFFSET, maxY))),
+    x: Math.round(Math.max(8, Math.min(base, maxX))),
+    y: Math.round(Math.max(8, Math.min(base, maxY))),
   }
 }
+
+/**
+ * Faktor skala untuk layar besar (monitor 1440p/4K, TV). 1 sampai tinggi sisi pendek 1080 px (tampilan
+ * lama tidak berubah), lalu naik sebanding. Dipakai untuk ukuran analog, jarak pojok, dan ruang HUD.
+ * Nilainya sama dengan faktor yang memperbesar ukuran huruf dasar (rem) di index.css.
+ */
+export const stageScale = (stageWidth: number, stageHeight: number): number =>
+  Math.max(1, Math.min(2.2, Math.min(stageWidth, stageHeight) / 1080))
 
 /** Transparansi analog: sangat tipis tapi tetap terlihat. */
 export const STICK_OPACITY_IDLE = 0.28
@@ -47,9 +56,12 @@ export const stickSizeFor = (width: number, height: number): number => {
   const isPhone =
     !portrait &&
     (shortSide <= 520 || (isTouch && shortSide <= 560 && longSide / Math.max(1, shortSide) >= 1.5))
+  const grow = stageScale(width, height)
   return scaleStick(
     isPhone
       ? Math.round(clamp(shortSide * 0.3, 102, 134))
-      : Math.round(clamp(shortSide * 0.22, 128, 176)),
+      : Math.round(clamp(shortSide * 0.22, 128, 176) * grow),
   )
 }
+
+

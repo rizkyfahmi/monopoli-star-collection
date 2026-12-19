@@ -11,6 +11,35 @@ Game 14: Game.tsx memanggil engine.startMatch() saat INTRO dan triggerChomp dari
 tools-bantu/wire2.py: pasang bot di game yang memakai buildCombinedMoves.
 
 
+===== \CATATAN-REVISI.md =====
+# Revisi Menangkap Ikan + input hybrid + layar besar
+Salin isi zip ke root project (timpa berkas). `npx tsc -b` dan `vite build` lolos. Belum diuji di browser.
+
+
+===== \CATATAN-START.md =====
+# Revisi sistem Start Game (3 - 2 - 1 - GO)
+
+Salin isi zip ini ke root project (timpa berkas). `npx tsc -b` dan `vite build` lolos.
+
+## Modul terpusat (baru)
+- `minigame/startSequence.ts` : logika murni. `startLabel()` (3/2/1/GO), `gateMoves()` (kunci gerak saat hitung mundur),
+  `controlsActive()` (analog aktif sejak hitung mundur), `clampStartX()` (batas garis start), `START_GO_SECONDS`.
+- `minigame/StartCountdown.tsx` : SATU tampilan untuk semua game (warna, ukuran, font, animasi sama untuk 3, 2, 1, GO).
+  Prop `hint` opsional untuk petunjuk kecil di bawah angka (dipakai game 05, 09, 12).
+
+## Aturan per game
+- Game 01-11, 13-15: `gateMoves(phase, 'locked', moves)` sebelum `engine.update()`; karakter diam sampai GO.
+- Game 12 (Lari dari Raksasa): `START_POLICY = 'free-until-line'` di `config.ts`. Saat 3-2-1 bebas bergerak,
+  tetapi `clampStartX()` di engine membatasi sampai garis 10 m (`COUNTDOWN_MAX_X`). Setelah GO batas dilepas.
+
+## Perubahan lain yang perlu diketahui
+- Game 14 sebelumnya langsung PLAYING tanpa hitung mundur; sekarang `startMatch()`/`restart()` lewat COUNTDOWN.
+- Game 02 mendapat field `goFlash` (sebelumnya tidak ada teks GO). Game 03, 06, 07, 08, 12 kini menampilkan GO.
+- Teks lama "GO!" dan "Lari!" diganti "GO". Durasi GO sama di semua engine (0.85 dtk).
+- Analog di game 01, 04, 10, 11, 13, 15 kini aktif sejak hitung mundur (sebelumnya mati sampai PLAYING),
+  jadi jari yang sudah menempel langsung terbaca saat GO. Gerak tetap dikunci oleh `gateMoves()` + engine.
+
+
 ===== \gabung.ps1 =====
 ﻿# Gabungkan seluruh isi project menjadi satu file teks (gabungan.txt)
 $root = $PSScriptRoot
@@ -123,6 +152,241 @@ export default function TemplateGame({ players }: MiniGameProps) {
       <p className="text-4xl font-bold text-star-400">{players} pemain</p>
     </div>
   )
+}
+
+
+===== \minigame\keyboardControls.ts =====
+import { useEffect, useRef } from 'react';
+
+/**
+ * Keyboard bersama semua minigame (satu keyboard bisa dipakai sampai 4 pemain, tanpa saling bentrok):
+ *   P1 : W A S D            (aksi: Spasi)
+ *   P2 : Panah              (aksi: Enter)
+ *   P3 : T F G H
+ *   P4 : I J K L
+ * Tiap tombol milik tepat satu pemain, jadi tekanan pemain lain tidak pernah mengubah gerak pemain ini.
+ * Analog sentuh tetap bekerja berdampingan: yang terakhir dipakai pemain itu yang menang (lihat
+ * `onMove`), jadi laptop touchscreen bisa memakai jari dan keyboard bersamaan antar pemain.
+ */
+
+export type PlayerSlot = 'player-1' | 'player-2' | 'player-3' | 'player-4';
+export interface Vec2 { x: number; y: number }
+
+interface Binding {
+  player: PlayerSlot;
+  /** Arah gerak, atau null bila tombol itu tombol aksi. */
+  dx: number;
+  dy: number;
+  action: boolean;
+}
+
+const move = (player: PlayerSlot, dx: number, dy: number): Binding => ({ player, dx, dy, action: false });
+const act = (player: PlayerSlot): Binding => ({ player, dx: 0, dy: 0, action: true });
+
+export const KEY_BINDINGS: Readonly<Record<string, Binding>> = {
+  KeyW: move('player-1', 0, -1), KeyA: move('player-1', -1, 0), KeyS: move('player-1', 0, 1), KeyD: move('player-1', 1, 0),
+  Space: act('player-1'),
+  ArrowUp: move('player-2', 0, -1), ArrowLeft: move('player-2', -1, 0), ArrowDown: move('player-2', 0, 1), ArrowRight: move('player-2', 1, 0),
+  Enter: act('player-2'), NumpadEnter: act('player-2'),
+  KeyT: move('player-3', 0, -1), KeyF: move('player-3', -1, 0), KeyG: move('player-3', 0, 1), KeyH: move('player-3', 1, 0),
+  KeyI: move('player-4', 0, -1), KeyJ: move('player-4', -1, 0), KeyK: move('player-4', 0, 1), KeyL: move('player-4', 1, 0),
+};
+
+/** Teks tombol untuk petunjuk di layar. */
+export const KEY_LEGEND: Readonly<Record<PlayerSlot, { move: string[]; action: string }>> = {
+  'player-1': { move: ['W', 'A', 'S', 'D'], action: 'Spasi' },
+  'player-2': { move: ['↑', '←', '↓', '→'], action: 'Enter' },
+  'player-3': { move: ['T', 'F', 'G', 'H'], action: 'T F G H' },
+  'player-4': { move: ['I', 'J', 'K', 'L'], action: 'I J K L' },
+};
+
+const isTyping = (target: EventTarget | null): boolean => {
+  const el = target as HTMLElement | null;
+  if (!el || !el.tagName) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
+};
+
+const vectorFor = (pressed: ReadonlySet<string>, player: PlayerSlot): Vec2 => {
+  let x = 0;
+  let y = 0;
+  for (const code of pressed) {
+    const b = KEY_BINDINGS[code];
+    if (!b || b.player !== player || b.action) continue;
+    x += b.dx;
+    y += b.dy;
+  }
+  const length = Math.hypot(x, y);
+  return length > 1 ? { x: x / length, y: y / length } : { x, y };
+};
+
+const PLAYERS: readonly PlayerSlot[] = ['player-1', 'player-2', 'player-3', 'player-4'];
+
+interface Options {
+  /** False saat jeda / selesai: semua tombol dilepas paksa. */
+  enabled: boolean;
+  /** Dipanggil hanya saat vektor gerak pemain itu berubah. (0,0) = tidak ada tombol arah ditekan. */
+  onMove?: (player: PlayerSlot, vector: Vec2) => void;
+  /** Tombol aksi (opsional): `down` true saat ditekan pertama kali, false saat dilepas semuanya. */
+  onAction?: (player: PlayerSlot, down: boolean) => void;
+  /** Dipanggil pada tombol permainan pertama (untuk membuka audio). */
+  onActivity?: () => void;
+  /** Hanya pemain yang ikut main. */
+  playerCount: number;
+}
+
+/**
+ * Menghubungkan keyboard ke `onMove` / `onAction` tiap pemain. Tidak menyentuh analog sentuh:
+ * saat tidak ada tombol arah ditekan, hook ini tidak mengirim apa pun kecuali satu nol saat tombol
+ * terakhir dilepas, sehingga analog yang sedang disentuh pemain lain tidak terganggu.
+ */
+export function useKeyboardControls({ enabled, onMove, onAction, onActivity, playerCount }: Options): void {
+  const handlers = useRef({ onMove, onAction, onActivity, playerCount, enabled });
+  handlers.current = { onMove, onAction, onActivity, playerCount, enabled };
+
+  useEffect(() => {
+    const pressed = new Set<string>();
+    const last = new Map<PlayerSlot, Vec2>();
+    const actionDown = new Set<PlayerSlot>();
+
+    const active = (player: PlayerSlot): boolean => PLAYERS.indexOf(player) < handlers.current.playerCount;
+
+    const sync = (player: PlayerSlot) => {
+      const next = vectorFor(pressed, player);
+      const prev = last.get(player) ?? { x: 0, y: 0 };
+      if (next.x === prev.x && next.y === prev.y) return;
+      last.set(player, next);
+      handlers.current.onMove?.(player, next);
+    };
+
+    const syncAction = (player: PlayerSlot) => {
+      const held = [...pressed].some((code) => {
+        const b = KEY_BINDINGS[code];
+        return b && b.player === player;
+      });
+      if (held && !actionDown.has(player)) {
+        actionDown.add(player);
+        handlers.current.onAction?.(player, true);
+      } else if (!held && actionDown.has(player)) {
+        actionDown.delete(player);
+        handlers.current.onAction?.(player, false);
+      }
+    };
+
+    const releaseAll = () => {
+      pressed.clear();
+      for (const player of PLAYERS) {
+        sync(player);
+        syncAction(player);
+      }
+    };
+
+    const down = (event: KeyboardEvent) => {
+      const binding = KEY_BINDINGS[event.code];
+      if (!binding || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      if (!handlers.current.enabled || !active(binding.player)) return;
+      event.preventDefault();
+      handlers.current.onActivity?.();
+      if (pressed.has(event.code)) return;
+      pressed.add(event.code);
+      sync(binding.player);
+      syncAction(binding.player);
+    };
+
+    const up = (event: KeyboardEvent) => {
+      const binding = KEY_BINDINGS[event.code];
+      if (!binding || !pressed.delete(event.code)) return;
+      sync(binding.player);
+      syncAction(binding.player);
+    };
+
+    const hide = () => {
+      if (document.hidden) releaseAll();
+    };
+
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', releaseAll);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', releaseAll);
+      document.removeEventListener('visibilitychange', hide);
+      releaseAll();
+    };
+  }, []);
+
+  // Saat dinonaktifkan (jeda / selesai), lepaskan semua tombol.
+  useEffect(() => {
+    if (!enabled) window.dispatchEvent(new Event('blur'));
+  }, [enabled]);
+}
+
+
+===== \minigame\KeyHints.tsx =====
+import { KEY_LEGEND } from './keyboardControls';
+import type { PlayerSlot } from './keyboardControls';
+
+const COLORS: Record<PlayerSlot, string> = {
+  'player-1': '#FACC15',
+  'player-2': '#3B82F6',
+  'player-3': '#EF4444',
+  'player-4': '#22C55E',
+};
+
+interface Props {
+  playerCount: number;
+  /** Tampilkan tombol aksi (Spasi / Enter) selain tombol arah. */
+  withAction?: boolean;
+  /** Jarak dari tepi layar (px); biasanya area aman. */
+  inset?: { top: number; right: number; bottom: number; left: number };
+}
+
+/**
+ * Petunjuk tombol keyboard di pojok layar tiap pemain. Hanya tampil di perangkat tanpa layar sentuh
+ * (aturannya di index.css: `html[data-touch="1"] .key-hints { display: none }`), menggantikan analog.
+ * Posisi pojok sama dengan analog: P1 kiri atas, P2 kanan atas (kanan bawah bila berdua),
+ * P3 kiri bawah, P4 kanan bawah.
+ */
+export function KeyHints({ playerCount, withAction = false, inset }: Props) {
+  const safe = inset ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  const slots = (['player-1', 'player-2', 'player-3', 'player-4'] as const).slice(0, Math.min(4, Math.max(2, playerCount)));
+  return (
+    <>
+      {slots.map((id) => {
+        const left = id === 'player-1' || id === 'player-3';
+        const top = id === 'player-1' || (id === 'player-2' && playerCount > 2);
+        const legend = KEY_LEGEND[id];
+        return (
+          <div
+            key={id}
+            className="key-hints pointer-events-none absolute z-20 flex flex-col items-center gap-1 rounded-xl border border-white/15 bg-black/35 px-3 py-2 backdrop-blur-sm"
+            style={{
+              ...(left ? { left: safe.left + 16 } : { right: safe.right + 16 }),
+              ...(top ? { top: safe.top + 56 } : { bottom: safe.bottom + 16 }),
+              borderColor: `${COLORS[id]}88`,
+            }}
+            aria-hidden="true"
+          >
+            <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em]" style={{ color: COLORS[id] }}>
+              P{id.slice(-1)}
+            </span>
+            <div className="flex gap-1">
+              {legend.move.map((key) => (
+                <kbd
+                  key={key}
+                  className="flex h-6 min-w-6 items-center justify-center rounded-md border border-white/30 bg-white/10 px-1 font-sans text-[11px] font-bold text-white"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </div>
+            {withAction ? <span className="text-[10px] font-bold uppercase text-white/70">{legend.action}</span> : null}
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 
@@ -575,6 +839,7 @@ import type {
   TrapArenaUiState,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const DEFAULT_GRID_SIZE = 6;
 export const HUMAN_SPEED = 1.9;
@@ -1031,7 +1296,7 @@ export class TrapArenaEngine {
     }
     if (this.state.countdown <= 0) {
       this.state.phase = 'PLAYING';
-      this.state.goFlash = 0.95;
+      this.state.goFlash = START_GO_SECONDS;
       this.state.waveTimer = randomRange(2.5, 3.2);
       this.emit({ type: 'go' });
     }
@@ -3430,9 +3695,11 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import type {
   GameInput,
   PlayerHudInfo,
@@ -3447,6 +3714,8 @@ import {
   TrapArenaEngine,
 } from './engine';
 import { TrapArenaRenderer } from './render';
+import { KeyHints } from '../KeyHints';
+import { useKeyboardControls } from '../keyboardControls';
 
 const GRID_SIZE = DEFAULT_GRID_SIZE;
 const DIFFICULTY = 'normal' as const;
@@ -3520,10 +3789,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 20;
+  const stickGap = Math.round(20 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap,
@@ -3532,7 +3801,7 @@ const computeLayout = (): ViewportLayout => {
         left: safe.left,
       }
     : {
-        top: safe.top + 54,
+        top: safe.top + Math.round(54 * stageScale(width, height)),
         right: safe.right + baseStick + stickGap,
         bottom: safe.bottom + 10,
         left: safe.left + baseStick + stickGap,
@@ -3662,6 +3931,14 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     },
     [unlockAudio],
   );
+
+  // Keyboard (WASD / panah / TFGH / IJKL) berdampingan dengan analog sentuh.
+  useKeyboardControls({
+    enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
+    playerCount,
+    onMove: (id, vector) => handleJoystick(id as PlayerId, vector),
+    onActivity: unlockAudio,
+  });
 
   const beginRound = useCallback(() => {
     engine.startRound(DIFFICULTY);
@@ -3805,7 +4082,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
       previous = now;
 
       botRef.current?.(engine.state, movesRef.current, delta);
-      const input: GameInput = { moves: movesRef.current };
+      const input: GameInput = { moves: gateMoves(engine.state.phase, 'locked', movesRef.current) };
       const events = engine.update(delta, input);
       for (const event of events) {
         playEvent(event);
@@ -3848,14 +4125,12 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     };
   }, [engine, renderer]);
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
   const alivePlayers = ui.players.filter((player) => player.alive);
   const winner = ui.winnerId ? ui.players.find((player) => player.id === ui.winnerId) ?? null : null;
   const winnerColor = winner?.color ?? '#FFB13D';
   const winnerOutline = winner?.outline ?? '#FFE8C2';
   const winnerAccent = winner ? joystickAccent(winner) : '#FFB13D';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -3896,7 +4171,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
             accent={joystickAccent(player)}
             outline={player.outline}
             size={layout.stickSize}
-            disabled={!isPlaying}
+            disabled={!controlsActive(ui.phase)}
             ariaLabel={`Kontrol gerak ${player.name}`}
           />
         </div>
@@ -3904,27 +4179,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.32),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-emerald-300 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(52,211,153,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {ui.phase === 'PAUSED' ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -4032,9 +4287,12 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 ===== \minigame\minigame-01-trap-arena\types.ts =====
@@ -4383,7 +4641,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -4471,6 +4729,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 ===== \minigame\minigame-02-fruit-memory\audio.ts =====
@@ -5245,6 +5505,7 @@ import type {
   TargetItem,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const GRID_SIZE = 4;
 export const TILE_COUNT = GRID_SIZE * GRID_SIZE;
@@ -5431,6 +5692,7 @@ export class MemoryArenaEngine {
       round: this.state.round,
       phaseTimeLeft: this.state.phaseTimeLeft,
       countdown: this.state.countdown,
+      goFlash: this.state.goFlash,
       targets: this.state.targets.map((target) => ({ ...target })),
       players: this.state.players.map((player) => ({
         id: player.id,
@@ -5471,6 +5733,7 @@ export class MemoryArenaEngine {
     }
 
     this.state.elapsed += dt;
+    this.state.goFlash = Math.max(0, this.state.goFlash - dt);
     this.updateTileRise(dt);
 
     switch (this.state.phase) {
@@ -5486,6 +5749,7 @@ export class MemoryArenaEngine {
         }
         this.updateParticles(dt);
         if (this.state.countdown <= 0) {
+          this.state.goFlash = START_GO_SECONDS;
           this.beginRoundIntro(events);
         }
         break;
@@ -5623,6 +5887,7 @@ export class MemoryArenaEngine {
       round: 1,
       phaseTimeLeft: this.config.countdownSeconds,
       countdown: this.config.countdownSeconds,
+      goFlash: 0,
       elapsed: 0,
       revealElapsed: 0,
       revealDuration: 0,
@@ -5654,6 +5919,7 @@ export class MemoryArenaEngine {
     this.state.stats = { roundsPlayed: 0, eliminations: 0, bumps: 0 };
     this.state.phase = 'COUNTDOWN';
     this.state.countdown = this.config.countdownSeconds;
+    this.state.goFlash = 0;
     this.state.phaseTimeLeft = this.config.countdownSeconds;
     this.countdownLastNumber = Math.ceil(this.config.countdownSeconds);
     this.prepareRound(1);
@@ -6296,9 +6562,11 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import type {
   GameEvent,
   MemoryArenaUiState,
@@ -6314,6 +6582,7 @@ import {
 } from './engine';
 import { MemoryArenaRenderer } from './render';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'fruit-memory-arena:volume';
 const HUD_TOP_INSET = 56;
@@ -6374,10 +6643,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 20;
+  const stickGap = Math.round(20 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap,
@@ -6750,7 +7019,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       if (!portraitRef.current && viewWidth > 0 && viewHeight > 0) {
         if (!pausedRef.current) {
           botRef.current?.(engine.state, movesRef.current, dt);
-          const events = engine.update(dt, { moves: movesRef.current });
+          const events = engine.update(dt, { moves: gateMoves(engine.state.phase, 'locked', movesRef.current) });
           for (const event of events) handleEvent(event);
         }
 
@@ -6796,7 +7065,6 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     };
   }, [engine, renderer]);
 
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const alivePlayers = ui.players.filter((player) => player.alive);
   const winner =
     ui.result?.standings.find((row) => row.isWinner) ??
@@ -6854,16 +7122,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
 
       {ui.phase === 'ROUND_INTRO' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' && !layout.portrait && (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      )}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} hidden={layout.portrait} />
 
       {paused ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -6994,9 +7253,11 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
           </button>
         </div>
       )}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
 
 
 
@@ -8545,6 +8806,8 @@ export interface GameState {
   round: number;
   phaseTimeLeft: number;
   countdown: number;
+  /** Sisa detik teks "GO" setelah hitung mundur selesai. */
+  goFlash: number;
   elapsed: number;
   revealElapsed: number;
   revealDuration: number;
@@ -8577,6 +8840,8 @@ export interface MemoryArenaUiState {
   round: number;
   phaseTimeLeft: number;
   countdown: number;
+  /** Sisa detik teks "GO" setelah hitung mundur selesai. */
+  goFlash: number;
   targets: TargetItem[];
   players: PlayerHudInfo[];
   aliveCount: number;
@@ -8741,7 +9006,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 ${className}`}
+      className={`vjoy shrink-0 ${className}`}
       style={{
         width: size,
         height: size,
@@ -8833,6 +9098,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 ===== \minigame\minigame-03-petak-retak\audio.ts =====
@@ -9505,6 +9772,7 @@ import {
   TIE_WINDOW,
 } from './config';
 import type { PlayerBlueprint } from './config';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 
@@ -9659,7 +9927,7 @@ export class ArenaEngine {
 
   private startPlaying(): void {
     this.state.phase = 'PLAYING';
-    this.state.goFlash = 0.9;
+    this.state.goFlash = START_GO_SECONDS;
     // Petak tempat start dianggap sudah dipijak: retak baru mulai setelah 1 detik.
     for (const player of this.state.players) {
       for (const index of this.tilesUnder(player, FOOT_RADIUS)) player.contacts.set(index, 0);
@@ -9986,6 +10254,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -9997,6 +10267,7 @@ import { ArenaEngine } from './engine';
 import { ArenaRenderer } from './render';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -10198,7 +10469,7 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         botRef.current?.(engine.state, sticksRef.current, dt);
-        for (const event of engine.update(dt, buildMoves())) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', buildMoves()))) play(event);
       }
 
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -10221,8 +10492,6 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -10264,16 +10533,7 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {overlay === 'pause' ? (
         <PauseMenu
@@ -10299,9 +10559,11 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
 
 
 
@@ -10824,7 +11086,7 @@ export type MoveMap = Record<PlayerId, Vec2>;
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 
 export interface SafeInsets {
   top: number;
@@ -10868,10 +11130,10 @@ export const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const side = baseStick + 16;
+  const side = baseStick + Math.round(16 * stageScale(width, height));
   return {
     stickSize,
     cornerX: corner.x,
@@ -10879,7 +11141,7 @@ export const computeLayout = (): ViewportLayout => {
     safe,
     portrait: height > width,
     boardInsets: {
-      top: safe.top + 54,
+      top: safe.top + Math.round(54 * stageScale(width, height)),
       right: safe.right + side,
       bottom: safe.bottom + 10,
       left: safe.left + side,
@@ -10900,6 +11162,8 @@ export const controlPosition = (
     ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
+
+
 
 
 ===== \minigame\minigame-03-petak-retak\VirtualJoystick.tsx =====
@@ -11024,7 +11288,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -11112,6 +11376,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 ===== \minigame\minigame-03-petak-retak\WinBoard.tsx =====
@@ -11630,6 +11896,7 @@ import type {
   ThrownBall,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 /** Faktor pembesaran papan (+10%). Bola salju, knockback, dan jarak spawn ikut dikalikan agar rasio permainan tetap sama. */
 export const ARENA_SCALE = 1.1;
@@ -11917,7 +12184,7 @@ export class SnowballArenaEngine {
     this.updateFallAnimations(dt);
     if (this.state.countdown <= 0) {
       this.state.phase = 'PLAYING';
-      this.state.goFlash = 0.95;
+      this.state.goFlash = START_GO_SECONDS;
       this.emit({ type: 'go' });
     }
   }
@@ -13895,14 +14162,18 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import type { GameInput, PlayerHudInfo, PlayerId, PlayerMoveMap, SnowballUiState, Vec2 } from './types';
 import { SnowballAudio } from './audio';
 import { SnowballArenaEngine } from './engine';
 import { SnowballArenaRenderer } from './render';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
+import { useKeyboardControls } from '../keyboardControls';
 
 const VOLUME_STORAGE_KEY = 'snowball-arena:volume';
 const PLAYER_IDS: readonly PlayerId[] = ['player-1', 'player-2', 'player-3', 'player-4'];
@@ -13973,10 +14244,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 20;
+  const stickGap = Math.round(20 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap,
@@ -13985,7 +14256,7 @@ const computeLayout = (): ViewportLayout => {
         left: safe.left,
       }
     : {
-        top: safe.top + 54,
+        top: safe.top + Math.round(54 * stageScale(width, height)),
         right: safe.right + baseStick + stickGap,
         bottom: safe.bottom + 10,
         left: safe.left + baseStick + stickGap,
@@ -14119,6 +14390,14 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
     },
     [unlockAudio],
   );
+
+  // Keyboard (WASD / panah / TFGH / IJKL) berdampingan dengan analog sentuh.
+  useKeyboardControls({
+    enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
+    playerCount,
+    onMove: (id, vector) => handleJoystick(id as PlayerId, vector),
+    onActivity: unlockAudio,
+  });
 
   const beginRound = useCallback(() => {
     engine.startRound();
@@ -14258,7 +14537,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const input: GameInput = { moves: movesRef.current };
+      const input: GameInput = { moves: gateMoves(engine.state.phase, 'locked', movesRef.current) };
       botRef.current?.(engine.state, movesRef.current, delta);
       const events = engine.update(delta, input);
       for (const event of events) {
@@ -14311,14 +14590,12 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
     };
   }, [engine, renderer]);
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
   const alivePlayers = ui.players.filter((player) => player.alive);
   const winner = ui.winnerId ? ui.players.find((player) => player.id === ui.winnerId) ?? null : null;
   const winnerColor = winner?.color ?? '#FFB13D';
   const winnerOutline = winner?.outline ?? '#FFE8C2';
   const winnerAccent = winner ? joystickAccent(winner) : '#FFB13D';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -14359,7 +14636,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
             accent={joystickAccent(player)}
             outline={player.outline}
             size={layout.stickSize}
-            disabled={!isPlaying}
+            disabled={!controlsActive(ui.phase)}
             ariaLabel={`Kontrol gerak ${player.name}`}
           />
         </div>
@@ -14367,27 +14644,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.20),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(120,210,255,0.35)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-sky-200 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(125,211,252,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {ui.phase === 'PAUSED' ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -14496,9 +14753,11 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
 
 
 
@@ -14846,7 +15105,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -14934,6 +15193,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 ===== \minigame\minigame-05-tank-battle\ActionButton.tsx =====
@@ -15715,6 +15976,7 @@ import type {
   Tank,
   TankBattleUiState,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 /* ------------------------------------------------------------------ */
 /* Konstanta permainan                                                 */
@@ -15994,7 +16256,7 @@ export class TankBattleEngine {
     }
     if (this.state.countdown <= 0) {
       this.state.phase = 'PLAYING';
-      this.state.goFlash = 0.95;
+      this.state.goFlash = START_GO_SECONDS;
       this.emit({ type: 'go' });
     }
   }
@@ -17576,12 +17838,15 @@ import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { stageScale } from '../../src/utils/joystickLayout';
+import { StartCountdown } from '../StartCountdown';
 import { ActionButton } from './ActionButton';
 import { TankBattleAudio } from './audio';
 import { TankBattleEngine, createDefaultInput } from './engine';
 import { useBotDriver } from '../../src/bot/useBot';
 import { TankBattleRenderer } from './render';
 import type { GameEvent, GameInput, PlayerHudInfo, PlayerId, TankBattleUiState } from './types';
+import { useKeyboardControls } from '../keyboardControls';
 
 const VOLUME_STORAGE_KEY = 'tank-battle:volume';
 const MUSIC_STORAGE_KEY = 'tank-battle:music';
@@ -17650,8 +17915,8 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Tombol aksi dibuat besar supaya mudah dijangkau ibu jari di layar landscape.
-  const buttonSize = Math.round(clamp(Math.min(width, height) * 0.24, 78, 150));
-  const gap = 14;
+  const buttonSize = Math.round(clamp(Math.min(width, height) * 0.24, 78, 150) * stageScale(width, height));
+  const gap = Math.round(14 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + buttonSize + gap,
@@ -17660,7 +17925,7 @@ const computeLayout = (): ViewportLayout => {
         left: safe.left,
       }
     : {
-        top: safe.top + 54,
+        top: safe.top + Math.round(54 * stageScale(width, height)),
         right: safe.right + buttonSize + gap,
         bottom: safe.bottom + 10,
         left: safe.left + buttonSize + gap,
@@ -17794,6 +18059,13 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   const handleRelease = useCallback((playerId: PlayerId) => {
     inputRef.current.held[playerId] = false;
   }, []);
+
+  // Keyboard: satu tombol per pemain (tap = tembak, tahan = maju), seperti tombol aksi di layar.
+  useKeyboardControls({
+    enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
+    playerCount,
+    onAction: (id, down) => (down ? handlePress(id as PlayerId) : handleRelease(id as PlayerId)),
+  });
 
   const beginMatch = useCallback(() => {
     engine.restart();
@@ -18004,7 +18276,6 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   const winner = ui.winnerId ? (ui.players.find((player) => player.id === ui.winnerId) ?? null) : null;
   const winnerColor = winner?.color ?? '#FFB13D';
   const winnerOutline = winner?.outline ?? '#FFE8C2';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   const buttonFor = (player: PlayerHudInfo) => (
@@ -18061,15 +18332,12 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.32),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdownNumber}
-          </span>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-2 px-4 text-[11px] font-bold uppercase tracking-[0.12em] text-ash-100">
+      <StartCountdown
+        phase={ui.phase}
+        countdown={ui.countdown}
+        goFlash={ui.goFlash}
+        hint={
+          <div className="flex flex-wrap items-center justify-center gap-2 px-4 text-[11px] font-bold uppercase tracking-[0.12em] text-ash-100">
             <span className="flex items-center gap-1.5 border border-white/[0.18] bg-lava-950/80 px-3 py-1.5">
               <Crosshair size={13} className="text-ember-400" />
               Tap = tembak
@@ -18079,19 +18347,8 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
               Tahan = maju
             </span>
           </div>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-emerald-300 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(52,211,153,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+        }
+      />
 
       {ui.phase === 'PAUSED' ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -18242,6 +18499,7 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
 
 
 
@@ -19222,6 +19480,7 @@ import {
 } from './config';
 import type { PlayerBlueprint } from './config';
 import { makeQuestion } from './questions';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 
@@ -19333,7 +19592,7 @@ export class QuizEngine {
         this.events.push({ type: 'countdown', value: shown });
       }
       if (state.countdown <= 0) {
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         this.openQuestion();
       }
       return this.events;
@@ -20154,6 +20413,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -20165,6 +20426,7 @@ import { QuizEngine } from './engine';
 import { QuizRenderer } from './render';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -20382,7 +20644,7 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         botRef.current?.(engine.state, sticksRef.current, dt);
-        for (const event of engine.update(dt, buildMoves())) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', buildMoves()))) play(event);
       }
 
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -20405,8 +20667,6 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -20448,16 +20708,7 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {overlay === 'pause' ? (
         <PauseMenu
@@ -20485,9 +20736,11 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
 
 
 
@@ -20645,7 +20898,7 @@ export type MoveMap = Record<PlayerId, Vec2>;
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 
 export interface SafeInsets {
   top: number;
@@ -20689,10 +20942,10 @@ export const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const side = baseStick + 16;
+  const side = baseStick + Math.round(16 * stageScale(width, height));
   return {
     stickSize,
     cornerX: corner.x,
@@ -20700,7 +20953,7 @@ export const computeLayout = (): ViewportLayout => {
     safe,
     portrait: height > width,
     boardInsets: {
-      top: safe.top + 54,
+      top: safe.top + Math.round(54 * stageScale(width, height)),
       right: safe.right + side,
       bottom: safe.bottom + 10,
       left: safe.left + side,
@@ -20721,6 +20974,8 @@ export const controlPosition = (
     ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
+
+
 
 
 ===== \minigame\minigame-06-ruang-kuis\VirtualJoystick.tsx =====
@@ -20843,7 +21098,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 ${className}`}
+      className={`vjoy shrink-0 ${className}`}
       style={{
         width: size,
         height: size,
@@ -20935,6 +21190,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 ===== \minigame\minigame-06-ruang-kuis\WinBoard.tsx =====
@@ -21300,13 +21557,28 @@ export const ROUND_SECONDS = 60;
 export const FISH_COUNT = 20;
 export const ZONE_HALF = 68;
 export const PLAYER_RADIUS = 18;
-export const FISH_RADIUS = 11;
-export const PLAYER_SPEED = 220;
+/** Ikan memakai sprite yang sama dengan karakter, sedikit lebih kecil supaya 20 ekor tetap muat di kolam. */
+export const FISH_RADIUS = 15;
+
+/**
+ * Kecepatan standar karakter semua minigame: 1,9 satuan/dtk untuk badan berjari-jari 0,33
+ * (Trap Arena, Petak Retak, Snowball, Coin Collector) = sekitar 5,8 jari-jari badan per detik.
+ * Di sini diterjemahkan ke piksel dunia lewat jari-jari badan, jadi gerak karakter terasa sama.
+ */
+export const STANDARD_SPEED_IN_RADII = 1.9 / 0.33;
+export const PLAYER_SPEED = Math.round(PLAYER_RADIUS * STANDARD_SPEED_IN_RADII);
 export const CARRY_MULTIPLIER = 0.92;
-export const FISH_WANDER_SPEED = 95;
-export const FISH_FLEE_SPEED = 205;
+/** Ikan santai lebih lambat dari pemain, jadi bisa didekati diam-diam. */
+export const FISH_WANDER_SPEED = Math.round(PLAYER_SPEED * 0.56);
+/**
+ * Ikan panik jauh lebih cepat dari pemain (rasio 1,30; paling lambat sekitar 1,2 karena pengali
+ * individu 0,92-1,08). Dikejar lurus, jarak pemain tidak pernah menutup; ikan hanya bisa
+ * ditangkap lewat jalur potong, ikan yang terpojok di dinding / kandang, atau kepungan antarpemain.
+ */
+export const FISH_FLEE_RATIO = 1.3;
+export const FISH_FLEE_SPEED = Math.round(PLAYER_SPEED * FISH_FLEE_RATIO);
 /** Ikan terpicu (panik) bila pemain masuk jarak ini. */
-export const FLEE_RADIUS = 120;
+export const FLEE_RADIUS = 110;
 /** Ikan tetap kabur sebentar setelah pemain menjauh (detik). */
 export const PANIC_SECONDS = 0.7;
 /** Jarak aman ikan dari tepi kolam dan pagar kandang. */
@@ -21350,8 +21622,22 @@ export const zoneCenter = (playerId: PlayerId, playerCount: number): { x: number
 };
 
 
+
+/* ---------- Efek air ---------- */
+
+/** Di bawah kecepatan ini perenang dianggap diam (gelombang diam menyala). */
+export const IDLE_SPEED = 12;
+/** Satu putaran gelombang diam (detik) dan jumlah gelombang yang berurutan. */
+export const IDLE_RIPPLE_PERIOD = 1.9;
+export const IDLE_RIPPLE_COUNT = 3;
+/** Jarak tempuh antar riak jejak saat bergerak (piksel dunia). */
+export const WAKE_RING_STEP = 20;
+/** Batas keras jumlah elemen jejak air supaya FPS aman dengan 4 pemain + 20 ikan. */
+export const WAKE_MAX = 320;
+
+
 ===== \minigame\minigame-07-fish-frenzy\drawStickman.ts =====
-import type { Player } from './types';
+import type { Swimmer } from './types';
 
 const TAU = Math.PI * 2;
 
@@ -21361,7 +21647,7 @@ const TAU = Math.PI * 2;
  */
 export function drawStickman(
   ctx: CanvasRenderingContext2D,
-  player: Player,
+  player: Pick<Swimmer, 'color' | 'deepColor'>,
   r: number,
   stride: number,
   spread: number,
@@ -21440,8 +21726,10 @@ export function drawStickman(
 }
 
 
+
+
 ===== \minigame\minigame-07-fish-frenzy\engine.ts =====
-import type { Fish, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, UiState, Zone } from './types';
+import type { Fish, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, Swimmer, UiState, WakeBit, Zone } from './types';
 import {
   ARENA_RADIUS,
   CARRY_MULTIPLIER,
@@ -21451,7 +21739,10 @@ import {
   FISH_RADIUS,
   FISH_WANDER_SPEED,
   FLEE_RADIUS,
+  IDLE_SPEED,
   PANIC_SECONDS,
+  WAKE_MAX,
+  WAKE_RING_STEP,
   WALL_MARGIN,
   PLAYER_BLUEPRINTS,
   PLAYER_RADIUS,
@@ -21461,12 +21752,25 @@ import {
   zoneCenter,
 } from './config';
 import type { PlayerBlueprint } from './config';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
 const lineup = (playerCount: number): PlayerBlueprint[] =>
   PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4));
+
+/** Warna ikan: sprite stickman yang sama dengan karakter, tetapi berwarna ikan hias. */
+const FISH_LOOKS = [
+  { color: '#FB923C', deepColor: '#C2410C', outline: '#FFEDD5' },
+  { color: '#E5E7EB', deepColor: '#9CA3AF', outline: '#FFFFFF' },
+  { color: '#F472B6', deepColor: '#BE185D', outline: '#FCE7F3' },
+];
+
+const newFx = () => ({ idle: 0, idleFade: 0, wakeDist: 0 });
+
+/** Dorongan dinding/kandang dulu disetel untuk kecepatan kabur 205; diskalakan ke kecepatan sekarang. */
+const K = FISH_FLEE_SPEED / 205;
 
 /** Seluruh aturan Fish Frenzy. Tidak menyentuh DOM, canvas, ataupun audio. */
 export class FishEngine {
@@ -21511,6 +21815,7 @@ export class FishEngine {
         carrying: null,
         score: 0,
         inWater: false,
+        fx: newFx(),
       };
     });
     return {
@@ -21522,7 +21827,7 @@ export class FishEngine {
       fish: this.spawnFish(zones),
       zones,
       particles: [],
-      ripples: [],
+      wake: [],
       result: null,
       rematch,
       finishAge: 0,
@@ -21543,24 +21848,28 @@ export class FishEngine {
         if (fish.every((f) => Math.hypot(f.x - x, f.y - y) > FISH_RADIUS * 2.6) && !this.nearPen(zones, x, y, WALL_MARGIN + FISH_RADIUS)) break;
       }
       const wander = this.rng() * TAU;
+      const look = FISH_LOOKS[i % FISH_LOOKS.length];
       fish.push({
         id: i + 1,
+        ...look,
         x,
         y,
         vx: 0,
         vy: 0,
-        angle: wander,
+        facing: wander,
+        walkPhase: this.rng() * TAU,
+        inWater: true,
+        fx: newFx(),
         wander,
         status: 'free',
         carrier: null,
         owner: null,
-        flap: this.rng() * TAU,
         lock: 0,
         tx: x,
         ty: y,
         retarget: 0,
         panic: 0,
-        mul: 0.85 + this.rng() * 0.3,
+        mul: 0.92 + this.rng() * 0.16,
         stuck: 0,
         slide: this.rng() > 0.5 ? 1 : -1,
       });
@@ -21587,7 +21896,6 @@ export class FishEngine {
     this.events = [];
     this.clock += dt;
     this.updateParticles(dt);
-    this.updateRipples(dt);
 
     if (state.phase === 'COUNTDOWN') {
       // Hitung mundur: semua karakter diam sampai permainan resmi dimulai.
@@ -21601,9 +21909,10 @@ export class FishEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         this.events.push({ type: 'go' });
       }
+      this.updateSwimFx(dt);
       return this.events;
     }
 
@@ -21625,6 +21934,7 @@ export class FishEngine {
       state.finishAge += dt;
       this.updateFish(dt);
     }
+    this.updateSwimFx(dt);
     return this.events;
   }
 
@@ -21655,7 +21965,7 @@ export class FishEngine {
         if (delta > Math.PI) delta -= TAU;
         if (delta < -Math.PI) delta += TAU;
         player.facing += delta * (1 - Math.exp(-14 * dt));
-        player.walkPhase += speed * dt * 0.075;
+        player.walkPhase += speed * dt * 0.11;
       }
       this.clampToArenaOrOwnZone(player);
     }
@@ -21706,7 +22016,6 @@ export class FishEngine {
   private updateFish(dt: number): void {
     const { state } = this;
     for (const fish of state.fish) {
-      fish.flap += dt * (fish.status === 'free' ? 9 : 16);
       fish.lock = Math.max(0, fish.lock - dt);
       if (fish.status === 'carried' && fish.carrier) {
         const carrier = state.players.find((p) => p.id === fish.carrier);
@@ -21714,7 +22023,10 @@ export class FishEngine {
           const attach = PLAYER_RADIUS + FISH_RADIUS - 2;
           fish.x = carrier.x + Math.cos(carrier.facing) * attach;
           fish.y = carrier.y + Math.sin(carrier.facing) * attach;
-          fish.angle = carrier.facing;
+          fish.facing = carrier.facing;
+          fish.vx = carrier.vx;
+          fish.vy = carrier.vy;
+          fish.inWater = false;
         }
         continue;
       }
@@ -21730,7 +22042,11 @@ export class FishEngine {
           if (fish.x > zone.x + pad) { fish.x = zone.x + pad; fish.wander = Math.PI; }
           if (fish.y < zone.y - pad) { fish.y = zone.y - pad; fish.wander = Math.PI / 2; }
           if (fish.y > zone.y + pad) { fish.y = zone.y + pad; fish.wander = -Math.PI / 2; }
-          fish.angle = fish.wander;
+          fish.facing = fish.wander;
+          fish.vx = Math.cos(fish.wander) * 20;
+          fish.vy = Math.sin(fish.wander) * 20;
+          fish.walkPhase += 20 * dt * 0.11;
+          fish.inWater = false;
         }
         continue;
       }
@@ -21765,6 +22081,7 @@ export class FishEngine {
    */
   private swimFree(fish: Fish, dt: number): void {
     const { state } = this;
+    fish.inWater = true;
     fish.retarget -= dt;
     fish.panic = Math.max(0, fish.panic - dt);
 
@@ -21805,17 +22122,20 @@ export class FishEngine {
       desiredY = (dy / distance + (dx / distance) * sway) * speed;
     }
 
-    // Dinding kolam: jangan menempel, geser menyusuri dinding menjauhi pengancam, dan dorong ke dalam.
+    // Dinding kolam: ikan menjauhi dinding sejak dini, lalu berputar menyusuri kolam (menjauhi
+    // pengancam) alih-alih terpojok menempel. Hanya jalur potong / kepungan yang bisa menjepitnya.
     const fromCenter = Math.hypot(fish.x, fish.y);
-    const safe = ARENA_RADIUS - FISH_RADIUS - WALL_MARGIN;
-    if (fromCenter > safe - 20 && fromCenter > 0.001) {
+    const hardEdge = ARENA_RADIUS - FISH_RADIUS - WALL_MARGIN;
+    const softEdge = 115;
+    if (fromCenter > softEdge && fromCenter > 0.001) {
       const nx = fish.x / fromCenter;
       const ny = fish.y / fromCenter;
-      const depth = Math.min(1, (fromCenter - (safe - 20)) / 30);
+      const depth = Math.min(1, (fromCenter - softEdge) / (hardEdge - softEdge));
       const radialOut = desiredX * nx + desiredY * ny;
       if (radialOut > 0) {
-        desiredX -= nx * radialOut * (0.6 + depth * 0.7);
-        desiredY -= ny * radialOut * (0.6 + depth * 0.7);
+        const cancel = fleeing ? 0.3 + depth * 0.75 : 0.6 + depth * 0.7;
+        desiredX -= nx * radialOut * cancel;
+        desiredY -= ny * radialOut * cancel;
       }
       if (fleeing) {
         // Geser ke sisi tepi yang menjauhi pemain.
@@ -21823,12 +22143,13 @@ export class FishEngine {
         const ty = nx;
         const side = Math.abs(fleeX * tx + fleeY * ty) > 0.05 ? Math.sign(fleeX * tx + fleeY * ty) : fish.slide;
         fish.slide = side;
-        const speed = FISH_FLEE_SPEED * fish.mul * 0.95;
+        const speed = FISH_FLEE_SPEED * fish.mul;
         desiredX += tx * side * speed * depth * 0.9;
         desiredY += ty * side * speed * depth * 0.9;
       }
-      desiredX -= nx * (30 + depth * 80);
-      desiredY -= ny * (30 + depth * 80);
+      const inward = (30 * depth + 80 * depth * depth) * K;
+      desiredX -= nx * inward;
+      desiredY -= ny * inward;
     }
 
     // Pagar kandang: hindari sudut dan pagar seperti dinding.
@@ -21856,8 +22177,8 @@ export class FishEngine {
         const tx = -ny;
         const ty = nx;
         const along = fleeing ? fish.slide : 1;
-        desiredX += tx * along * 55 * depth + nx * (40 + depth * 120);
-        desiredY += ty * along * 55 * depth + ny * (40 + depth * 120);
+        desiredX += (tx * along * 55 * depth + nx * (40 + depth * 120)) * K;
+        desiredY += (ty * along * 55 * depth + ny * (40 + depth * 120)) * K;
       }
     }
 
@@ -21896,8 +22217,8 @@ export class FishEngine {
 
     // Anti macet: bila hampir tidak bergerak, ikan melesat ke tengah kolam.
     const moved = Math.hypot(fish.x - beforeX, fish.y - beforeY) / Math.max(dt, 1e-4);
-    const trying = Math.hypot(desiredX, desiredY) > 40;
-    fish.stuck = trying && moved < 14 ? fish.stuck + dt : Math.max(0, fish.stuck - dt * 2);
+    const trying = Math.hypot(desiredX, desiredY) > 40 * K;
+    fish.stuck = trying && moved < 14 * K ? fish.stuck + dt : Math.max(0, fish.stuck - dt * 2);
     if (fish.stuck > 0.35) {
       fish.stuck = 0;
       fish.tx = (this.rng() - 0.5) * 80;
@@ -21910,11 +22231,13 @@ export class FishEngine {
       fish.panic = 0;
     }
 
-    if (Math.hypot(fish.vx, fish.vy) > 6) {
-      let delta = (Math.atan2(fish.vy, fish.vx) - fish.angle) % TAU;
+    const swimSpeed = Math.hypot(fish.vx, fish.vy);
+    if (swimSpeed > 6) {
+      let delta = (Math.atan2(fish.vy, fish.vx) - fish.facing) % TAU;
       if (delta > Math.PI) delta -= TAU;
       if (delta < -Math.PI) delta += TAU;
-      fish.angle += delta * Math.min(1, dt * 10);
+      fish.facing += delta * (1 - Math.exp(-14 * dt));
+      fish.walkPhase += swimSpeed * dt * 0.11;
     }
   }
 
@@ -22019,31 +22342,118 @@ export class FishEngine {
     }
   }
 
-  private rippleTimer = 0;
+  private splashCooldown = 0;
 
-  private updateRipples(dt: number): void {
+  /**
+   * Efek air untuk SEMUA perenang (pemain dan ikan, aturan yang sama):
+   *  - bergerak : riak busur + percikan terlempar ke arah KEBALIKAN vektor gerak (kanan -> ke kiri,
+   *               diagonal -> arah berlawanan). Dibuat per jarak tempuh, bukan per waktu, jadi rapat
+   *               saat cepat dan jarang saat pelan.
+   *  - diam     : hanya menaikkan jam `fx.idle`; gelombang melingkarnya dihitung langsung dari jam itu
+   *               saat menggambar (tanpa objek baru), jadi mulus, berulang teratur, dan murah.
+   */
+  private updateSwimFx(dt: number): void {
     const { state } = this;
-    this.rippleTimer -= dt;
-    const spawn = this.rippleTimer <= 0;
-    if (spawn) this.rippleTimer = 0.13;
+    this.splashCooldown -= dt;
+
+    // Gerakkan elemen jejak yang sudah ada (dipadatkan di tempat, tanpa membuat array baru).
+    const wake = state.wake;
+    let kept = 0;
+    for (let i = 0; i < wake.length; i += 1) {
+      const bit = wake[i];
+      bit.age += dt;
+      if (bit.age >= bit.life) continue;
+      bit.x += bit.vx * dt;
+      bit.y += bit.vy * dt;
+      const drag = Math.exp((bit.kind === 'drop' ? -3.2 : -2.4) * dt);
+      bit.vx *= drag;
+      bit.vy *= drag;
+      wake[kept] = bit;
+      kept += 1;
+    }
+    wake.length = kept;
+
     let splashed = false;
     for (const player of state.players) {
-      if (!spawn || !player.inWater || Math.hypot(player.vx, player.vy) < 40) continue;
-      state.ripples.push({ x: player.x, y: player.y + PLAYER_RADIUS * 0.5, age: 0, life: 1.1, size: PLAYER_RADIUS });
-      for (let i = 0; i < 3; i += 1) {
-        const angle = this.rng() * TAU;
-        const v = 30 + this.rng() * 60;
-        const life = 0.25 + this.rng() * 0.25;
-        state.particles.push({
-          x: player.x + Math.cos(angle) * PLAYER_RADIUS * 0.8, y: player.y + PLAYER_RADIUS * 0.4 + Math.sin(angle) * 6,
-          vx: Math.cos(angle) * v, vy: Math.sin(angle) * v * 0.6 - 10, life, maxLife: life, size: 1.3 + this.rng() * 1.6, color: '#E6F7FF',
+      if (this.swimFx(player, PLAYER_RADIUS, dt, 1)) splashed = true;
+    }
+    for (const fish of state.fish) {
+      this.swimFx(fish, FISH_RADIUS, dt, 0.5);
+    }
+    if (splashed && state.phase === 'PLAYING' && this.splashCooldown <= 0) {
+      this.splashCooldown = 0.13;
+      this.events.push({ type: 'splash' });
+    }
+  }
+
+  /** @returns true bila perenang ini memunculkan riak baru pada frame ini. */
+  private swimFx(body: Swimmer, radius: number, dt: number, density: number): boolean {
+    const fx = body.fx;
+    const speed = Math.hypot(body.vx, body.vy);
+
+    if (!body.inWater) {
+      fx.idle = 0;
+      fx.idleFade = Math.max(0, fx.idleFade - dt * 6);
+      fx.wakeDist = 0;
+      return false;
+    }
+
+    if (speed < IDLE_SPEED) {
+      fx.idle += dt;
+      fx.idleFade = Math.min(1, fx.idleFade + dt * 3);
+      fx.wakeDist = 0;
+      return false;
+    }
+
+    // Bergerak: gelombang diam padam cepat dan jamnya diulang dari nol.
+    fx.idle = 0;
+    fx.idleFade = Math.max(0, fx.idleFade - dt * 7);
+    if (speed < IDLE_SPEED * 2) return false;
+
+    fx.wakeDist += speed * dt;
+    let spawned = false;
+    const wake = this.state.wake;
+    const budget = density >= 1 ? WAKE_MAX : Math.floor(WAKE_MAX * 0.8);
+    while (fx.wakeDist >= WAKE_RING_STEP) {
+      fx.wakeDist -= WAKE_RING_STEP;
+      if (wake.length >= budget) continue;
+      const bx = -body.vx / speed;
+      const by = -body.vy / speed;
+      const px = -by;
+      const py = bx;
+      const back = Math.atan2(by, bx);
+      const ring: WakeBit = {
+        kind: 'ring',
+        x: body.x + bx * radius * 0.55,
+        y: body.y + by * radius * 0.55,
+        vx: bx * 16,
+        vy: by * 16,
+        age: 0,
+        life: 0.85 + this.rng() * 0.2,
+        size: radius * 0.9,
+        angle: back,
+      };
+      wake.push(ring);
+      const drops = density >= 1 ? 2 : 1;
+      for (let i = 0; i < drops; i += 1) {
+        if (wake.length >= budget) break;
+        const side = (this.rng() - 0.5) * 2;
+        const life = 0.28 + this.rng() * 0.25;
+        wake.push({
+          kind: 'drop',
+          x: body.x + bx * radius * 0.8 + px * side * radius * 0.7,
+          y: body.y + by * radius * 0.8 + py * side * radius * 0.7,
+          vx: bx * (26 + speed * 0.5 * this.rng()) + px * side * (22 + this.rng() * 34),
+          vy: by * (26 + speed * 0.5 * this.rng()) + py * side * (22 + this.rng() * 34),
+          age: 0,
+          life,
+          size: 1.2 + this.rng() * 1.5,
+          angle: back,
         });
       }
-      splashed = true;
+      spawned = true;
     }
-    if (splashed && state.phase === 'PLAYING') this.events.push({ type: 'splash' });
-    for (const ripple of state.ripples) ripple.age += dt;
-    state.ripples = state.ripples.filter((r) => r.age < r.life);
+    return spawned;
   }
 
   private updateParticles(dt: number): void {
@@ -22060,11 +22470,15 @@ export class FishEngine {
 }
 
 
+
+
 ===== \minigame\minigame-07-fish-frenzy\FishFrenzyGame.tsx =====
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -22077,6 +22491,7 @@ import { FishRenderer } from './render';
 import { formatClock } from './format';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -22276,7 +22691,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
 
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         botRef.current?.(engine.state, sticksRef.current, dt);
-        for (const event of engine.update(dt, buildMoves())) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', buildMoves()))) play(event);
       }
 
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -22299,8 +22714,6 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -22349,16 +22762,7 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {overlay === 'pause' ? (
         <PauseMenu
@@ -22384,9 +22788,11 @@ export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) 
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
 
 
 
@@ -22498,8 +22904,8 @@ export function PauseMenu({ volume, onResume, onMenu, onRestart, onVolumeChange 
 
 
 ===== \minigame\minigame-07-fish-frenzy\render.ts =====
-import type { Fish, GameState, Particle, Player, Ripple, Zone } from './types';
-import { ARENA_RADIUS, FISH_RADIUS, PLAYER_RADIUS, WORLD_H, WORLD_W } from './config';
+import type { GameState, Particle, Player, Swimmer, WakeBit, Zone } from './types';
+import { ARENA_RADIUS, FISH_RADIUS, IDLE_RIPPLE_COUNT, IDLE_RIPPLE_PERIOD, PLAYER_RADIUS, WORLD_H, WORLD_W } from './config';
 import { drawStickman } from './drawStickman';
 import type { SafeInsets } from './viewport';
 
@@ -22521,13 +22927,6 @@ const rnd = (seed: number): number => {
 
 const mix = (a: number[], b: number[], t: number): string =>
   `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
-
-/** Corak ikan mas: oranye, oranye-putih, atau emas. */
-const FISH_PALETTES = [
-  { top: '#c2410c', mid: '#f97316', belly: '#fed7aa', patch: '#fff7ed', patch2: '#b91c1c' },
-  { top: '#d97706', mid: '#fbbf24', belly: '#fef3c7', patch: '#ffffff', patch2: '#ea580c' },
-  { top: '#9a3412', mid: '#ea580c', belly: '#ffedd5', patch: '#ffffff', patch2: '#1f2937' },
-];
 
 /** Menggambar Fish Frenzy ke canvas 2D. Tidak mengubah state permainan. */
 export class FishRenderer {
@@ -22551,19 +22950,19 @@ export class FishRenderer {
 
     this.drawBank(ctx);
     this.drawPondFloor(ctx);
-    // Ikan yang masih bebas berenang di bawah permukaan air.
-    for (const fish of state.fish) if (fish.status === 'free') this.drawFish(ctx, fish, t, state);
     this.drawWater(ctx, t);
     this.drawLilies(ctx, t);
-    this.drawRipples(ctx, state.ripples);
-    for (const player of state.players) this.drawWake(ctx, player);
+    this.drawWake(ctx, state.wake);
+    for (const player of state.players) this.drawIdleRipples(ctx, player, PLAYER_RADIUS);
+    for (const fish of state.fish) this.drawIdleRipples(ctx, fish, FISH_RADIUS);
     for (const zone of state.zones) {
       const owner = state.players.find((p) => p.id === zone.playerId);
       if (owner) this.drawPen(ctx, zone, owner, t);
     }
-    for (const fish of state.fish) if (fish.status === 'deposited') this.drawFish(ctx, fish, t, state);
-    for (const player of state.players) this.drawPlayer(ctx, player, state, t);
-    for (const fish of state.fish) if (fish.status === 'carried') this.drawFish(ctx, fish, t, state);
+    for (const fish of state.fish) if (fish.status === 'deposited') this.drawSwimmer(ctx, fish, FISH_RADIUS, t);
+    for (const fish of state.fish) if (fish.status === 'free') this.drawSwimmer(ctx, fish, FISH_RADIUS, t);
+    for (const player of state.players) this.drawSwimmer(ctx, player, PLAYER_RADIUS, t);
+    for (const fish of state.fish) if (fish.status === 'carried') this.drawSwimmer(ctx, fish, FISH_RADIUS, t);
     this.drawReeds(ctx, t);
     for (const player of state.players) this.drawScore(ctx, player, state.zones);
     this.drawParticles(ctx, state.particles);
@@ -22868,45 +23267,54 @@ export class FishRenderer {
     }
   }
 
-  private drawRipples(ctx: CanvasRenderingContext2D, ripples: Ripple[]): void {
-    for (const r of ripples) {
-      const k = r.age / r.life;
-      for (let ring = 0; ring < 2; ring += 1) {
-        const kk = Math.max(0, k - ring * 0.18);
-        if (kk <= 0) continue;
-        const size = r.size * (0.6 + kk * 2.4);
-        ctx.strokeStyle = `rgba(240,252,255,${(1 - kk) * 0.65})`;
-        ctx.lineWidth = 2.2 * (1 - kk) + 0.5;
+  /* ---------- Efek air: jejak saat bergerak dan gelombang saat diam ---------- */
+
+  /**
+   * Jejak saat bergerak. Semua elemen sudah dibuat engine dengan arah KEBALIKAN gerak perenang
+   * (bergerak ke kanan -> riak & percikan ke kiri, diagonal -> arah berlawanan), jadi di sini
+   * cukup digambar apa adanya: riak berbentuk busur yang membuka ke belakang dan percikan kecil.
+   */
+  private drawWake(ctx: CanvasRenderingContext2D, wake: WakeBit[]): void {
+    ctx.lineCap = 'round';
+    for (const bit of wake) {
+      const k = bit.age / bit.life;
+      if (bit.kind === 'ring') {
+        const radius = bit.size * (1 + k * 1.9);
+        ctx.strokeStyle = `rgba(240,252,255,${(1 - k) ** 1.3 * 0.62})`;
+        ctx.lineWidth = 2.1 * (1 - k) + 0.6;
         ctx.beginPath();
-        ctx.ellipse(r.x, r.y, size, size * 0.45, 0, 0, TAU);
+        ctx.arc(bit.x, bit.y, radius, bit.angle - 1.5, bit.angle + 1.5);
         ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(232,248,255,${(1 - k) * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(bit.x, bit.y, bit.size * (1 - k * 0.4), 0, TAU);
+        ctx.fill();
       }
     }
   }
 
-  /** Jejak air berbentuk V di belakang pemain yang berjalan. */
-  private drawWake(ctx: CanvasRenderingContext2D, player: Player): void {
-    if (!player.inWater) return;
-    const speed = Math.hypot(player.vx, player.vy);
-    if (speed < 25) return;
-    const dirX = player.vx / speed;
-    const dirY = player.vy / speed;
-    const px = -dirY;
-    const py = dirX;
-    const strength = Math.min(1, speed / 200);
-    for (let side = -1; side <= 1; side += 2) {
-      const grad = ctx.createLinearGradient(player.x, player.y, player.x - dirX * 70, player.y - dirY * 70);
-      grad.addColorStop(0, `rgba(245,253,255,${0.7 * strength})`);
-      grad.addColorStop(1, 'rgba(245,253,255,0)');
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
+  /**
+   * Gelombang saat diam: lingkaran-lingkaran yang mengembang dari tubuh lalu memudar, bergiliran
+   * dengan jarak fase tetap. Posisi tiap lingkaran dihitung dari jam diam `fx.idle`, jadi mulus,
+   * berulang tanpa putus, dan tidak membuat objek baru tiap frame.
+   */
+  private drawIdleRipples(ctx: CanvasRenderingContext2D, body: Swimmer, r: number): void {
+    const fx = body.fx;
+    if (!body.inWater || fx.idleFade <= 0.01) return;
+    for (let i = 0; i < IDLE_RIPPLE_COUNT; i += 1) {
+      const t = fx.idle - (i * IDLE_RIPPLE_PERIOD) / IDLE_RIPPLE_COUNT;
+      if (t < 0) continue;
+      const phase = (t % IDLE_RIPPLE_PERIOD) / IDLE_RIPPLE_PERIOD;
+      const spread = 1 - (1 - phase) * (1 - phase);
+      const radius = r * (1.1 + 2.4 * spread);
+      const alpha = (1 - phase) ** 1.6 * 0.62 * fx.idleFade;
+      ctx.fillStyle = `rgba(190,235,250,${alpha * 0.14})`;
+      ctx.strokeStyle = `rgba(245,253,255,${alpha})`;
+      ctx.lineWidth = 2.3 * (1 - phase) + 0.6;
       ctx.beginPath();
-      ctx.moveTo(player.x + px * side * PLAYER_RADIUS * 0.6, player.y + py * side * PLAYER_RADIUS * 0.6 + PLAYER_RADIUS * 0.4);
-      ctx.lineTo(
-        player.x - dirX * 70 + px * side * (PLAYER_RADIUS + 22),
-        player.y - dirY * 70 + py * side * (PLAYER_RADIUS + 22) + PLAYER_RADIUS * 0.4,
-      );
+      ctx.arc(body.x, body.y, radius, 0, TAU);
+      ctx.fill();
       ctx.stroke();
     }
   }
@@ -23022,244 +23430,14 @@ export class FishRenderer {
    * perut terang, bercak), sirip dada, ekor lebar tembus pandang. Saat di darat badan melengkung
    * kejang-kejang, melompat, dan terbalik memperlihatkan perut.
    */
-  private drawFish(ctx: CanvasRenderingContext2D, fish: Fish, time: number, state: GameState): void {
-    const flopping = fish.status === 'deposited';
-    const carried = fish.status === 'carried';
-    const underwater = fish.status === 'free';
-    const palette = FISH_PALETTES[fish.id % FISH_PALETTES.length];
-    const L = FISH_RADIUS * 3.7;
-    const W = FISH_RADIUS * 0.62;
-    const speed = Math.hypot(fish.vx, fish.vy);
+  /* ---------- Perenang: pemain DAN ikan memakai sprite & efek air yang sama ---------- */
 
-    const flap = fish.flap;
-    let bendAmp: number;
-    let bendSpeed: number;
-    let angle = fish.angle;
-    let hop = 0;
-    let flip = 1;
-    if (flopping) {
-      const burst = Math.max(0, Math.sin(flap * 0.45 + fish.id * 1.9));
-      bendAmp = 0.7 + burst * 0.9;
-      bendSpeed = 1.5 + burst * 0.7;
-      angle += Math.sin(flap * 0.38 + fish.id) * 1.4 + Math.sin(flap * 1.7 + fish.id) * 0.18;
-      hop = burst * burst * 9;
-      flip = Math.cos(flap * 0.5 + fish.id * 2.1) > 0 ? 1 : -1;
-    } else if (carried) {
-      bendAmp = 0.8;
-      bendSpeed = 1.6;
-      hop = 4;
-    } else {
-      bendAmp = 0.22 + Math.min(0.4, speed / 300);
-      bendSpeed = 0.55 + speed / 220;
-    }
-
-    const lift = Math.max(0, hop);
+  private drawSwimmer(ctx: CanvasRenderingContext2D, body: Swimmer, radius: number, time: number): void {
+    const r = radius * 1.05;
+    const speed = Math.hypot(body.vx, body.vy);
     ctx.save();
-    ctx.translate(fish.x, fish.y);
-
-    // Bayangan di dasar kolam / tanah.
-    ctx.fillStyle = flopping || carried ? 'rgba(30,18,6,0.3)' : 'rgba(0,25,45,0.28)';
-    ctx.beginPath();
-    ctx.ellipse(1.5 + lift * 0.3, (underwater ? 5 : 3) + lift * 0.8, L * 0.45, W * 0.55, angle, 0, TAU);
-    ctx.fill();
-
-    ctx.translate(0, -lift);
-    ctx.rotate(angle);
-    ctx.scale(1, flip);
-    ctx.globalAlpha = underwater ? 0.9 : 1;
-
-    // Tulang punggung.
-    const N = 12;
-    const spine: Array<{ x: number; y: number; w: number }> = [];
-    for (let i = 0; i <= N; i += 1) {
-      const t = i / N;
-      const profile = Math.min(1, 0.45 + t * 5) * Math.sin(Math.PI * Math.min(0.98, 0.04 + t * 0.9)) ** 0.6 * (1 - t * 0.5);
-      const bend = Math.sin(flap * bendSpeed - t * 3.4) * bendAmp * (0.1 + t * t * 1.5) * W;
-      spine.push({ x: (0.5 - t) * L, y: bend, w: Math.max(0.6, profile * W) });
-    }
-    const tail = spine[N];
-    const prev = spine[N - 2];
-    const tailAngle = Math.atan2(tail.y - prev.y, tail.x - prev.x);
-
-    // Ekor lebar tembus pandang dengan jari-jari sirip.
-    ctx.save();
-    ctx.translate(tail.x, tail.y);
-    ctx.rotate(tailAngle - Math.PI + Math.PI);
-    const spreadT = W * 2.0;
-    const fan = ctx.createLinearGradient(0, 0, -L * 0.42, 0);
-    fan.addColorStop(0, 'rgba(234,88,12,0.9)');
-    fan.addColorStop(1, 'rgba(253,186,116,0.35)');
-    ctx.fillStyle = fan;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.bezierCurveTo(-L * 0.1, -spreadT * 0.5, -L * 0.34, -spreadT * 1.05, -L * 0.46, -spreadT * 0.95);
-    ctx.quadraticCurveTo(-L * 0.36, 0, -L * 0.46, spreadT * 0.95);
-    ctx.bezierCurveTo(-L * 0.34, spreadT * 1.05, -L * 0.1, spreadT * 0.5, 0, 0);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(154,52,18,0.45)';
-    ctx.lineWidth = 0.8;
-    for (let r = -3; r <= 3; r += 1) {
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(-L * 0.42, r * spreadT * 0.3);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Sirip punggung.
-    ctx.fillStyle = 'rgba(194,65,12,0.8)';
-    ctx.beginPath();
-    ctx.moveTo(spine[3].x, spine[3].y - spine[3].w * 0.8);
-    for (let i = 4; i <= 8; i += 1) {
-      ctx.lineTo(spine[i].x, spine[i].y - spine[i].w - W * 0.55 * Math.sin(((i - 3) / 5) * Math.PI));
-    }
-    ctx.lineTo(spine[8].x, spine[8].y - spine[8].w * 0.8);
-    ctx.closePath();
-    ctx.fill();
-
-    // Sirip dada (mengepak).
-    const paddle = Math.sin(flap * (flopping ? 2.4 : 1.2)) * 0.5;
-    for (const side of [-1, 1]) {
-      ctx.save();
-      ctx.translate(spine[3].x, spine[3].y + side * spine[3].w * 0.85);
-      ctx.rotate(side * (0.6 + paddle * side));
-      ctx.fillStyle = 'rgba(253,186,116,0.8)';
-      ctx.strokeStyle = 'rgba(154,52,18,0.4)';
-      ctx.lineWidth = 0.7;
-      ctx.beginPath();
-      ctx.ellipse(-W * 0.55, 0, W * 0.85, W * 0.3, 0, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Badan.
-    ctx.beginPath();
-    for (let i = 0; i <= N; i += 1) {
-      const s = spine[i];
-      if (i === 0) ctx.moveTo(s.x, s.y - s.w);
-      else ctx.lineTo(s.x, s.y - s.w);
-    }
-    for (let i = N; i >= 0; i -= 1) {
-      const s = spine[i];
-      ctx.lineTo(s.x, s.y + s.w);
-    }
-    ctx.closePath();
-    const body = ctx.createLinearGradient(0, -W, 0, W);
-    body.addColorStop(0, palette.top);
-    body.addColorStop(0.5, palette.mid);
-    body.addColorStop(1, palette.belly);
-    ctx.fillStyle = body;
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    // Bercak kulit.
-    ctx.fillStyle = palette.patch;
-    const patches = [[0.22, 0.5], [0.5, 0.65], [0.72, 0.4]];
-    patches.forEach(([pt, size], i) => {
-      const s = spine[Math.round(pt * N)];
-      ctx.globalAlpha = (underwater ? 0.9 : 1) * (i === 1 ? 0.85 : 0.7);
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y - W * 0.12, L * 0.09 * (size + 0.3), W * (0.45 + size * 0.25), 0.2, 0, TAU);
-      ctx.fill();
-    });
-    ctx.fillStyle = palette.patch2;
-    ctx.globalAlpha = 0.7;
-    const sp = spine[Math.round(0.38 * N)];
-    ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + W * 0.1, L * 0.06, W * 0.32, 0, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    // Sisik.
-    ctx.strokeStyle = 'rgba(120,45,10,0.28)';
-    ctx.lineWidth = 0.7;
-    for (let i = 2; i < 9; i += 1) {
-      const s = spine[i];
-      for (let r = -1; r <= 1; r += 1) {
-        ctx.beginPath();
-        ctx.arc(s.x - 2, s.y + r * W * 0.5, W * 0.4, -1.1, 1.1);
-        ctx.stroke();
-      }
-    }
-    // Kilau punggung.
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    for (let i = 1; i <= 8; i += 1) {
-      const s = spine[i];
-      if (i === 1) ctx.moveTo(s.x, s.y - s.w * 0.55);
-      else ctx.lineTo(s.x, s.y - s.w * 0.55);
-    }
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(110,40,8,0.55)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-
-    // Kepala: insang dan mata.
-    const head = spine[1];
-    ctx.strokeStyle = 'rgba(120,45,10,0.5)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(spine[3].x + W * 0.2, spine[3].y, W * 0.85, 2.1, 4.2);
-    ctx.stroke();
-    if (flopping && Math.sin(flap * 0.45 + fish.id * 1.9) > 0.2) {
-      ctx.fillStyle = '#7f1d1d';
-      ctx.beginPath();
-      ctx.ellipse(spine[0].x - 1, spine[0].y, 2.6, 1.6, 0, 0, TAU);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#fef3c7';
-    ctx.beginPath();
-    ctx.arc(head.x, head.y - head.w * 0.35, W * 0.26, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#0b0f19';
-    ctx.beginPath();
-    ctx.arc(head.x + 0.5, head.y - head.w * 0.35, W * 0.16, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.beginPath();
-    ctx.arc(head.x + 0.2, head.y - head.w * 0.35 - 0.8, W * 0.07, 0, TAU);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.restore();
-
-    // Efek: percikan air saat menggelepar, gelembung saat berenang.
-    if (flopping && Math.sin(flap * 0.45 + fish.id * 1.9) > 0.55) {
-      ctx.fillStyle = 'rgba(190,232,255,0.9)';
-      for (let i = 0; i < 4; i += 1) {
-        const a = flap * 0.7 + i * 1.7 + fish.id;
-        ctx.beginPath();
-        ctx.arc(fish.x + Math.cos(a) * (10 + i * 2.5), fish.y - lift - 3 + Math.sin(a) * 6 - i * 1.8, 1.4 + (i % 2) * 0.7, 0, TAU);
-        ctx.fill();
-      }
-    } else if (underwater && speed > 120) {
-      // Ikan kabur meninggalkan riak kecil di permukaan.
-      const k = (time * 3 + fish.id * 0.37) % 1;
-      ctx.strokeStyle = `rgba(235,250,255,${0.5 * (1 - k)})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(fish.x - Math.cos(fish.angle) * 10, fish.y - Math.sin(fish.angle) * 10, 5 + k * 12, (5 + k * 12) * 0.5, 0, 0, TAU);
-      ctx.stroke();
-    } else if (underwater) {
-      const k = (time * 0.7 + fish.id * 0.37) % 1;
-      ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(fish.x + Math.cos(fish.angle) * L * 0.5, fish.y + Math.sin(fish.angle) * L * 0.5 - k * 9, 1.6 + k * 1.4, 0, TAU);
-      ctx.stroke();
-    }
-    void state;
-  }
-
-  /* ---------- Pemain berkecimpung di air ---------- */
-
-  private drawPlayer(ctx: CanvasRenderingContext2D, player: Player, state: GameState, time: number): void {
-    const r = PLAYER_RADIUS * 1.05;
-    const speed = Math.hypot(player.vx, player.vy);
-    ctx.save();
-    ctx.translate(player.x, player.y);
-    if (!player.inWater) {
+    ctx.translate(body.x, body.y);
+    if (!body.inWater) {
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath();
       ctx.ellipse(0, 3, r * 1.1, r * 0.9, 0, 0, TAU);
@@ -23272,77 +23450,56 @@ export class FishRenderer {
       ctx.fill();
     }
     ctx.save();
-    ctx.rotate(player.facing);
-    drawStickman(ctx, player, r, Math.sin(player.walkPhase), 0, Math.min(1, speed / 60));
+    ctx.rotate(body.facing);
+    drawStickman(ctx, body, r, Math.sin(body.walkPhase), 0, Math.min(1, speed / 60));
     ctx.restore();
 
-    if (player.inWater) {
-      // Separuh badan bagian bawah terendam: air tembus pandang yang membiaskan warna.
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(-r * 2.4, r * 0.05, r * 4.8, r * 2.4);
-      ctx.clip();
-      const sub = ctx.createLinearGradient(0, 0, 0, r * 1.7);
-      sub.addColorStop(0, 'rgba(70,170,205,0.58)');
-      sub.addColorStop(1, 'rgba(25,110,150,0.78)');
+    if (body.inWater) {
+      // Badan terendam: air membiaskan warna di sekeliling tubuh (melingkar, tidak berat sebelah).
+      const sub = ctx.createRadialGradient(0, 0, r * 0.7, 0, 0, r * 1.75);
+      sub.addColorStop(0, 'rgba(60,165,205,0.0)');
+      sub.addColorStop(0.6, 'rgba(60,165,205,0.30)');
+      sub.addColorStop(1, 'rgba(25,110,150,0.0)');
       ctx.fillStyle = sub;
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.75, 0, TAU);
       ctx.fill();
-      // Garis bias horizontal di bawah permukaan.
-      ctx.strokeStyle = 'rgba(210,245,255,0.28)';
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 4; i += 1) {
-        const y = r * (0.35 + i * 0.32);
-        ctx.beginPath();
-        for (let k = 0; k <= 8; k += 1) {
-          const x = -r * 1.5 + (k / 8) * r * 3;
-          const yy = y + Math.sin(time * 4 + k * 1.1 + i) * 1.2;
-          if (k === 0) ctx.moveTo(x, yy);
-          else ctx.lineTo(x, yy);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
 
-      // Garis air (busa) di pinggang, bergoyang mengikuti langkah.
-      const wobble = 1 + Math.min(2.2, speed / 90);
+      // Garis air melingkar di pinggang; ombaknya makin kuat saat melaju.
+      const amp = 0.6 + Math.min(2.2, speed / 60);
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      for (let i = 0; i <= 14; i += 1) {
-        const x = -r * 1.7 + (i / 14) * r * 3.4;
-        const edge = 1 - Math.abs((i - 7) / 7) ** 3;
-        const y = r * 0.05 + Math.sin(time * 8 + i * 0.8 + player.walkPhase * 1.2) * wobble * 0.9 * edge;
+      const steps = 22;
+      for (let i = 0; i <= steps; i += 1) {
+        const a = (i / steps) * TAU;
+        const rr = r * 1.45 + Math.sin(time * 7 + i * 1.9 + body.walkPhase) * amp;
+        const x = Math.cos(a) * rr;
+        const y = Math.sin(a) * rr;
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(190,235,250,0.55)';
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.12, r * 1.95, r * 0.5, 0, 0.1, Math.PI - 0.1);
-      ctx.stroke();
-      // Riak melingkar di sekeliling badan.
-      for (let ring = 0; ring < 2; ring += 1) {
-        const pulse = (time * 1.3 + ring * 0.5) % 1;
-        ctx.strokeStyle = `rgba(255,255,255,${0.45 * (1 - pulse)})`;
-        ctx.lineWidth = 1.5;
+
+      // Menerobos air: air terdorong membentuk busur di DEPAN arah gerak.
+      if (speed > 24) {
+        const dir = Math.atan2(body.vy, body.vx);
+        const strength = Math.min(1, speed / 130);
+        ctx.strokeStyle = `rgba(255,255,255,${0.75 * strength})`;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.ellipse(0, r * 0.3, r * (1.4 + pulse * 0.9), r * (0.6 + pulse * 0.35), 0, 0, TAU);
+        ctx.arc(0, 0, r * 1.58, dir - 0.95, dir + 0.95);
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(215,244,255,${0.4 * strength})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.95, dir - 0.7, dir + 0.7);
         ctx.stroke();
       }
     }
     ctx.restore();
-
-    if (state.phase === 'FINISHED' && state.result?.winnerId === player.id) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(player.x, player.y, r * 1.9, 0, TAU);
-      ctx.stroke();
-    }
   }
 
   /* ---------- Skor: papan nama kayu ---------- */
@@ -23388,6 +23545,8 @@ export class FishRenderer {
     ctx.globalAlpha = 1;
   }
 }
+
+
 
 
 ===== \minigame\minigame-07-fish-frenzy\theme.css =====
@@ -23437,10 +23596,21 @@ export interface Vec2 {
   y: number;
 }
 
-export interface Player {
-  id: PlayerId;
-  name: string;
-  shortName: string;
+/** Status efek air tiap perenang: dipakai pemain DAN ikan (struktur yang sama). */
+export interface SwimFx {
+  /** Lama diam di air (detik); jadi jam fase gelombang diam. 0 saat sedang bergerak. */
+  idle: number;
+  /** 0..1: seberapa terlihat gelombang diam (naik halus saat berhenti, turun cepat saat bergerak). */
+  idleFade: number;
+  /** Jarak tempuh yang belum dipakai untuk memunculkan riak jejak berikutnya. */
+  wakeDist: number;
+}
+
+/**
+ * Tubuh bersama pemain dan ikan: posisi, kecepatan, arah hadap, fase langkah, warna.
+ * Pemain dan ikan sama-sama digambar dengan sprite stickman yang sama dan memakai efek air yang sama.
+ */
+export interface Swimmer {
   color: string;
   deepColor: string;
   outline: string;
@@ -23450,28 +23620,29 @@ export interface Player {
   vy: number;
   facing: number;
   walkPhase: number;
+  /** Sedang berenang di air kolam (bukan di kandang / bukan sedang dibawa). */
+  inWater: boolean;
+  fx: SwimFx;
+}
+
+export interface Player extends Swimmer {
+  id: PlayerId;
+  name: string;
+  shortName: string;
   /** Id ikan yang sedang dibawa (maksimal satu). */
   carrying: number | null;
   score: number;
-  /** Sedang berjalan di air kolam (bukan di kandang). */
-  inWater: boolean;
 }
 
 export type FishStatus = 'free' | 'carried' | 'deposited';
 
-export interface Fish {
+export interface Fish extends Swimmer {
   id: number;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  wander: number;
   status: FishStatus;
   carrier: PlayerId | null;
   owner: PlayerId | null;
-  /** Fase kibasan ekor. */
-  flap: number;
+  /** Arah jalan acak saat santai di kandang / berenang bebas. */
+  wander: number;
   /** Jeda singkat setelah masuk kandang / dicuri supaya tidak langsung dicuri lagi. */
   lock: number;
   /** Titik tujuan renang bebas. */
@@ -23489,12 +23660,22 @@ export interface Fish {
   slide: number;
 }
 
-export interface Ripple {
+/**
+ * Elemen efek air saat bergerak.
+ *  - 'ring'  : riak busur yang tertinggal di belakang perenang (menghadap kebalikan arah gerak).
+ *  - 'drop'  : percikan kecil yang terlempar ke belakang dan ke samping.
+ */
+export interface WakeBit {
+  kind: 'ring' | 'drop';
   x: number;
   y: number;
+  vx: number;
+  vy: number;
   age: number;
   life: number;
   size: number;
+  /** Sudut arah belakang (kebalikan gerak), dipakai menggambar busur riak. */
+  angle: number;
 }
 
 export interface Zone {
@@ -23540,7 +23721,7 @@ export interface GameState {
   fish: Fish[];
   zones: Zone[];
   particles: Particle[];
-  ripples: Ripple[];
+  wake: WakeBit[];
   result: MatchResult | null;
   /** Diisi saat pertandingan ini adalah rematch. */
   rematch: PlayerId[] | null;
@@ -23571,11 +23752,13 @@ export type GameEvent =
 export type MoveMap = Record<PlayerId, Vec2>;
 
 
+
+
 ===== \minigame\minigame-07-fish-frenzy\viewport.ts =====
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 
 export interface SafeInsets {
   top: number;
@@ -23619,10 +23802,10 @@ export const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const side = baseStick + 16;
+  const side = baseStick + Math.round(16 * stageScale(width, height));
   return {
     stickSize,
     cornerX: corner.x,
@@ -23630,7 +23813,7 @@ export const computeLayout = (): ViewportLayout => {
     safe,
     portrait: height > width,
     boardInsets: {
-      top: safe.top + 54,
+      top: safe.top + Math.round(54 * stageScale(width, height)),
       right: safe.right + side,
       bottom: safe.bottom + 10,
       left: safe.left + side,
@@ -23651,6 +23834,8 @@ export const controlPosition = (
     ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
+
+
 
 
 ===== \minigame\minigame-07-fish-frenzy\VirtualJoystick.tsx =====
@@ -23775,7 +23960,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -23863,6 +24048,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 ===== \minigame\minigame-07-fish-frenzy\WinBoard.tsx =====
@@ -24143,6 +24330,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -24155,6 +24344,7 @@ import { CannonRenderer } from './render';
 import { formatClock } from './format';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -24356,7 +24546,7 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         const moves = buildMoves();
         botRef.current?.(engine.state, moves, dt);
-        for (const event of engine.update(dt, moves)) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', moves))) play(event);
       }
 
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -24379,8 +24569,6 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -24429,16 +24617,7 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {overlay === 'pause' ? (
         <PauseMenu
@@ -24464,9 +24643,12 @@ export default function CannonIslandGame({ players: playerCount }: MiniGameProps
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -24723,6 +24905,7 @@ import {
   cannonSpawn,
 } from './config';
 import type { PlayerBlueprint } from './config';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -24833,7 +25016,7 @@ export class CannonEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         this.events.push({ type: 'go' });
       }
       return this.events;
@@ -25703,7 +25886,7 @@ export type MoveMap = Record<PlayerId, Vec2>;
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 
 export interface SafeInsets {
   top: number;
@@ -25747,10 +25930,10 @@ export const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const side = baseStick + 16;
+  const side = baseStick + Math.round(16 * stageScale(width, height));
   return {
     stickSize,
     cornerX: corner.x,
@@ -25758,7 +25941,7 @@ export const computeLayout = (): ViewportLayout => {
     safe,
     portrait: height > width,
     boardInsets: {
-      top: safe.top + 54,
+      top: safe.top + Math.round(54 * stageScale(width, height)),
       right: safe.right + side,
       bottom: safe.bottom + 10,
       left: safe.left + side,
@@ -25779,6 +25962,8 @@ export const controlPosition = (
     ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
+
+
 
 
 
@@ -25904,7 +26089,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -25992,6 +26177,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 
@@ -26661,13 +26848,16 @@ import { CoinCollectorEngine, createDefaultMoves, PLAYER_IDS } from './engine';
 import { Hud } from './Hud';
 import { PauseMenu } from './PauseMenu';
 import { CoinCollectorRenderer } from './render';
-import { StartOverlay } from './StartOverlay';
+import { StartLegend } from './StartOverlay';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
 import type { GameEvent, PlayerId, PlayerMoveMap, UiState, Vec2 } from './types';
 import { computeLayout, controlPosition } from './viewport';
 import type { ViewportLayout } from './viewport';
 import { VirtualJoystick } from './VirtualJoystick';
 import { WinBoard } from './WinBoard';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 const DEFAULT_VOLUME = 0.72;
@@ -26992,7 +27182,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
       if (!portraitRef.current && viewWidth > 0 && viewHeight > 0) {
         if (!pausedRef.current) {
           botRef.current?.(engine.state, movesRef.current, dt);
-          const events = engine.update(dt, movesRef.current);
+          const events = engine.update(dt, gateMoves(engine.state.phase, 'locked', movesRef.current));
           for (const event of events) handleEvent(event);
           audioRef.current?.setTension(
             engine.state.phase === 'PLAYING' &&
@@ -27084,18 +27274,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
         </div>
       ))}
 
-      {ui.phase === 'COUNTDOWN' && !layout.portrait ? <StartOverlay countdown={ui.countdown} /> : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-emerald-300 [text-shadow:0_6px_0_rgba(0,0,0,0.35),0_0_70px_rgba(52,211,153,0.45)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} hidden={layout.portrait} hint={<StartLegend />} />
 
       {ui.banner ? (
         <div className="pointer-events-none absolute inset-x-0 top-[22%] z-30 flex justify-center px-4">
@@ -27156,9 +27335,12 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
           </button>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -27179,7 +27361,7 @@ export const PLAYER_RADIUS = 0.3;
 /* ---------------------------------------------------------------- Ronde */
 
 export const COUNTDOWN_SECONDS = 3;
-export const GO_FLASH_SECONDS = 0.9;
+/** Durasi teks "GO" kini memakai START_GO_SECONDS (../startSequence) agar sama di semua minigame. */
 /** Lama satu ronde. */
 export const ROUND_SECONDS = 90;
 /** Bila skor tertinggi seri, ronde diperpanjang sekian detik. */
@@ -27382,7 +27564,6 @@ import {
   GOLD_MAX_ON_BOARD,
   GOLD_RADIUS,
   GOLD_VALUE,
-  GO_FLASH_SECONDS,
   INITIAL_BOMBS,
   INITIAL_COINS,
   ITEM_GAP,
@@ -27409,6 +27590,7 @@ import type {
   UiState,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 
@@ -27589,7 +27771,7 @@ export class CoinCollectorEngine {
   private startPlaying(): void {
     const { state } = this;
     state.phase = 'PLAYING';
-    state.goFlash = GO_FLASH_SECONDS;
+    state.goFlash = START_GO_SECONDS;
     this.events.push({ type: 'go' });
 
     this.coinTimer = between(COIN_INTERVAL);
@@ -28826,24 +29008,13 @@ export class CoinCollectorRenderer {
 import { Bomb, Coins, Star } from 'lucide-react';
 import { COIN_VALUE, BOMB_PENALTY, GOLD_VALUE } from './config';
 
-interface StartOverlayProps {
-  countdown: number;
-}
-
 /**
- * Layar sebelum game dimulai (gaya minigame 1 & 2): hitung mundur besar,
- * ditambah kartu ringkas arti tiap objek. Tidak ada pengaturan apa pun.
+ * Kartu ringkas arti tiap objek, ditampilkan di bawah angka hitung mundur.
+ * Angka 3-2-1-GO sendiri digambar oleh ../StartCountdown (sama untuk semua minigame).
  */
-export function StartOverlay({ countdown }: StartOverlayProps) {
-  const number = Math.max(1, Math.ceil(countdown));
+export function StartLegend() {
   return (
-    <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[radial-gradient(circle_at_center,rgba(0,0,0,0.38),transparent_64%)]">
-      <span
-        key={number}
-        className="animate-countdown-pop font-display text-[clamp(5rem,22vw,10rem)] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-      >
-        {number}
-      </span>
+    <>
       <div className="flex items-center gap-2 rounded-full border border-white/[0.14] bg-lava-950/70 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.1em] text-ash-100 backdrop-blur-md sm:text-xs">
         <span className="flex items-center gap-1 text-amber-300">
           <Coins size={14} aria-hidden /> +{COIN_VALUE}
@@ -28857,7 +29028,7 @@ export function StartOverlay({ countdown }: StartOverlayProps) {
           <Bomb size={14} aria-hidden /> −{BOMB_PENALTY}
         </span>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -29277,7 +29448,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 ${className}`}
+      className={`vjoy shrink-0 ${className}`}
       style={{
         width: size,
         height: size,
@@ -29372,6 +29543,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 
@@ -30056,6 +30229,7 @@ import type {
   TrackArrow,
   Vec2,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const WORLD_WIDTH = 17.6;
 export const WORLD_HEIGHT = 10.8;
@@ -30699,7 +30873,7 @@ export class IceDriftEngine {
       this.updateParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.9;
+        this.state.goFlash = START_GO_SECONDS;
         this.pendingEvents.push({ type: 'go' });
       }
       return this.pendingEvents;
@@ -31394,7 +31568,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import { IceDriftAudio } from './audio';
 import { createDefaultMoves, IceDriftEngine } from './engine';
 import { IceDriftRenderer } from './render';
@@ -31408,6 +31582,9 @@ import type {
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:ice-drift';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -31498,7 +31675,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   // Ukuran lama: hanya dipakai untuk menghitung sirkuit agar ukuran sirkuit tetap seperti semula.
   const baseStick = isPhone
     ? Math.round(clamp(shortSide * 0.3, 102, 134))
-    : Math.round(clamp(shortSide * 0.22, 128, 176));
+    : Math.round(clamp(shortSide * 0.22, 128, 176) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const margin = compact ? 6 : 10;
   const corner = stickCornerOffset(width, height, stickSize);
@@ -31723,7 +31900,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
     };
   }, []);
 
-  // Optional keyboard fallback on desktop/laptop (WASD for P1, Arrow keys for P2).
+  // Optional keyboard fallback on desktop/laptop (P1 WASD, P2 panah, P3 TFGH, P4 IJKL).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       keysPressedRef.current.add(e.key.toLowerCase());
@@ -31846,17 +32023,18 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
       };
 
       if (keys.size > 0) {
-        if (combined['player-1'].x === 0 && combined['player-1'].y === 0) {
-          const kx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-          const ky = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+        const sets: Array<[PlayerId, string, string, string, string]> = [
+          ['player-1', 'w', 'a', 's', 'd'],
+          ['player-2', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'],
+          ['player-3', 't', 'f', 'g', 'h'],
+          ['player-4', 'i', 'j', 'k', 'l'],
+        ];
+        for (const [id, up, left, down, right] of sets) {
+          if (combined[id].x !== 0 || combined[id].y !== 0) continue;
+          const kx = (keys.has(right) ? 1 : 0) - (keys.has(left) ? 1 : 0);
+          const ky = (keys.has(down) ? 1 : 0) - (keys.has(up) ? 1 : 0);
           const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-1'] = { x: kx / mag, y: ky / mag };
-        }
-        if (combined['player-2'].x === 0 && combined['player-2'].y === 0) {
-          const kx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
-          const ky = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
-          const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-2'] = { x: kx / mag, y: ky / mag };
+          if (mag > 0) combined[id] = { x: kx / mag, y: ky / mag };
         }
       }
 
@@ -31904,7 +32082,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
 
       const driven = buildCombinedMoves();
       botRef.current?.(engine.state, driven, delta);
-      const events = engine.update(delta, { moves: driven });
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       for (const event of events) {
         playEvent(event);
       }
@@ -31946,9 +32124,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
     };
   }, [engine, renderer]);
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const winner = ui.winnerId
     ? ui.players.find((player) => player.id === ui.winnerId) ?? null
     : null;
@@ -32004,7 +32180,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
                 accent={player.deepColor}
                 outline={player.outline}
                 size={layout.stickSize}
-                disabled={!isPlaying}
+                disabled={!controlsActive(ui.phase)}
                 ariaLabel={`Kontrol gerak ${player.name}`}
               />
             </div>
@@ -32052,29 +32228,7 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
         );
       })}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(2,18,54,0.38),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(4rem,22vmin,10rem)] font-extrabold leading-none tracking-[-0.06em] text-white [text-shadow:0_8px_0_rgba(2,20,64,0.55),0_0_70px_rgba(56,189,248,0.55)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(3.4rem,18vmin,8.5rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-amber-300 [text-shadow:0_6px_0_rgba(2,20,64,0.55),0_0_70px_rgba(251,191,36,0.55)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
@@ -32212,9 +32366,12 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -34521,7 +34678,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -34609,6 +34766,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 
@@ -35315,6 +35474,7 @@ import type {
   PowerUpItem,
   PowerUpKind,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const GRID_COLS = 110;
 export const GRID_ROWS = 60;
@@ -35544,7 +35704,7 @@ export class NeonTerritoryEngine {
       this.updateParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.9;
+        this.state.goFlash = START_GO_SECONDS;
         this.pendingEvents.push({ type: 'go' });
       }
       return this.pendingEvents;
@@ -36583,7 +36743,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import { NeonTerritoryAudio } from './audio';
 import { createDefaultMoves, NeonTerritoryEngine } from './engine';
 import { NeonTerritoryRenderer } from './render';
@@ -36597,6 +36757,9 @@ import type {
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:neon-territory';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -36668,10 +36831,10 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 124));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 124) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = 14;
+  const stickGap = Math.round(14 * stageScale(width, height));
   const boardInsets = portrait
     ? {
         top: safe.top + baseStick + stickGap + 30,
@@ -36894,7 +37057,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
     };
   }, []);
 
-  // Desktop keyboard fallback (WASD for P1, Arrow keys for P2)
+  // Desktop keyboard fallback (P1 WASD, P2 panah, P3 TFGH, P4 IJKL)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       keysPressedRef.current.add(e.key.toLowerCase());
@@ -37016,17 +37179,18 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
       };
 
       if (keys.size > 0) {
-        if (combined['player-1'].x === 0 && combined['player-1'].y === 0) {
-          const kx = (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0);
-          const ky = (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0);
+        const sets: Array<[PlayerId, string, string, string, string]> = [
+          ['player-1', 'w', 'a', 's', 'd'],
+          ['player-2', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'],
+          ['player-3', 't', 'f', 'g', 'h'],
+          ['player-4', 'i', 'j', 'k', 'l'],
+        ];
+        for (const [id, up, left, down, right] of sets) {
+          if (combined[id].x !== 0 || combined[id].y !== 0) continue;
+          const kx = (keys.has(right) ? 1 : 0) - (keys.has(left) ? 1 : 0);
+          const ky = (keys.has(down) ? 1 : 0) - (keys.has(up) ? 1 : 0);
           const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-1'] = { x: kx / mag, y: ky / mag };
-        }
-        if (combined['player-2'].x === 0 && combined['player-2'].y === 0) {
-          const kx = (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0);
-          const ky = (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0);
-          const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined['player-2'] = { x: kx / mag, y: ky / mag };
+          if (mag > 0) combined[id] = { x: kx / mag, y: ky / mag };
         }
       }
 
@@ -37080,7 +37244,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
 
       const driven = buildCombinedMoves();
       botRef.current?.(engine.state, driven, delta);
-      const events = engine.update(delta, { moves: driven });
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       for (const event of events) {
         playEvent(event);
       }
@@ -37132,7 +37296,6 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
 
   const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const urgentTime = isPlaying && ui.timeLeft <= 10;
   const winner = ui.winnerId
     ? ui.players.find((player) => player.id === ui.winnerId) ?? null
@@ -37216,36 +37379,14 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
               accent={player.deepColor}
               outline={player.outline}
               size={layout.stickSize}
-              disabled={!isPlaying || player.respawning}
+              disabled={!controlsActive(ui.phase) || player.respawning}
               ariaLabel={`Kontrol gerak ${player.name}`}
             />
           </div>
         );
       })}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(14,6,42,0.45),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(5.5rem,24vw,11rem)] font-extrabold leading-none tracking-[-0.06em] text-white [text-shadow:0_8px_0_rgba(12,4,36,0.65),0_0_70px_rgba(255,46,136,0.65)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(4.5rem,20vw,9rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-lime-300 [text-shadow:0_6px_0_rgba(12,32,8,0.65),0_0_70px_rgba(163,230,53,0.6)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
@@ -37385,9 +37526,12 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -40028,7 +40172,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -40116,6 +40260,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 
@@ -40644,6 +40790,7 @@ export function Confetti({ colors = DEFAULT_COLORS, pieces = 64 }: ConfettiProps
 
 
 ===== \minigame\minigame-12-lari-maut\config.ts =====
+import type { StartPolicy } from '../startSequence';
 import type { PlayerId } from './types';
 
 /** Angka keseimbangan Lari Maut. Satuan: piksel dunia (tinggi jalur = WORLD_H). */
@@ -40701,6 +40848,12 @@ export const COUNTDOWN_SECONDS = 3;
 export const START_LINE_X = 10 * PIXELS_PER_METER;
 /** Selama hitung mundur pemain bebas berjalan, mentok di garis 10 m. */
 export const COUNTDOWN_MAX_X = START_LINE_X - PLAYER_RADIUS;
+/**
+ * Pengecualian start untuk "Lari dari Raksasa": pada "3", "2", "1" karakter sudah boleh digerakkan
+ * ke mana saja, tetapi tidak boleh melewati garis 10 m (COUNTDOWN_MAX_X). Setelah "GO" batas
+ * ini dilepas. Semua minigame lain memakai 'locked'.
+ */
+export const START_POLICY: StartPolicy = 'free-until-line';
 /** Posisi awal pemain (dari tepi kiri kamera) di area start. */
 export const SPAWN_AHEAD = 256;
 export const FIRST_OBSTACLE_AHEAD = START_LINE_X;
@@ -40842,12 +40995,14 @@ import type {
 } from './types';
 import {
   CAMERA_LEAD, CAMERA_MAX_SPEED, CAMERA_MIN_FACTOR, CATCHUP_FULL_BEHIND, CATCHUP_MAX_BONUS,
-  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, FIRST_OBSTACLE_AHEAD, GRACE_MS,
+  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, START_POLICY, FIRST_OBSTACLE_AHEAD, GRACE_MS,
   LEFT_EDGE_MARGIN, MONSTER_FOLLOW_Y, MONSTER_HALF_H, MONSTER_OFFSET, MONSTER_REACH, PIXELS_PER_METER,
   PLAYER_BLUEPRINTS, PLAYER_RADIUS, PLAYER_SPEED, SPAWN_AHEAD, SPAWN_STAGGER, TRACK_BOTTOM, TRACK_TOP, WORLD_H,
   monsterSpeedAt,
 } from './config';
 import type { PlayerBlueprint } from './config';
+import { clampStartX } from '../startSequence';
+import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -41014,7 +41169,7 @@ export class RunEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = 0.8;
+        state.goFlash = START_GO_SECONDS;
         state.monster.roar = 0.9;
         this.events.push({ type: 'go' });
       }
@@ -41080,7 +41235,8 @@ export class RunEngine {
 
       player.y = clamp(player.y, TRACK_TOP + PLAYER_RADIUS, TRACK_BOTTOM - PLAYER_RADIUS);
       const screenRight = state.cameraX + viewW - PLAYER_RADIUS - 6;
-      player.x = Math.min(player.x, countdown ? Math.min(screenRight, COUNTDOWN_MAX_X) : screenRight);
+      // Garis 10 m hanya membatasi selama hitung mundur (START_POLICY); setelah "GO" tidak ada batas ini.
+      player.x = clampStartX(Math.min(player.x, screenRight), state.phase, START_POLICY, COUNTDOWN_MAX_X);
       if (countdown) player.x = Math.max(player.x, state.cameraX + PLAYER_RADIUS + 6);
 
       let bumped = false;
@@ -41608,6 +41764,9 @@ import { useNavigate } from 'react-router-dom';
 import { Footprints } from 'lucide-react';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown, StartHint } from '../StartCountdown';
+import { gateMoves } from '../startSequence';
+import { START_POLICY } from './config';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -41619,6 +41778,7 @@ import { RunEngine } from './engine';
 import { RunRenderer, viewMetrics } from './render';
 import { computeLayout, controlPosition } from './viewport';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 type Overlay = 'none' | 'pause';
 
@@ -41847,7 +42007,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
       if (overlayRef.current === 'none' && !activeLayout.portrait) {
         const { viewW } = viewMetrics(width, height, activeLayout.boardInsets);
         botRef.current?.(engine.state, sticksRef.current, dt);
-        for (const event of engine.update(dt, buildMoves(), viewW)) play(event);
+        for (const event of engine.update(dt, gateMoves(engine.state.phase, START_POLICY, buildMoves()), viewW)) play(event);
         // Musik makin cepat seiring jarak tempuh.
         audioRef.current?.setIntensity(engine.state.cameraX / 200);
       }
@@ -41874,8 +42034,6 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [engine, renderer]);
-
-  const countdown = Math.max(1, Math.ceil(ui.countdown));
 
   return (
     <main
@@ -41934,27 +42092,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
 
       {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-2">
-          <span
-            key={countdown}
-            className="animate-countdown-pop font-display text-[9rem] font-extrabold leading-none tracking-[-0.06em] text-ash-100 [text-shadow:0_8px_0_rgba(0,0,0,0.35),0_0_70px_rgba(255,122,47,0.35)]"
-          >
-            {countdown}
-          </span>
-          <p className="rounded-full bg-black/45 px-4 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-ash-200">
-            Lari ke kanan! Jangan sampai diterkam
-          </p>
-        </div>
-      ) : null}
-
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-          <span className="animate-countdown-pop font-display text-[7rem] font-extrabold uppercase leading-none text-ember-300 [text-shadow:0_8px_0_rgba(0,0,0,0.35)]">
-            Lari!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} hint={<StartHint>Boleh bergerak sampai garis 10 m</StartHint>} />
 
       {overlay === 'pause' ? (
         <PauseMenu
@@ -41982,9 +42120,12 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -42837,7 +42978,7 @@ export function VirtualJoystick({
 
   return (
     <div
-      className={`shrink-0 transition-opacity duration-150 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${className}`}
       style={{
         width: size,
         height: size,
@@ -42925,6 +43066,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 
@@ -43629,6 +43772,7 @@ import type {
   Vec2,
   WallRect,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const MAP_WIDTH = 20;
 export const MAP_HEIGHT = 14;
@@ -44099,7 +44243,7 @@ export class PrisonEscapeEngine {
       this.updateParticlesAndDecals(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.85;
+        this.state.goFlash = START_GO_SECONDS;
         this.state.rematch = null;
         this.pendingEvents.push({ type: 'go' });
       }
@@ -45622,9 +45766,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { stickCornerOffset, scaleStick } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, scaleStick, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { PrisonEscapeAudio } from './audio';
 import { createDefaultMoves, PrisonEscapeEngine } from './engine';
 import { PrisonEscapeRenderer } from './render';
@@ -45638,6 +45784,7 @@ import type {
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:prison-escape';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -45733,7 +45880,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const portrait = height > width;
   const shortSide = Math.min(width, height);
 
-  const stickSize = scaleStick(Math.round(clamp(shortSide * 0.21, 70, 128)));
+  const stickSize = scaleStick(Math.round(clamp(shortSide * 0.21, 70, 128) * stageScale(width, height)));
   const corner = stickCornerOffset(width, height, stickSize);
 
   const boardInsets: SafeInsets = portrait
@@ -46139,7 +46286,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
 
       const driven = buildCombinedMoves();
       botRef.current?.(engine.state, driven, delta);
-      const events = engine.update(delta, { moves: driven });
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       for (const event of events) {
         playEvent(event);
       }
@@ -46191,9 +46338,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     };
   }, [engine, renderer]);
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const winner = ui.winnerId
     ? ui.players.find((player) => player.id === ui.winnerId) ?? null
     : null;
@@ -46252,7 +46397,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
               accent={player.deepColor}
               outline={player.outline}
               size={layout.stickSize}
-              disabled={!isPlaying}
+              disabled={!controlsActive(ui.phase)}
               ariaLabel={`Kontrol gerak ${player.name}`}
             />
           </div>
@@ -46264,29 +46409,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
         <RematchBanner names={ui.rematch} />
       ) : null}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(5,12,26,0.42),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-countdown-pop font-display text-[clamp(4rem,22vmin,10rem)] font-extrabold leading-none tracking-[-0.06em] text-white [text-shadow:0_8px_0_rgba(4,10,24,0.65),0_0_70px_rgba(250,204,21,0.45)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-countdown-pop font-display text-[clamp(3.4rem,18vmin,8.5rem)] font-extrabold uppercase leading-none tracking-[-0.04em] text-amber-300 [text-shadow:0_6px_0_rgba(4,10,24,0.65),0_0_70px_rgba(251,191,36,0.55)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
@@ -46435,9 +46558,12 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -50198,7 +50324,7 @@ export function VirtualJoystick({
   };
 
   return (
-    <div className={`shrink-0 ${className}`} style={{ width: size, height: size }}>
+    <div className={`vjoy shrink-0 ${className}`} style={{ width: size, height: size }}>
       <div
         ref={baseRef}
         role="group"
@@ -50305,6 +50431,8 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 
 
 
@@ -50683,6 +50811,7 @@ import type {
   HungryHipposUiState,
   ParticleKind,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const POND_RADIUS = 5.0;
 export const ROUND_DURATION = 45;
@@ -50819,14 +50948,13 @@ export class HungryHipposEngine {
 
   startMatch(): void {
     this.resetCounters();
-    this.state = this.createInitialState('PLAYING');
-    this.state.goFlash = 0.9;
+    // Mulai dari INTRO selalu lewat hitung mundur 3-2-1-GO (sama seperti minigame lain).
+    this.state = this.createInitialState('COUNTDOWN');
   }
 
   restart(): void {
     this.resetCounters();
-    this.state = this.createInitialState('PLAYING');
-    this.state.goFlash = 0.9;
+    this.state = this.createInitialState('COUNTDOWN');
   }
 
   pause(): void {
@@ -50903,7 +51031,7 @@ export class HungryHipposEngine {
       this.updatePopupsAndParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.85;
+        this.state.goFlash = START_GO_SECONDS;
         this.pendingEvents.push({ type: 'go' });
       }
       return this.pendingEvents;
@@ -51678,7 +51806,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
+import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { HungryHipposAudio } from './audio';
 import { HungryHipposEngine } from './engine';
@@ -51690,6 +51818,7 @@ import type {
   HungryHipposUiState,
 } from './types';
 import { useBotDriver } from '../../src/bot/useBot';
+import { StartCountdown } from '../StartCountdown';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:hungry-hippos';
 
@@ -51781,7 +51910,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const height = measuredH && measuredH > 0 ? measuredH : stage.height;
   const safe = toStageInsets(readSafeArea());
   const shortEdge = Math.min(width, height);
-  const buttonSize = scaleStick(clamp(Math.round(shortEdge * 0.19), 74, 118));
+  const buttonSize = scaleStick(Math.round(clamp(Math.round(shortEdge * 0.19), 74, 118) * stageScale(width, height)));
   const corner = stickCornerOffset(width, height, buttonSize);
 
   return {
@@ -52108,7 +52237,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     unlockAudio();
     audioRef.current?.setFrenzy(false);
     engine.startMatch();
-    audioRef.current?.playGo();
     if (volumeRef.current > 0) {
       audioRef.current?.startMusic();
     }
@@ -52138,7 +52266,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     audioRef.current?.stopMusic();
     audioRef.current?.setFrenzy(false);
     engine.restart();
-    audioRef.current?.playGo();
     if (volumeRef.current > 0) {
       audioRef.current?.startMusic();
     }
@@ -52175,7 +52302,6 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
 
   const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const secondsLeft = Math.max(0, Math.ceil(ui.timeLeft));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
@@ -52389,29 +52515,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
         </div>
       ) : null}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(5,24,34,0.48),transparent_64%)]">
-          <span
-            key={countdownNumber}
-            className="animate-hippo-pop text-[clamp(4rem,22vmin,9.5rem)] font-black leading-none tracking-tighter text-white [text-shadow:0_8px_0_rgba(4,16,28,0.7),0_0_60px_rgba(34,211,238,0.55)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-hippo-pop text-[clamp(3.6rem,20vmin,9rem)] font-black uppercase leading-none tracking-tight text-emerald-300 [text-shadow:0_8px_0_rgba(4,24,18,0.75),0_0_70px_rgba(52,211,153,0.7)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Center Round Green "MULAI" Button before game starts */}
       {ui.phase === 'INTRO' ? (
@@ -52597,6 +52701,8 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     </main>
   );
 }
+
+
 
 
 
@@ -54553,6 +54659,7 @@ import type {
   Vec2,
   WallId,
 } from './types';
+import { START_GO_SECONDS } from '../startSequence';
 
 export const OCT_HALF_W = 6.2;
 export const OCT_HALF_H = 4.5;
@@ -54851,7 +54958,7 @@ export class GangsingArenaEngine {
       this.updateParticles(dt);
       if (this.state.countdown <= 0) {
         this.state.phase = 'PLAYING';
-        this.state.goFlash = 0.85;
+        this.state.goFlash = START_GO_SECONDS;
         this.state.rematch = null;
         this.pendingEvents.push({ type: 'go' });
       }
@@ -55562,9 +55669,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { scaleStick, stickCornerOffset } from '../../src/utils/joystickLayout';
+import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
 import { GangsingArenaAudio } from './audio';
 import { GangsingArenaEngine, createDefaultMoves } from './engine';
 import { GangsingArenaRenderer } from './render';
@@ -55578,6 +55687,7 @@ import type {
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:gangsing-arena';
 const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
@@ -55678,7 +55788,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const height = measuredH && measuredH > 0 ? measuredH : stage.height;
   const safe = toStageInsets(readSafeArea());
   const shortEdge = Math.min(width, height);
-  const stickSize = scaleStick(clamp(Math.round(shortEdge * 0.24), 90, 148));
+  const stickSize = scaleStick(Math.round(clamp(Math.round(shortEdge * 0.24), 90, 148) * stageScale(width, height)));
   const corner = stickCornerOffset(width, height, stickSize);
 
   const sideReserve =
@@ -56014,7 +56124,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
       const driven = buildCombinedMoves();
       botRef.current?.(engine.state, driven, delta);
-      const events = engine.update(delta, { moves: driven });
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       playEvents(events);
 
       const activeLayout = layoutRef.current;
@@ -56105,9 +56215,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     }
   };
 
-  const isPlaying = ui.phase === 'PLAYING';
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
-  const countdownNumber = Math.max(1, Math.ceil(ui.countdown));
   const winner = ui.winnerId
     ? ui.players.find((p) => p.id === ui.winnerId) ?? null
     : null;
@@ -56278,7 +56386,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
               deepColor={player.deepColor}
               lightColor={player.lightColor}
               size={layout.stickSize}
-              disabled={!isPlaying || !player.alive}
+              disabled={!controlsActive(ui.phase) || !player.alive}
               ariaLabel={`Kontrol gangsing ${player.name}`}
             />
           </div>
@@ -56290,29 +56398,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         <RematchBanner names={ui.rematch} />
       ) : null}
 
-      {/* 3.. 2.. 1.. Countdown Overlay */}
-      {ui.phase === 'COUNTDOWN' ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-[radial-gradient(circle_at_center,rgba(12,8,46,0.45),transparent_62%)]">
-          <span
-            key={countdownNumber}
-            className="animate-gangsing-pop text-[clamp(4rem,22vmin,9.5rem)] font-black leading-none tracking-tighter text-white [text-shadow:0_8px_0_rgba(6,4,28,0.75),0_0_65px_rgba(56,189,248,0.55)]"
-          >
-            {countdownNumber}
-          </span>
-        </div>
-      ) : null}
-
-      {/* GO! Flash Overlay */}
-      {ui.phase === 'PLAYING' && ui.goFlash > 0 ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span
-            key="go"
-            className="animate-gangsing-pop text-[clamp(3.5rem,19vmin,8.5rem)] font-black uppercase leading-none tracking-tight text-amber-300 [text-shadow:0_6px_0_rgba(6,4,28,0.75),0_0_70px_rgba(250,204,21,0.65)]"
-          >
-            GO!
-          </span>
-        </div>
-      ) : null}
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
@@ -56428,9 +56514,12 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
 
 
@@ -58327,7 +58416,7 @@ export function VirtualJoystick({
   const thumbSize = Math.round(size * 0.39);
 
   return (
-    <div className={`shrink-0 ${className}`} style={{ width: size, height: size }}>
+    <div className={`vjoy shrink-0 ${className}`} style={{ width: size, height: size }}>
       <div
         ref={baseRef}
         role="group"
@@ -58455,6 +58544,8 @@ export function VirtualJoystick({
 
 
 
+
+
 ===== \minigame\RematchBanner.tsx =====
 /** Pengumuman seri, dipakai bersama oleh semua minigame. */
 export function RematchBanner({ names }: { names: string[] }) {
@@ -58468,6 +58559,162 @@ export function RematchBanner({ names }: { names: string[] }) {
       </div>
     </div>
   )
+}
+
+
+===== \minigame\StartCountdown.tsx =====
+import type { ReactNode } from 'react';
+import { startLabel } from './startSequence';
+
+interface StartCountdownProps {
+  phase: string;
+  countdown: number;
+  goFlash: number;
+  /** Teks kecil pelengkap di bawah angka (opsional). Tidak mengubah urutan 3-2-1-GO. */
+  hint?: ReactNode;
+  /** Sembunyikan overlay (mis. layar portrait atau dialog terbuka). */
+  hidden?: boolean;
+}
+
+/** CSS sendiri supaya tampilan sama di semua minigame, apa pun tema game-nya. */
+const CSS = `
+@keyframes start-countdown-pop {
+  0% { transform: scale(0.55); opacity: 0; }
+  35% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.start-countdown-label {
+  font-family: 'Bricolage Grotesque', Impact, system-ui, sans-serif;
+  font-size: clamp(4.5rem, 24vmin, 10rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  color: #f4e7d7;
+  text-shadow: 0 8px 0 rgba(0, 0, 0, 0.35), 0 0 70px rgba(255, 122, 47, 0.35);
+  animation: start-countdown-pop 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .start-countdown-label { animation: none; }
+}
+`;
+
+/**
+ * Satu-satunya tampilan start game: "3", "2", "1", "GO".
+ * Warna, ukuran, font, dan animasi sama untuk keempat tahap (tidak ada warna khusus per angka).
+ */
+export function StartCountdown({ phase, countdown, goFlash, hint, hidden }: StartCountdownProps) {
+  const label = hidden ? null : startLabel(phase, countdown, goFlash);
+  if (!label) return null;
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center gap-3"
+      style={{
+        background:
+          phase === 'COUNTDOWN'
+            ? 'radial-gradient(circle at center, rgba(0,0,0,0.32), transparent 62%)'
+            : undefined,
+      }}
+      aria-live="polite"
+    >
+      <style>{CSS}</style>
+      <span key={label} className="start-countdown-label">
+        {label}
+      </span>
+      {hint && phase === 'COUNTDOWN' ? <div>{hint}</div> : null}
+    </div>
+  );
+}
+
+/** Pil teks petunjuk standar untuk prop `hint` (opsional). */
+export function StartHint({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-full bg-black/45 px-4 py-1 text-[11px] font-bold uppercase tracking-[0.16em] text-[#f4e7d7]">
+      {children}
+    </p>
+  );
+}
+
+
+===== \minigame\startSequence.ts =====
+/**
+ * Urutan start game yang dipakai SEMUA minigame (satu-satunya sumber kebenaran).
+ *
+ *   "3" -> "2" -> "1" -> "GO"   (urutan tetap, tidak ada varian per game)
+ *
+ * Modul ini murni logika (tanpa React/DOM) supaya bisa dipakai engine maupun komponen UI:
+ *  - startLabel()     : teks apa yang tampil sekarang (3 / 2 / 1 / GO / tidak ada)
+ *  - gateMoves()      : aturan gerak karakter selama hitung mundur
+ *  - controlsActive() : kapan analog/joystick boleh menerima sentuhan
+ *  - clampStartX()    : batas gerak untuk game yang boleh bergerak saat hitung mundur
+ *
+ * Tampilan teks ada di ./StartCountdown.tsx.
+ */
+
+export const START_STEPS = ['3', '2', '1', 'GO'] as const;
+export type StartLabel = (typeof START_STEPS)[number];
+
+/** Berapa detik teks "GO" ditahan di layar (dipakai engine yang menyetel goFlash). */
+export const START_GO_SECONDS = 0.85;
+
+/**
+ * Aturan gerak karakter selama fase "3", "2", "1":
+ *  - 'locked'          : karakter dikunci total sampai "GO" (semua minigame, kecuali di bawah).
+ *  - 'free-until-line' : karakter boleh digerakkan, tetapi dibatasi garis start
+ *                        (hanya "Lari dari Raksasa": garis 10 m). Pembatasnya dipasang engine
+ *                        lewat clampStartX().
+ */
+export type StartPolicy = 'locked' | 'free-until-line';
+
+/** Fase di mana teks "GO" TIDAK boleh muncul walau goFlash masih tersisa (jeda, selesai, dll). */
+const NO_GO_PHASES: ReadonlySet<string> = new Set([
+  'COUNTDOWN',
+  'PAUSED',
+  'FINISHED',
+  'GAME_OVER',
+  'MENU',
+  'INTRO',
+]);
+
+/** Teks start yang harus tampil: "3"/"2"/"1" saat COUNTDOWN, "GO" sesaat setelahnya, selain itu null. */
+export function startLabel(phase: string, countdown: number, goFlash: number): StartLabel | null {
+  if (phase === 'COUNTDOWN') {
+    const step = Math.min(3, Math.max(1, Math.ceil(countdown)));
+    return String(step) as StartLabel;
+  }
+  if (goFlash > 0 && !NO_GO_PHASES.has(phase)) return 'GO';
+  return null;
+}
+
+/** True selama fase hitung mundur. */
+export const isCountingDown = (phase: string): boolean => phase === 'COUNTDOWN';
+
+/**
+ * Analog/joystick aktif sejak hitung mundur (bukan hanya saat PLAYING). Dengan begitu jari yang
+ * sudah menyentuh analog sebelum "GO" langsung terbaca saat "GO"; tidak perlu angkat lalu sentuh
+ * ulang, dan multi-touch antarpemain tidak saling mengganggu. Yang mengunci gerak adalah
+ * gateMoves()/engine, bukan analognya.
+ */
+export const controlsActive = (phase: string): boolean => phase === 'PLAYING' || phase === 'COUNTDOWN';
+
+type Vec = { x: number; y: number };
+
+/**
+ * Terapkan aturan gerak start pada peta input pemain. Dipanggil tepat sebelum engine.update():
+ *  - COUNTDOWN + 'locked'          -> semua input dinolkan (salinan baru, input asli tak diubah).
+ *  - COUNTDOWN + 'free-until-line' -> input diteruskan apa adanya (engine yang membatasi posisi).
+ *  - fase lain ("GO" dan sesudahnya) -> input diteruskan apa adanya.
+ */
+export function gateMoves<M extends Record<string, Vec>>(phase: string, policy: StartPolicy, moves: M): M {
+  if (phase !== 'COUNTDOWN' || policy !== 'locked') return moves;
+  const locked: Record<string, Vec> = {};
+  for (const id of Object.keys(moves)) locked[id] = { x: 0, y: 0 };
+  return locked as M;
+}
+
+/** Batasi posisi x pemain ke garis start selama hitung mundur; setelah "GO" tidak ada batas tambahan. */
+export function clampStartX(x: number, phase: string, policy: StartPolicy, maxX: number): number {
+  return phase === 'COUNTDOWN' && policy === 'free-until-line' ? Math.min(x, maxX) : x;
 }
 
 
@@ -59963,6 +60210,7 @@ export default function GameDialog({ game, players, onClose }: Props) {
 import { useEffect } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { isStageRotated, useViewportValue } from '../utils/orientation'
+import { installInputMode } from '../utils/inputMode'
 
 const readStage = (): string =>
   isStageRotated() ? `${window.innerWidth}x${window.innerHeight}` : ''
@@ -59973,6 +60221,9 @@ const readStage = (): string =>
  */
 export default function LandscapeStage({ children }: { children: ReactNode }) {
   const rotated = useViewportValue(readStage)
+
+  // Deteksi layar sentuh / keyboard untuk semua minigame.
+  useEffect(() => installInputMode(), [])
 
   // Selama minigame tampil: halaman tidak bisa di-scroll dan layar dicoba dikunci landscape.
   useEffect(() => {
@@ -60007,6 +60258,8 @@ export default function LandscapeStage({ children }: { children: ReactNode }) {
     </div>
   )
 }
+
+
 
 
 ===== \src\components\MiniGameCard.tsx =====
@@ -60248,7 +60501,7 @@ export const miniGames: MiniGame[] = [
     description: 'Tangkap ikan di kolam, bawa ke kandangmu, dan curi ikan lawan. Ikan terbanyak menang!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk bergerak di kolam.',
-      'Dekati ikan untuk menangkapnya. Kamu hanya bisa membawa satu ikan sekali jalan, dan ikan akan kabur kalau kamu terlalu dekat.',
+      'Dekati ikan untuk menangkapnya. Kamu hanya bisa membawa satu ikan sekali jalan. Ikan berlari lebih cepat darimu begitu kamu terlalu dekat, jadi jangan mengejar lurus: potong jalurnya, pojokkan di tepi kolam, atau kepung bersama pemain lain.',
       'Bawa ikan ke kandang di pojokmu untuk mendapat 1 poin.',
       'Kamu boleh masuk ke kandang lawan untuk mencuri ikan yang sudah mereka simpan. Poin lawan berkurang 1.',
       'Ronde berakhir setelah 60 detik atau saat semua ikan sudah disimpan di kandang. Pemain dengan ikan terbanyak menang. Kalau skor sama, dilanjutkan rematch.',
@@ -60406,6 +60659,8 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-15-gangsing-arena/GangsingArenaGame')),
   },
 ]
+
+
 
 
 ===== \src\features\temp-qr\QrCard.tsx =====
@@ -60951,6 +61206,23 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .animate-rise { animation: none; }
+}
+
+
+
+/* ---------- Input hybrid: sentuh + keyboard (lihat src/utils/inputMode.ts) ---------- */
+
+/* Tanpa layar sentuh: analog virtual disembunyikan, petunjuk keyboard tampil. */
+html[data-touch="0"] .vjoy { display: none; }
+/* Dengan layar sentuh (HP, tablet, laptop touchscreen): analog selalu aktif, petunjuk keyboard disembunyikan. */
+html[data-touch="1"] .key-hints { display: none; }
+
+/*
+ * Skala antarmuka untuk layar besar (monitor 1440p/4K, TV). Seluruh HUD, tombol, dan teks memakai
+ * satuan rem, jadi cukup membesarkan ukuran dasar. Sampai tinggi 1080 px tetap 16 px seperti sebelumnya.
+ */
+@media (min-height: 1081px) {
+  html { font-size: calc(16px * min(100vh, 2400px) / 1080); }
 }
 
 
@@ -77631,6 +77903,59 @@ export function supportsPlayers(game: MiniGame, players: number): boolean {
 }
 
 
+===== \src\utils\inputMode.ts =====
+/**
+ * Mode input perangkat (satu sumber kebenaran untuk semua minigame).
+ *
+ *  - `data-touch="1"` di <html>: perangkat punya layar sentuh (HP, tablet, laptop / monitor touchscreen).
+ *     Analog virtual tampil dan berfungsi penuh (multi-touch tiap pemain).
+ *  - `data-touch="0"`: tidak ada layar sentuh. Analog disembunyikan dan petunjuk tombol keyboard tampil.
+ *  - `data-input="touch" | "keyboard" | "mouse"`: perangkat masukan yang terakhir dipakai (untuk gaya saja).
+ *
+ * Analog dan keyboard SELALU sama-sama aktif; yang berubah hanya apa yang ditampilkan. Pemain di laptop
+ * touchscreen bebas memakai jari atau keyboard, bahkan bergantian.
+ */
+
+export const hasTouchSupport = (): boolean => {
+  if (typeof window === 'undefined') return false
+  if (navigator.maxTouchPoints > 0) return true
+  if ('ontouchstart' in window) return true
+  return window.matchMedia?.('(any-pointer: coarse)').matches ?? false
+}
+
+/** Memasang pendeteksi mode input. Mengembalikan fungsi pembersih. */
+export function installInputMode(): () => void {
+  const root = document.documentElement
+  const setTouch = (on: boolean) => {
+    root.dataset.touch = on ? '1' : '0'
+  }
+  setTouch(hasTouchSupport())
+  root.dataset.input = root.dataset.touch === '1' ? 'touch' : 'keyboard'
+
+  // Sentuhan pertama membuktikan layar sentuh ada, walau browser tidak melaporkannya di awal
+  // (sebagian browser TV / Linux). Analog langsung muncul.
+  const onPointer = (event: PointerEvent) => {
+    if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+      setTouch(true)
+      root.dataset.input = 'touch'
+    } else {
+      root.dataset.input = 'mouse'
+    }
+  }
+  const onKey = () => {
+    root.dataset.input = 'keyboard'
+  }
+  window.addEventListener('pointerdown', onPointer, true)
+  window.addEventListener('keydown', onKey, true)
+  return () => {
+    window.removeEventListener('pointerdown', onPointer, true)
+    window.removeEventListener('keydown', onKey, true)
+    delete root.dataset.touch
+    delete root.dataset.input
+  }
+}
+
+
 ===== \src\utils\joystickLayout.ts =====
 /**
  * Pengaturan analog (joystick) yang dipakai SEMUA minigame.
@@ -77657,11 +77982,20 @@ export const stickCornerOffset = (
 ): { x: number; y: number } => {
   const maxY = (stageHeight - stickSize * 2 - 16) / 2
   const maxX = stageWidth / 2 - stickSize - 24
+  const base = STICK_CORNER_OFFSET * stageScale(stageWidth, stageHeight)
   return {
-    x: Math.round(Math.max(8, Math.min(STICK_CORNER_OFFSET, maxX))),
-    y: Math.round(Math.max(8, Math.min(STICK_CORNER_OFFSET, maxY))),
+    x: Math.round(Math.max(8, Math.min(base, maxX))),
+    y: Math.round(Math.max(8, Math.min(base, maxY))),
   }
 }
+
+/**
+ * Faktor skala untuk layar besar (monitor 1440p/4K, TV). 1 sampai tinggi sisi pendek 1080 px (tampilan
+ * lama tidak berubah), lalu naik sebanding. Dipakai untuk ukuran analog, jarak pojok, dan ruang HUD.
+ * Nilainya sama dengan faktor yang memperbesar ukuran huruf dasar (rem) di index.css.
+ */
+export const stageScale = (stageWidth: number, stageHeight: number): number =>
+  Math.max(1, Math.min(2.2, Math.min(stageWidth, stageHeight) / 1080))
 
 /** Transparansi analog: sangat tipis tapi tetap terlihat. */
 export const STICK_OPACITY_IDLE = 0.28
@@ -77681,12 +78015,15 @@ export const stickSizeFor = (width: number, height: number): number => {
   const isPhone =
     !portrait &&
     (shortSide <= 520 || (isTouch && shortSide <= 560 && longSide / Math.max(1, shortSide) >= 1.5))
+  const grow = stageScale(width, height)
   return scaleStick(
     isPhone
       ? Math.round(clamp(shortSide * 0.3, 102, 134))
-      : Math.round(clamp(shortSide * 0.22, 128, 176)),
+      : Math.round(clamp(shortSide * 0.22, 128, 176) * grow),
   )
 }
+
+
 
 
 ===== \src\utils\lockViewport.ts =====

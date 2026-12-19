@@ -126,7 +126,7 @@ export const miniGames: MiniGame[] = [
     description: 'Tangkap ikan di kolam, bawa ke kandangmu, dan curi ikan lawan. Ikan terbanyak menang!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk bergerak di kolam.',
-      'Dekati ikan untuk menangkapnya. Kamu hanya bisa membawa satu ikan sekali jalan, dan ikan akan kabur kalau kamu terlalu dekat.',
+      'Dekati ikan untuk menangkapnya. Kamu hanya bisa membawa satu ikan sekali jalan. Ikan berlari lebih cepat darimu begitu kamu terlalu dekat, jadi jangan mengejar lurus: potong jalurnya, pojokkan di tepi kolam, atau kepung bersama pemain lain.',
       'Bawa ikan ke kandang di pojokmu untuk mendapat 1 poin.',
       'Kamu boleh masuk ke kandang lawan untuk mencuri ikan yang sudah mereka simpan. Poin lawan berkurang 1.',
       'Ronde berakhir setelah 60 detik atau saat semua ikan sudah disimpan di kandang. Pemain dengan ikan terbanyak menang. Kalau skor sama, dilanjutkan rematch.',
@@ -284,3 +284,5 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-15-gangsing-arena/GangsingArenaGame')),
   },
 ]
+
+

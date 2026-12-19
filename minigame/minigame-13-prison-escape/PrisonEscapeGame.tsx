@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { stickCornerOffset, scaleStick } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, scaleStick, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
 import { StartCountdown } from '../StartCountdown';
@@ -30,6 +30,7 @@ import type {
 } from './types';
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:prison-escape';
 const PLAYER_IDS: readonly PlayerId[] = [
@@ -125,7 +126,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const portrait = height > width;
   const shortSide = Math.min(width, height);
 
-  const stickSize = scaleStick(Math.round(clamp(shortSide * 0.21, 70, 128)));
+  const stickSize = scaleStick(Math.round(clamp(shortSide * 0.21, 70, 128) * stageScale(width, height)));
   const corner = stickCornerOffset(width, height, stickSize);
 
   const boardInsets: SafeInsets = portrait
@@ -803,7 +804,10 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
           </div>
         </div>
       ) : null}
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
+
+
 
