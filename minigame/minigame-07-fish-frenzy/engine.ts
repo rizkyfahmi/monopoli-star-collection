@@ -4,9 +4,11 @@ import {
   CARRY_MULTIPLIER,
   COUNTDOWN_SECONDS,
   FISH_COUNT,
-  FISH_FLEE_SPEED,
+  FISH_SPEED,
   FISH_RADIUS,
-  FISH_WANDER_SPEED,
+  FISH_RECOVER_SECONDS,
+  FISH_TURN_BURST_SECONDS,
+  FISH_TURN_COOLDOWN_SECONDS,
   FLEE_RADIUS,
   PANIC_SECONDS,
   WALL_MARGIN,
@@ -33,6 +35,8 @@ export class FishEngine {
   private lastCountdown = 0;
   private lastTick = 0;
   private clock = 0;
+  private lastSplashEvent = -1;
+  private readonly playerWater = new Map<PlayerId, boolean>();
   private readonly playerCount: number;
   private readonly rng: () => number;
 
@@ -50,6 +54,8 @@ export class FishEngine {
     this.lastCountdown = 0;
     this.lastTick = 0;
     this.clock = 0;
+    this.lastSplashEvent = -1;
+    this.playerWater.clear();
     const zones: Zone[] = list.map((p) => ({
       playerId: p.id,
       ...zoneCenter(p.id, this.playerCount),
@@ -57,6 +63,7 @@ export class FishEngine {
     }));
     const players: Player[] = list.map((info) => {
       const zone = zones.find((z) => z.playerId === info.id)!;
+      this.playerWater.set(info.id, false);
       return {
         ...info,
         x: zone.x,
@@ -117,9 +124,15 @@ export class FishEngine {
         ty: y,
         retarget: 0,
         panic: 0,
-        mul: 0.85 + this.rng() * 0.3,
+        mul: 0.92 + this.rng() * 0.14,
         stuck: 0,
         slide: this.rng() > 0.5 ? 1 : -1,
+        inWater: true,
+        corner: 0,
+        cornerCooldown: this.rng() * 0.6,
+        recover: 0,
+        flopSpin: 0,
+        flopTimer: 0,
       });
     }
     return fish;
@@ -247,53 +260,141 @@ export class FishEngine {
   }
 
   private clampToArenaOrOwnZone(player: Player): void {
-    player.inWater = false;
-    if (this.insideAnyPen(player.x, player.y, PLAYER_RADIUS)) return;
-    const distance = Math.hypot(player.x, player.y);
-    const limit = ARENA_RADIUS - PLAYER_RADIUS;
-    if (distance > limit && distance > 0.001) {
-      player.x = (player.x / distance) * limit;
-      player.y = (player.y / distance) * limit;
+    const wasInWater = player.inWater;
+    let inWater = false;
+    if (!this.insideAnyPen(player.x, player.y, PLAYER_RADIUS)) {
+      const distance = Math.hypot(player.x, player.y);
+      const limit = ARENA_RADIUS - PLAYER_RADIUS;
+      if (distance > limit && distance > 0.001) {
+        player.x = (player.x / distance) * limit;
+        player.y = (player.y / distance) * limit;
+      }
+      inWater = !this.state.zones.some(
+        (z) => Math.abs(player.x - z.x) <= z.half && Math.abs(player.y - z.y) <= z.half,
+      );
     }
-    player.inWater = !this.state.zones.some(
-      (z) => Math.abs(player.x - z.x) <= z.half && Math.abs(player.y - z.y) <= z.half,
-    );
+    player.inWater = inWater;
+    const previous = this.playerWater.get(player.id) ?? wasInWater;
+    this.playerWater.set(player.id, inWater);
+    if (previous !== inWater) {
+      this.splashAt(player.x, player.y, inWater ? PLAYER_RADIUS * 1.05 : PLAYER_RADIUS * 0.85, inWater);
+    }
+  }
+
+  /** Percikan + riak saat karakter pemain masuk/keluar air. */
+  private splashAt(x: number, y: number, size: number, big: boolean): void {
+    const { state } = this;
+    state.ripples.push({ x, y, age: 0, life: big ? 0.95 : 0.7, size });
+    state.ripples.push({ x, y, age: 0, life: big ? 0.65 : 0.5, size: size * 0.55 });
+    const drops = big ? 8 : 5;
+    for (let i = 0; i < drops; i += 1) {
+      const angle = this.rng() * TAU;
+      const v = (big ? 55 : 35) + this.rng() * 95;
+      const life = 0.28 + this.rng() * 0.32;
+      state.particles.push({
+        x: x + Math.cos(angle) * size * 0.35,
+        y: y + Math.sin(angle) * size * 0.2,
+        vx: Math.cos(angle) * v,
+        vy: Math.sin(angle) * v * 0.65 - 22,
+        life,
+        maxLife: life,
+        size: 1.4 + this.rng() * 2.1,
+        color: '#E6F7FF',
+      });
+    }
+    if (state.phase === 'PLAYING' && this.clock - this.lastSplashEvent > 0.14) {
+      this.lastSplashEvent = this.clock;
+      this.events.push({ type: 'splash' });
+    }
   }
 
   private updateFish(dt: number): void {
     const { state } = this;
     for (const fish of state.fish) {
-      fish.flap += dt * (fish.status === 'free' ? 9 : 16);
+      const flapRate =
+        fish.status === 'free'
+          ? 9
+          : fish.status === 'deposited'
+            ? 25 + 9 * Math.abs(Math.sin(this.clock * 4.2 + fish.id * 1.7))
+            : 16;
+      fish.flap += dt * flapRate;
       fish.lock = Math.max(0, fish.lock - dt);
       if (fish.status === 'carried' && fish.carrier) {
         const carrier = state.players.find((p) => p.id === fish.carrier);
+        fish.inWater = false;
         if (carrier) {
           const attach = PLAYER_RADIUS + FISH_RADIUS - 2;
           fish.x = carrier.x + Math.cos(carrier.facing) * attach;
           fish.y = carrier.y + Math.sin(carrier.facing) * attach;
           fish.angle = carrier.facing;
+          fish.vx = carrier.vx;
+          fish.vy = carrier.vy;
         }
         continue;
       }
 
       if (fish.status === 'deposited' && fish.owner) {
         const zone = state.zones.find((z) => z.playerId === fish.owner);
-        if (zone) {
-          fish.wander += Math.sin(this.clock * 2 + fish.id) * 1.4 * dt;
-          fish.x += Math.cos(fish.wander) * 20 * dt;
-          fish.y += Math.sin(fish.wander) * 20 * dt;
-          const pad = zone.half - FISH_RADIUS - 6;
-          if (fish.x < zone.x - pad) { fish.x = zone.x - pad; fish.wander = 0; }
-          if (fish.x > zone.x + pad) { fish.x = zone.x + pad; fish.wander = Math.PI; }
-          if (fish.y < zone.y - pad) { fish.y = zone.y - pad; fish.wander = Math.PI / 2; }
-          if (fish.y > zone.y + pad) { fish.y = zone.y + pad; fish.wander = -Math.PI / 2; }
-          fish.angle = fish.wander;
-        }
+        if (zone) this.updateDepositedFish(fish, zone, dt);
         continue;
       }
 
       this.swimFree(fish, dt);
     }
+  }
+
+  /**
+   * Ikan di kandang/keramba menggelepar cepat: lompatan & putaran tidak beraturan dan memantul
+   * di dalam pagar, tanpa efek air.
+   */
+  private updateDepositedFish(fish: Fish, zone: Zone, dt: number): void {
+    fish.inWater = false;
+    fish.corner = 0;
+    fish.recover = 0;
+    const pad = zone.half - FISH_RADIUS - 8;
+    fish.flopTimer -= dt;
+    if (fish.flopTimer <= 0) {
+      fish.flopTimer = 0.1 + this.rng() * 0.24;
+      fish.flopSpin = (this.rng() > 0.5 ? 1 : -1) * (6 + this.rng() * 12);
+      const angle = this.rng() * TAU;
+      const kick = 24 + this.rng() * 48;
+      fish.vx = Math.cos(angle) * kick;
+      fish.vy = Math.sin(angle) * kick;
+      fish.flap += 1.4 + this.rng() * 2.6;
+    }
+
+    fish.x += fish.vx * dt;
+    fish.y += fish.vy * dt;
+    const damping = Math.exp(-5.5 * dt);
+    fish.vx *= damping;
+    fish.vy *= damping;
+
+    if (fish.x < zone.x - pad) {
+      fish.x = zone.x - pad;
+      fish.vx = Math.abs(fish.vx) * 0.75 + 8;
+      fish.flopSpin = -fish.flopSpin * (0.85 + this.rng() * 0.4);
+    } else if (fish.x > zone.x + pad) {
+      fish.x = zone.x + pad;
+      fish.vx = -Math.abs(fish.vx) * 0.75 - 8;
+      fish.flopSpin = -fish.flopSpin * (0.85 + this.rng() * 0.4);
+    }
+    if (fish.y < zone.y - pad) {
+      fish.y = zone.y - pad;
+      fish.vy = Math.abs(fish.vy) * 0.75 + 8;
+      fish.flopSpin = fish.flopSpin * (0.85 + this.rng() * 0.4) + (this.rng() - 0.5) * 8;
+    } else if (fish.y > zone.y + pad) {
+      fish.y = zone.y + pad;
+      fish.vy = -Math.abs(fish.vy) * 0.75 - 8;
+      fish.flopSpin = fish.flopSpin * (0.85 + this.rng() * 0.4) + (this.rng() - 0.5) * 8;
+    }
+
+    // Putaran cepat tidak beraturan (kadang berbalik arah).
+    fish.angle =
+      (fish.angle +
+        fish.flopSpin * dt +
+        Math.sin(this.clock * 21 + fish.id * 2.7) * 2.2 * dt) %
+      TAU;
+    fish.wander = fish.angle;
   }
 
   private nearPen(zones: Zone[], x: number, y: number, margin: number): boolean {
@@ -317,13 +418,32 @@ export class FishEngine {
   }
 
   /**
-   * Ikan berenang bebas ke titik-titik acak. Saat pemain masuk jarak pemicu ikan panik dan
-   * menjauh; di dekat dinding ia menyelinap menyusuri dinding, tidak menempel atau nyangkut.
+   * Ikan berenang bebas ke titik-titik acak. Saat lurus kecepatannya setara karakter (mudah dipotong),
+   * tapi saat menggok/belok mendadak ia dapat burst kecepatan jauh lebih tinggi sehingga sulit ditangkap
+   * kecuali pemain memotong jalur atau menunggu momen ikan menggok/melambat.
+   * Di dekat dinding ia menyelinap menyusuri dinding, tidak menempel atau nyangkut.
    */
+  private startCornerBurst(fish: Fish): void {
+    fish.corner = FISH_TURN_BURST_SECONDS * (0.85 + this.rng() * 0.3);
+    fish.cornerCooldown = FISH_TURN_COOLDOWN_SECONDS;
+    fish.recover = 0;
+  }
+
   private swimFree(fish: Fish, dt: number): void {
     const { state } = this;
+    fish.inWater = true;
     fish.retarget -= dt;
+    const wasPanicking = fish.panic > 0;
     fish.panic = Math.max(0, fish.panic - dt);
+    fish.cornerCooldown = Math.max(0, fish.cornerCooldown - dt);
+    const hadCorner = fish.corner > 0;
+    fish.corner = Math.max(0, fish.corner - dt);
+    if (hadCorner && fish.corner <= 0) {
+      // Baru selesai burst belok: melambat sebentar.
+      fish.recover = FISH_RECOVER_SECONDS;
+    } else if (fish.corner <= 0) {
+      fish.recover = Math.max(0, fish.recover - dt);
+    }
 
     // Pemicu: pemain terlalu dekat.
     let fleeX = 0;
@@ -343,24 +463,50 @@ export class FishEngine {
     const fleeLength = Math.hypot(fleeX, fleeY);
     if (!fleeing && (fish.retarget <= 0 || Math.hypot(fish.tx - fish.x, fish.ty - fish.y) < 26)) this.pickTarget(fish);
 
-    let desiredX: number;
-    let desiredY: number;
+    // Arah target dasar (sebelum burst belok diterapkan).
+    let baseDirX: number;
+    let baseDirY: number;
     if (fleeing) {
-      // Terus menjauh dari arah terakhir pemain; panik hilang perlahan setelah pemain menjauh.
       const length = fleeLength > 0.001 ? fleeLength : 1;
-      const keepX = fleeLength > 0.001 ? fleeX / length : fish.vx / (Math.hypot(fish.vx, fish.vy) || 1);
-      const keepY = fleeLength > 0.001 ? fleeY / length : fish.vy / (Math.hypot(fish.vx, fish.vy) || 1);
-      desiredX = keepX * FISH_FLEE_SPEED * fish.mul;
-      desiredY = keepY * FISH_FLEE_SPEED * fish.mul;
+      baseDirX = fleeLength > 0.001 ? fleeX / length : fish.vx / (Math.hypot(fish.vx, fish.vy) || 1);
+      baseDirY = fleeLength > 0.001 ? fleeY / length : fish.vy / (Math.hypot(fish.vx, fish.vy) || 1);
     } else {
       const dx = fish.tx - fish.x;
       const dy = fish.ty - fish.y;
       const distance = Math.hypot(dx, dy) || 1;
-      const sway = Math.sin(this.clock * 2.2 + fish.id * 1.9) * 0.45;
-      const speed = FISH_WANDER_SPEED * fish.mul * (0.8 + 0.3 * Math.sin(this.clock * 0.9 + fish.id));
-      desiredX = (dx / distance - (dy / distance) * sway) * speed;
-      desiredY = (dy / distance + (dx / distance) * sway) * speed;
+      // Sway kecil agar gerak alami, tapi jangan jadi belokan tajam terus-menerus.
+      const sway = Math.sin(this.clock * 1.6 + fish.id * 1.9) * 0.25;
+      baseDirX = dx / distance - (dy / distance) * sway;
+      baseDirY = dy / distance + (dx / distance) * sway;
     }
+    const baseLen = Math.hypot(baseDirX, baseDirY) || 1;
+    baseDirX /= baseLen;
+    baseDirY /= baseLen;
+
+    // Deteksi menggok: beda sudut besar antara arah sekarang dan arah target memicu corner burst.
+    const curSpeed = Math.hypot(fish.vx, fish.vy);
+    const curDirX = curSpeed > 8 ? fish.vx / curSpeed : baseDirX;
+    const curDirY = curSpeed > 8 ? fish.vy / curSpeed : baseDirY;
+    const dot = clamp(curDirX * baseDirX + curDirY * baseDirY, -1, 1);
+    const turnAngle = Math.acos(dot); // 0 lurus, PI balik arah
+    const newPanic = fleeing && !wasPanicking;
+    if (
+      fish.corner <= 0 &&
+      fish.cornerCooldown <= 0 &&
+      fish.recover <= 0 &&
+      (newPanic || (curSpeed > 20 && turnAngle > 0.55))
+    ) {
+      this.startCornerBurst(fish);
+    }
+    const bursting = fish.corner > 0;
+    const recovering = !bursting && fish.recover > 0;
+
+    // Kecepatan ikan selalu 1,1 x kecepatan pemain (lurus, kabur, maupun menggok).
+    // Saat menggok hanya kelincahannya yang naik (lihat `agility`), bukan kecepatannya.
+    const targetSpeed = FISH_SPEED;
+
+    let desiredX = baseDirX * targetSpeed;
+    let desiredY = baseDirY * targetSpeed;
 
     // Dinding kolam: jangan menempel, geser menyusuri dinding menjauhi pengancam, dan dorong ke dalam.
     const fromCenter = Math.hypot(fish.x, fish.y);
@@ -380,9 +526,9 @@ export class FishEngine {
         const ty = nx;
         const side = Math.abs(fleeX * tx + fleeY * ty) > 0.05 ? Math.sign(fleeX * tx + fleeY * ty) : fish.slide;
         fish.slide = side;
-        const speed = FISH_FLEE_SPEED * fish.mul * 0.95;
-        desiredX += tx * side * speed * depth * 0.9;
-        desiredY += ty * side * speed * depth * 0.9;
+        const slideSpeed = FISH_SPEED * 0.95;
+        desiredX += tx * side * slideSpeed * depth * 0.9;
+        desiredY += ty * side * slideSpeed * depth * 0.9;
       }
       desiredX -= nx * (30 + depth * 80);
       desiredY -= ny * (30 + depth * 80);
@@ -418,12 +564,19 @@ export class FishEngine {
       }
     }
 
-    // Kelincahan: ikan berbelok cepat saat panik, halus saat santai.
-    const blend = Math.min(1, dt * (fleeing ? 11 : 5));
+    // Kelincahan: saat corner burst ikan berbelok sangat tajam, saat lurus/recovery lebih halus.
+    const agility = bursting ? 18 : fleeing ? 8 : recovering ? 3.2 : 4.5;
+    const blend = Math.min(1, dt * agility);
     const beforeX = fish.x;
     const beforeY = fish.y;
     fish.vx += (desiredX - fish.vx) * blend;
     fish.vy += (desiredY - fish.vy) * blend;
+    // Jepit: dorongan dinding/pagar tidak boleh membuat ikan lebih cepat dari 1,1 x pemain.
+    const swimSpeed = Math.hypot(fish.vx, fish.vy);
+    if (swimSpeed > FISH_SPEED) {
+      fish.vx *= FISH_SPEED / swimSpeed;
+      fish.vy *= FISH_SPEED / swimSpeed;
+    }
     fish.x += fish.vx * dt;
     fish.y += fish.vy * dt;
 
@@ -461,17 +614,18 @@ export class FishEngine {
       fish.ty = (this.rng() - 0.5) * 80;
       fish.retarget = 3;
       const len = Math.hypot(fish.x, fish.y) || 1;
-      fish.vx = (-fish.x / len) * FISH_FLEE_SPEED * 1.1;
-      fish.vy = (-fish.y / len) * FISH_FLEE_SPEED * 1.1;
+      fish.vx = (-fish.x / len) * FISH_SPEED;
+      fish.vy = (-fish.y / len) * FISH_SPEED;
       fish.slide = -fish.slide;
       fish.panic = 0;
+      fish.recover = 0;
     }
 
     if (Math.hypot(fish.vx, fish.vy) > 6) {
       let delta = (Math.atan2(fish.vy, fish.vx) - fish.angle) % TAU;
       if (delta > Math.PI) delta -= TAU;
       if (delta < -Math.PI) delta += TAU;
-      fish.angle += delta * Math.min(1, dt * 10);
+      fish.angle += delta * Math.min(1, dt * (bursting ? 17 : 10));
     }
   }
 
@@ -494,6 +648,9 @@ export class FishEngine {
       if (best) {
         fish.status = 'carried';
         fish.carrier = best.id;
+        fish.inWater = false;
+        fish.corner = 0;
+        fish.recover = 0;
         best.carrying = fish.id;
         this.burst(fish.x, fish.y, best.color, 8, 90);
         this.events.push({ type: 'catch' });
@@ -511,6 +668,9 @@ export class FishEngine {
         fish.status = 'carried';
         fish.carrier = player.id;
         fish.owner = null;
+        fish.inWater = false;
+        fish.corner = 0;
+        fish.recover = 0;
         fish.lock = 0.6;
         player.carrying = fish.id;
         this.burst(fish.x, fish.y, victim?.color ?? player.color, 10, 120);
@@ -526,12 +686,24 @@ export class FishEngine {
       if (Math.abs(player.x - zone.x) > zone.half || Math.abs(player.y - zone.y) > zone.half) continue;
       const fish = state.fish.find((f) => f.id === player.carrying);
       if (fish) {
+        const pad = zone.half - FISH_RADIUS - 14;
         fish.status = 'deposited';
         fish.carrier = null;
         fish.owner = player.id;
+        fish.inWater = false;
+        fish.corner = 0;
+        fish.recover = 0;
         fish.lock = 1;
-        fish.x = zone.x;
-        fish.y = zone.y;
+        // Jatuh di dalam kandang lalu langsung menggelepar.
+        fish.x = zone.x + (this.rng() - 0.5) * pad * 1.1;
+        fish.y = zone.y + (this.rng() - 0.5) * pad * 1.1;
+        fish.vx = (this.rng() - 0.5) * 46;
+        fish.vy = (this.rng() - 0.5) * 46;
+        fish.angle = this.rng() * TAU;
+        fish.wander = fish.angle;
+        fish.flap = this.rng() * TAU;
+        fish.flopSpin = (this.rng() > 0.5 ? 1 : -1) * (7 + this.rng() * 10);
+        fish.flopTimer = 0;
       }
       player.carrying = null;
       player.score += 1;
@@ -585,7 +757,8 @@ export class FishEngine {
     if (spawn) this.rippleTimer = 0.13;
     let splashed = false;
     for (const player of state.players) {
-      if (!spawn || !player.inWater || Math.hypot(player.vx, player.vy) < 40) continue;
+      if (!spawn || !player.inWater || Math.hypot(player.vx, player.vy) < 35) continue;
+      // Riak berkala yang mengembang dari badan pemain.
       state.ripples.push({ x: player.x, y: player.y + PLAYER_RADIUS * 0.5, age: 0, life: 1.1, size: PLAYER_RADIUS });
       for (let i = 0; i < 3; i += 1) {
         const angle = this.rng() * TAU;
@@ -615,3 +788,5 @@ export class FishEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+
+

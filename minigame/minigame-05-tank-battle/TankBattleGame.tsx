@@ -27,7 +27,8 @@ import { TankBattleEngine, createDefaultInput } from './engine';
 import { useBotDriver } from '../../src/bot/useBot';
 import { TankBattleRenderer } from './render';
 import type { GameEvent, GameInput, PlayerHudInfo, PlayerId, TankBattleUiState } from './types';
-import { useKeyboardControls } from '../keyboardControls';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
 const VOLUME_STORAGE_KEY = 'tank-battle:volume';
 const MUSIC_STORAGE_KEY = 'tank-battle:music';
@@ -159,6 +160,7 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   const audioRef = useRef<TankBattleAudio | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const inputRef = useRef<GameInput>(createDefaultInput());
+  const controllerRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
   const botPadsRef = useRef<Record<string, { x: number; y: number }>>({});
@@ -218,6 +220,7 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
   }, []);
 
   const resetInput = useCallback(() => {
+    controllerRef.current?.reset();
     for (const id of PLAYER_IDS) inputRef.current.held[id] = false;
     setReleaseToken((token) => token + 1);
   }, []);
@@ -228,25 +231,35 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     void audioRef.current?.unlock();
   }, []);
 
-  const handlePress = useCallback(
+  const handleActionDown = useCallback((playerId: PlayerId) => {
+    inputRef.current.held[playerId] = true;
+  }, []);
+
+  const handleActionUp = useCallback((playerId: PlayerId) => {
+    inputRef.current.held[playerId] = false;
+  }, []);
+
+  const handleActionPress = useCallback(
     (playerId: PlayerId) => {
       unlockAudio();
-      inputRef.current.held[playerId] = true;
       inputRef.current.presses[playerId] += 1;
     },
     [unlockAudio],
   );
 
-  const handleRelease = useCallback((playerId: PlayerId) => {
-    inputRef.current.held[playerId] = false;
-  }, []);
-
-  // Keyboard: satu tombol per pemain (tap = tembak, tahan = maju), seperti tombol aksi di layar.
-  useKeyboardControls({
+  // Keyboard (Spasi/Enter) dan tombol aksi sentuh berbagi satu lapisan input per pemain.
+  // Tahan = maju (held), setiap tekanan baru = tembak (presses), termasuk saat sumber lain ditahan.
+  const input = usePlayerInput({
     enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
     playerCount,
-    onAction: (id, down) => (down ? handlePress(id as PlayerId) : handleRelease(id as PlayerId)),
+    onAction: (id, down) => {
+      if (down) handleActionDown(id as PlayerId);
+      else handleActionUp(id as PlayerId);
+    },
+    onActionPress: (id) => handleActionPress(id as PlayerId),
+    onActivity: unlockAudio,
   });
+  controllerRef.current = input;
 
   const beginMatch = useCallback(() => {
     engine.restart();
@@ -473,8 +486,8 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
         maxAmmo={player.maxAmmo}
         eliminated={!player.alive}
         releaseToken={releaseToken}
-        onPress={() => handlePress(player.id)}
-        onRelease={() => handleRelease(player.id)}
+        onPress={() => controllerRef.current?.setAnalogAction(player.id, true)}
+        onRelease={() => controllerRef.current?.setAnalogAction(player.id, false)}
         ariaLabel={`Tombol tembak dan maju ${player.name}`}
       />
     </div>

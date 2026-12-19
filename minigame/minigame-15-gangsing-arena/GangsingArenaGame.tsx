@@ -30,16 +30,11 @@ import type {
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
 import { KeyHints } from '../KeyHints';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:gangsing-arena';
-const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 
-const PLAYER_IDS: readonly PlayerId[] = [
-  'player-1',
-  'player-2',
-  'player-3',
-  'player-4',
-];
 
 /**
  * Desktop Keyboard Controls:
@@ -48,25 +43,6 @@ const PLAYER_IDS: readonly PlayerId[] = [
  * - P3 Kuning : TFGH
  * - P4 Hijau  : IJKL
  */
-const KEYBOARD_BINDINGS: Record<string, readonly [PlayerId, number, number]> = {
-  KeyW: ['player-1', 0, -1],
-  KeyS: ['player-1', 0, 1],
-  KeyA: ['player-1', -1, 0],
-  KeyD: ['player-1', 1, 0],
-  ArrowUp: ['player-2', 0, -1],
-  ArrowDown: ['player-2', 0, 1],
-  ArrowLeft: ['player-2', -1, 0],
-  ArrowRight: ['player-2', 1, 0],
-  KeyT: ['player-3', 0, -1],
-  KeyG: ['player-3', 0, 1],
-  KeyF: ['player-3', -1, 0],
-  KeyH: ['player-3', 1, 0],
-  KeyI: ['player-4', 0, -1],
-  KeyK: ['player-4', 0, 1],
-  KeyJ: ['player-4', -1, 0],
-  KeyL: ['player-4', 1, 0],
-};
-
 interface SafeInsets {
   top: number;
   right: number;
@@ -217,10 +193,10 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<GangsingArenaAudio | null>(null);
   const audioUnlockedRef = useRef(false);
-  const stickMovesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const inputRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
-  const keysPressedRef = useRef<Set<string>>(new Set());
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -228,10 +204,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
   volumeRef.current = volume;
 
   const resetMoves = useCallback(() => {
-    for (const id of PLAYER_IDS) {
-      stickMovesRef.current[id] = { ...ZERO_VECTOR };
-    }
-    keysPressedRef.current.clear();
+    inputRef.current?.reset();
   }, []);
 
   const unlockAudio = useCallback(() => {
@@ -251,10 +224,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
   const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
     const makeHandler = (id: PlayerId) => (vector: Vec2) => {
-      stickMovesRef.current[id] = vector;
-      if (vector.x !== 0 || vector.y !== 0) {
-        unlockAudio();
-      }
+      inputRef.current?.setAnalog(id, vector);
     };
     return {
       'player-1': makeHandler('player-1'),
@@ -263,6 +233,17 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
       'player-4': makeHandler('player-4'),
     };
   }, [unlockAudio]);
+
+  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  const input = usePlayerInput({
+    enabled: controlsActive(ui.phase),
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  inputRef.current = input;
 
   useEffect(() => {
     const audio = new GangsingArenaAudio(volumeRef.current);
@@ -301,54 +282,29 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [engine, resetMoves]);
 
-  // Desktop Keyboard Listeners
+  // Escape untuk jeda/lanjut (keyboard gerak ditangani lapisan input bersama).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Escape') {
-        if (engine.state.phase === 'PLAYING' || engine.state.phase === 'COUNTDOWN') {
-          event.preventDefault();
-          engine.pause();
-          resetMoves();
-          audioRef.current?.stopMusic();
-          setUi(engine.getUiState());
-        } else if (engine.state.phase === 'PAUSED') {
-          event.preventDefault();
-          engine.resume();
-          const resumed = engine.getUiState();
-          if (volumeRef.current > 0 && resumed.phase === 'PLAYING') {
-            audioRef.current?.startMusic();
-          }
-          setUi(resumed);
-        }
-        return;
-      }
-
-      if (KEYBOARD_BINDINGS[event.code]) {
+      if (event.code !== 'Escape') return;
+      if (engine.state.phase === 'PLAYING' || engine.state.phase === 'COUNTDOWN') {
         event.preventDefault();
-        keysPressedRef.current.add(event.code);
-        unlockAudio();
+        engine.pause();
+        resetMoves();
+        audioRef.current?.stopMusic();
+        setUi(engine.getUiState());
+      } else if (engine.state.phase === 'PAUSED') {
+        event.preventDefault();
+        engine.resume();
+        const resumed = engine.getUiState();
+        if (volumeRef.current > 0 && resumed.phase === 'PLAYING') {
+          audioRef.current?.startMusic();
+        }
+        setUi(resumed);
       }
     };
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (KEYBOARD_BINDINGS[event.code]) {
-        keysPressedRef.current.delete(event.code);
-      }
-    };
-
-    const onBlur = () => {
-      keysPressedRef.current.clear();
-    };
-
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [engine, resetMoves, unlockAudio]);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [engine, resetMoves]);
 
   const playEvents = useCallback((events: readonly GameEvent[]) => {
     if (!audioUnlockedRef.current) return;
@@ -431,40 +387,11 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     let lastUiUpdate = 0;
     let lastUiPhase = engine.state.phase;
 
-    const buildCombinedMoves = (): PlayerMoveMap => {
-      const combined: PlayerMoveMap = {
-        'player-1': { ...stickMovesRef.current['player-1'] },
-        'player-2': { ...stickMovesRef.current['player-2'] },
-        'player-3': { ...stickMovesRef.current['player-3'] },
-        'player-4': { ...stickMovesRef.current['player-4'] },
-      };
-
-      const kb: PlayerMoveMap = createDefaultMoves();
-      for (const code of keysPressedRef.current) {
-        const bind = KEYBOARD_BINDINGS[code];
-        if (!bind) continue;
-        const [pid, dx, dy] = bind;
-        kb[pid].x += dx;
-        kb[pid].y += dy;
-      }
-
-      for (const pid of PLAYER_IDS) {
-        const kx = kb[pid].x;
-        const ky = kb[pid].y;
-        if (kx !== 0 || ky !== 0) {
-          const len = Math.hypot(kx, ky);
-          combined[pid] = { x: kx / len, y: ky / len };
-        }
-      }
-
-      return combined;
-    };
-
     const frame = (now: number) => {
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const driven = buildCombinedMoves();
+      const driven = movesRef.current;
       botRef.current?.(engine.state, driven, delta);
       const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       playEvents(events);

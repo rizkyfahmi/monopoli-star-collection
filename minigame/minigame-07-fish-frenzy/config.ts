@@ -1,6 +1,6 @@
 import type { PlayerId } from './types';
 
-/** Angka keseimbangan Fish Frenzy (aturan sama dengan versi aslinya). Satuan: piksel dunia. */
+/** Angka keseimbangan Fish Frenzy. Satuan: piksel dunia. */
 
 export const ARENA_RADIUS = 250;
 export const ROUND_SECONDS = 60;
@@ -8,10 +8,30 @@ export const FISH_COUNT = 20;
 export const ZONE_HALF = 68;
 export const PLAYER_RADIUS = 18;
 export const FISH_RADIUS = 11;
-export const PLAYER_SPEED = 220;
+/**
+ * Kecepatan standar karakter semua minigame: 1,9 satuan/dtk untuk badan berjari-jari 0,33
+ * (Trap Arena, Petak Retak, Snowball) = sekitar 5,8 jari-jari badan per detik.
+ * Di sini diterjemahkan ke piksel dunia lewat jari-jari badan agar gerak terasa sama.
+ */
+export const STANDARD_SPEED_IN_RADII = 1.9 / 0.33;
+export const PLAYER_SPEED = Math.round(PLAYER_RADIUS * STANDARD_SPEED_IN_RADII);
 export const CARRY_MULTIPLIER = 0.92;
-export const FISH_WANDER_SPEED = 95;
-export const FISH_FLEE_SPEED = 205;
+/**
+ * Kecepatan ikan = 1,1 x kecepatan pemain (pemain 1 -> ikan 1,1), konstan: saat berenang biasa,
+ * kabur, maupun menggok. Engine juga menjepit kecepatan ikan agar tidak pernah melewatinya.
+ */
+export const FISH_SPEED_RATIO = 1.1;
+export const FISH_SPEED = PLAYER_SPEED * FISH_SPEED_RATIO;
+/** Nama lama dipertahankan (alias) agar impor lain tidak rusak; semuanya kini sama dengan FISH_SPEED. */
+export const FISH_BASE_SPEED = FISH_SPEED;
+export const FISH_FLEE_SPEED = FISH_SPEED;
+export const FISH_TURN_BURST_SPEED = FISH_SPEED;
+export const FISH_FLEE_TURN_BURST_SPEED = FISH_SPEED;
+export const FISH_RECOVER_SPEED = FISH_SPEED;
+/** Lama gerak belok tajam, jeda antar-belokan, dan waktu pemulihan (detik). Hanya memengaruhi kelincahan, bukan kecepatan. */
+export const FISH_TURN_BURST_SECONDS = 0.38;
+export const FISH_TURN_COOLDOWN_SECONDS = 1.05;
+export const FISH_RECOVER_SECONDS = 0.42;
 /** Ikan terpicu (panik) bila pemain masuk jarak ini. */
 export const FLEE_RADIUS = 120;
 /** Ikan tetap kabur sebentar setelah pemain menjauh (detik). */
@@ -55,3 +75,5 @@ export const zoneCenter = (playerId: PlayerId, playerCount: number): { x: number
   const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return { x: (left ? -1 : 1) * ARENA_RADIUS * 0.92, y: (top ? -1 : 1) * ARENA_RADIUS * 0.62 };
 };
+
+

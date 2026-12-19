@@ -33,12 +33,12 @@ import {
 } from './engine';
 import { TrapArenaRenderer } from './render';
 import { KeyHints } from '../KeyHints';
-import { useKeyboardControls } from '../keyboardControls';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
 const GRID_SIZE = DEFAULT_GRID_SIZE;
 const DIFFICULTY = 'normal' as const;
 const VOLUME_STORAGE_KEY = 'trap-arena:volume';
-const PLAYER_IDS: readonly PlayerId[] = ['player-1', 'player-2', 'player-3', 'player-4'];
 const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -175,6 +175,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
   const audioRef = useRef<TrapArenaAudio | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createZeroMoves());
+  const controllerRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
   const audioUnlockedRef = useRef(false);
@@ -229,9 +230,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
   }, []);
 
   const resetMoves = useCallback(() => {
-    for (const id of PLAYER_IDS) {
-      movesRef.current[id] = { ...ZERO_VECTOR };
-    }
+    controllerRef.current?.reset();
   }, []);
 
   const unlockAudio = useCallback(() => {
@@ -240,23 +239,20 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     void audioRef.current?.unlock();
   }, []);
 
-  const handleJoystick = useCallback(
-    (playerId: PlayerId, vector: Vec2) => {
-      movesRef.current[playerId] = vector;
-      if (vector.x !== 0 || vector.y !== 0) {
-        unlockAudio();
-      }
-    },
-    [unlockAudio],
-  );
+  const handleJoystick = useCallback((playerId: PlayerId, vector: Vec2) => {
+    controllerRef.current?.setAnalog(playerId, vector);
+  }, []);
 
   // Keyboard (WASD / panah / TFGH / IJKL) berdampingan dengan analog sentuh.
-  useKeyboardControls({
+  const input = usePlayerInput({
     enabled: ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN',
     playerCount,
-    onMove: (id, vector) => handleJoystick(id as PlayerId, vector),
+    onMove: (id, vector) => {
+      movesRef.current[id as PlayerId] = vector;
+    },
     onActivity: unlockAudio,
   });
+  controllerRef.current = input;
 
   const beginRound = useCallback(() => {
     engine.startRound(DIFFICULTY);

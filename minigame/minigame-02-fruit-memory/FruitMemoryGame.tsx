@@ -35,16 +35,11 @@ import {
 import { MemoryArenaRenderer } from './render';
 import { useBotDriver } from '../../src/bot/useBot';
 import { KeyHints } from '../KeyHints';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
 const VOLUME_STORAGE_KEY = 'fruit-memory-arena:volume';
 const HUD_TOP_INSET = 56;
-const PLAYER_IDS: readonly PlayerId[] = [
-  'player-1',
-  'player-2',
-  'player-3',
-  'player-4',
-];
-const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 
 interface SafeInsets {
   top: number;
@@ -169,6 +164,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
   const [renderer] = useState(() => new MemoryArenaRenderer());
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const controllerRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
   const audioRef = useRef<MemoryArenaAudio | null>(null);
@@ -191,21 +187,19 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
   pausedRef.current = paused;
 
   const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
-    const makeHandler = (id: PlayerId) => (vector: Vec2) => {
-      movesRef.current[id] = vector;
+    const make = (id: PlayerId) => (vector: Vec2) => {
+      controllerRef.current?.setAnalog(id, vector);
     };
     return {
-      'player-1': makeHandler('player-1'),
-      'player-2': makeHandler('player-2'),
-      'player-3': makeHandler('player-3'),
-      'player-4': makeHandler('player-4'),
+      'player-1': make('player-1'),
+      'player-2': make('player-2'),
+      'player-3': make('player-3'),
+      'player-4': make('player-4'),
     };
   }, []);
 
   const resetMoves = useCallback(() => {
-    for (const id of PLAYER_IDS) {
-      movesRef.current[id] = { ...ZERO_VECTOR };
-    }
+    controllerRef.current?.reset();
   }, []);
 
   const unlockAudio = useCallback(() => {
@@ -223,6 +217,17 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       .catch(() => undefined);
   }, []);
 
+
+  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  const input = usePlayerInput({
+    enabled: !paused && !layout.portrait,
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  controllerRef.current = input;
   const restart = useCallback(() => {
     const audio = audioRef.current;
     if (audio && audioUnlockedRef.current) audio.playUiClick();

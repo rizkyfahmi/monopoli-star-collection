@@ -28,25 +28,41 @@ import type {
 } from './types';
 import { useBotDriver } from '../../src/bot/useBot';
 import { StartCountdown } from '../StartCountdown';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController, PlayerSlot } from '../input';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:hungry-hippos';
 
-const KEY_TO_HIPPO: Record<string, HippoId> = {
-  // P1 (Left — Orange/Red)
-  KeyA: 'hippo-1',
-  KeyW: 'hippo-1',
-  Space: 'hippo-1',
-  // P2 (Right — Blue)
-  ArrowLeft: 'hippo-2',
-  ArrowUp: 'hippo-2',
-  Enter: 'hippo-2',
-  // P3 (Top — Yellow)
-  KeyT: 'hippo-3',
-  KeyF: 'hippo-3',
-  // P4 (Bottom — Green)
-  KeyI: 'hippo-4',
-  KeyL: 'hippo-4',
-  Slash: 'hippo-4',
+const HIPPO_SLOTS: Record<HippoId, PlayerSlot> = {
+  'hippo-1': 'player-1',
+  'hippo-2': 'player-2',
+  'hippo-3': 'player-3',
+  'hippo-4': 'player-4',
+};
+
+const SLOT_HIPPOS: Record<PlayerSlot, HippoId> = {
+  'player-1': 'hippo-1',
+  'player-2': 'hippo-2',
+  'player-3': 'hippo-3',
+  'player-4': 'hippo-4',
+};
+
+const HIPPO_ACTION_KEYS: Readonly<Record<string, PlayerSlot>> = {
+  // P1
+  KeyA: 'player-1',
+  KeyW: 'player-1',
+  Space: 'player-1',
+  // P2
+  ArrowLeft: 'player-2',
+  ArrowUp: 'player-2',
+  Enter: 'player-2',
+  // P3
+  KeyT: 'player-3',
+  KeyF: 'player-3',
+  // P4
+  KeyI: 'player-4',
+  KeyL: 'player-4',
+  Slash: 'player-4',
 };
 
 const KEY_HINT_LABEL: Record<HippoId, string> = {
@@ -188,6 +204,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
   });
 
   const mainRef = useRef<HTMLElement | null>(null);
+  const controllerRef = useRef<PlayerInputController | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HungryHipposAudio | null>(null);
   const audioUnlockedRef = useRef(false);
@@ -247,51 +264,47 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [engine]);
 
-  // Desktop Keyboard Controls (non-repeating press -> triggers chomp!)
+  // Keyboard / tombol sentuh berbagi satu lapisan input (chomp non-repeat saat PLAYING).
+  const input = usePlayerInput({
+    enabled: ui.phase === 'PLAYING',
+    playerCount: initialPlayers,
+    actionKeys: HIPPO_ACTION_KEYS,
+    onAction: (slot, down) => {
+      const hippoId = SLOT_HIPPOS[slot];
+      setPressedPads((prev) =>
+        prev[hippoId] === down ? prev : { ...prev, [hippoId]: down },
+      );
+    },
+    onActionPress: (slot) => {
+      if (engine.state.phase !== 'PLAYING') return;
+      engine.triggerChomp(SLOT_HIPPOS[slot]);
+    },
+    onActivity: unlockAudio,
+  });
+  controllerRef.current = input;
+
+  // Escape untuk jeda / lanjut.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === 'Escape') {
-        if (engine.state.phase === 'PLAYING' || engine.state.phase === 'COUNTDOWN') {
-          event.preventDefault();
-          engine.pause();
-          audioRef.current?.stopMusic();
-          setUi(engine.getUiState());
-        } else if (engine.state.phase === 'PAUSED') {
-          event.preventDefault();
-          engine.resume();
-          const resumedUi = engine.getUiState();
-          if (volumeRef.current > 0 && resumedUi.phase === 'PLAYING') {
-            audioRef.current?.startMusic();
-          }
-          setUi(resumedUi);
+      if (event.code !== 'Escape') return;
+      if (engine.state.phase === 'PLAYING' || engine.state.phase === 'COUNTDOWN') {
+        event.preventDefault();
+        engine.pause();
+        audioRef.current?.stopMusic();
+        setUi(engine.getUiState());
+      } else if (engine.state.phase === 'PAUSED') {
+        event.preventDefault();
+        engine.resume();
+        const resumedUi = engine.getUiState();
+        if (volumeRef.current > 0 && resumedUi.phase === 'PLAYING') {
+          audioRef.current?.startMusic();
         }
-        return;
+        setUi(resumedUi);
       }
-
-      if (event.repeat) return;
-      const hippoId = KEY_TO_HIPPO[event.code];
-      if (!hippoId) return;
-      if (engine.state.phase !== 'PLAYING') return;
-
-      event.preventDefault();
-      unlockAudio();
-      engine.triggerChomp(hippoId);
-      setPressedPads((prev) => ({ ...prev, [hippoId]: true }));
     };
-
-    const onKeyUp = (event: KeyboardEvent) => {
-      const hippoId = KEY_TO_HIPPO[event.code];
-      if (!hippoId) return;
-      setPressedPads((prev) => (prev[hippoId] ? { ...prev, [hippoId]: false } : prev));
-    };
-
     window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-    };
-  }, [engine, unlockAudio]);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [engine]);
 
   // Main 60 FPS Simulation & Canvas Render Loop
   useEffect(() => {
@@ -500,13 +513,11 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
   const makePadPointerDown =
     (hippoId: HippoId) => (event: ReactPointerEvent<HTMLButtonElement>) => {
       event.preventDefault();
-      unlockAudio();
-      engine.triggerChomp(hippoId);
-      setPressedPads((prev) => ({ ...prev, [hippoId]: true }));
+      controllerRef.current?.setAnalogAction(HIPPO_SLOTS[hippoId], true);
     };
 
   const makePadPointerUp = (hippoId: HippoId) => () => {
-    setPressedPads((prev) => (prev[hippoId] ? { ...prev, [hippoId]: false } : prev));
+    controllerRef.current?.setAnalogAction(HIPPO_SLOTS[hippoId], false);
   };
 
   const isPlaying = ui.phase === 'PLAYING';

@@ -10,7 +10,7 @@ import {
   TICK_FROM_SECONDS,
   VOLUME_STORAGE_KEY,
 } from './config';
-import { CoinCollectorEngine, createDefaultMoves, PLAYER_IDS } from './engine';
+import { CoinCollectorEngine, createDefaultMoves } from './engine';
 import { Hud } from './Hud';
 import { PauseMenu } from './PauseMenu';
 import { CoinCollectorRenderer } from './render';
@@ -24,8 +24,9 @@ import { VirtualJoystick } from './VirtualJoystick';
 import { WinBoard } from './WinBoard';
 import { useBotDriver } from '../../src/bot/useBot';
 import { KeyHints } from '../KeyHints';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
-const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 const DEFAULT_VOLUME = 0.72;
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -79,6 +80,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const controllerRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
   const audioRef = useRef<CoinCollectorAudio | null>(null);
@@ -104,7 +106,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
   /** Satu penangan per analog; pointer tiap analog ditangkap sendiri-sendiri (multi-touch). */
   const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
     const make = (id: PlayerId) => (vector: Vec2) => {
-      movesRef.current[id] = vector;
+      controllerRef.current?.setAnalog(id, vector);
     };
     return {
       'player-1': make('player-1'),
@@ -115,7 +117,7 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
   }, []);
 
   const resetMoves = useCallback(() => {
-    for (const id of PLAYER_IDS) movesRef.current[id] = { ...ZERO_VECTOR };
+    controllerRef.current?.reset();
   }, []);
 
   /* ------------------------------------------------------------ Audio */
@@ -139,6 +141,17 @@ export default function CoinCollectorGame({ players: playerCount }: MiniGameProp
   }, []);
 
   /** AudioContext dibuat sekali dan dilepas bersama halaman. */
+
+  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  const input = usePlayerInput({
+    enabled: !paused && !layout.portrait && ui.phase !== 'FINISHED',
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  controllerRef.current = input;
   useEffect(() => {
     const audio = new CoinCollectorAudio(volumeRef.current, mutedRef.current);
     audioRef.current = audio;

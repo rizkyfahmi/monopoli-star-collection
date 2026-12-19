@@ -31,35 +31,10 @@ import type {
 import { VirtualJoystick } from './VirtualJoystick';
 import { useBotDriver } from '../../src/bot/useBot';
 import { KeyHints } from '../KeyHints';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:prison-escape';
-const PLAYER_IDS: readonly PlayerId[] = [
-  'player-1',
-  'player-2',
-  'player-3',
-  'player-4',
-];
-const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
-
-/** Keyboard fallback for desktop testing: WASD (P1), Arrows (P2), TFGH (P3), IJKL (P4). */
-const KEY_BINDINGS: Readonly<Record<string, readonly [PlayerId, number, number]>> = {
-  KeyW: ['player-1', 0, -1],
-  KeyA: ['player-1', -1, 0],
-  KeyS: ['player-1', 0, 1],
-  KeyD: ['player-1', 1, 0],
-  ArrowUp: ['player-2', 0, -1],
-  ArrowLeft: ['player-2', -1, 0],
-  ArrowDown: ['player-2', 0, 1],
-  ArrowRight: ['player-2', 1, 0],
-  KeyT: ['player-3', 0, -1],
-  KeyF: ['player-3', -1, 0],
-  KeyG: ['player-3', 0, 1],
-  KeyH: ['player-3', 1, 0],
-  KeyI: ['player-4', 0, -1],
-  KeyJ: ['player-4', -1, 0],
-  KeyK: ['player-4', 0, 1],
-  KeyL: ['player-4', 1, 0],
-};
 
 interface SafeInsets {
   top: number;
@@ -197,10 +172,10 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<PrisonEscapeAudio | null>(null);
   const audioUnlockedRef = useRef(false);
-  const stickMovesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const inputRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
-  const keysPressedRef = useRef<Set<string>>(new Set());
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -208,10 +183,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
   volumeRef.current = volume;
 
   const resetMoves = useCallback(() => {
-    for (const id of PLAYER_IDS) {
-      stickMovesRef.current[id] = { ...ZERO_VECTOR };
-    }
-    keysPressedRef.current.clear();
+    inputRef.current?.reset();
   }, []);
 
   const unlockAudio = useCallback(() => {
@@ -231,10 +203,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
 
   const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
     const makeHandler = (id: PlayerId) => (vector: Vec2) => {
-      stickMovesRef.current[id] = vector;
-      if (vector.x !== 0 || vector.y !== 0) {
-        unlockAudio();
-      }
+      inputRef.current?.setAnalog(id, vector);
     };
     return {
       'player-1': makeHandler('player-1'),
@@ -243,6 +212,17 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
       'player-4': makeHandler('player-4'),
     };
   }, [unlockAudio]);
+
+  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  const input = usePlayerInput({
+    enabled: controlsActive(ui.phase),
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  inputRef.current = input;
 
   useEffect(() => {
     const audio = new PrisonEscapeAudio(volumeRef.current);
@@ -324,28 +304,6 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     };
   }, []);
 
-  // Desktop keyboard fallback for human-controlled slots
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (KEY_BINDINGS[event.code]) {
-        keysPressedRef.current.add(event.code);
-        unlockAudio();
-      }
-    };
-    const onKeyUp = (event: KeyboardEvent) => {
-      keysPressedRef.current.delete(event.code);
-    };
-    const onBlur = () => resetMoves();
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [resetMoves, unlockAudio]);
 
   const handlePause = useCallback(() => {
     const phase = engine.state.phase;
@@ -439,45 +397,6 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     window.visualViewport?.addEventListener('resize', resizeCanvas);
     resizeCanvas();
 
-    const buildCombinedMoves = (): PlayerMoveMap => {
-      const keys = keysPressedRef.current;
-      const combined: PlayerMoveMap = {
-        'player-1': { ...stickMovesRef.current['player-1'] },
-        'player-2': { ...stickMovesRef.current['player-2'] },
-        'player-3': { ...stickMovesRef.current['player-3'] },
-        'player-4': { ...stickMovesRef.current['player-4'] },
-      };
-
-      if (keys.size > 0) {
-        const keySums: Record<PlayerId, Vec2> = {
-          'player-1': { x: 0, y: 0 },
-          'player-2': { x: 0, y: 0 },
-          'player-3': { x: 0, y: 0 },
-          'player-4': { x: 0, y: 0 },
-        };
-        for (const code of keys) {
-          const bind = KEY_BINDINGS[code];
-          if (!bind) continue;
-          const [pid, dx, dy] = bind;
-          keySums[pid].x += dx;
-          keySums[pid].y += dy;
-        }
-        for (const pid of PLAYER_IDS) {
-          if (combined[pid].x === 0 && combined[pid].y === 0) {
-            const mag = Math.hypot(keySums[pid].x, keySums[pid].y);
-            if (mag > 0) {
-              combined[pid] = {
-                x: keySums[pid].x / mag,
-                y: keySums[pid].y / mag,
-              };
-            }
-          }
-        }
-      }
-
-      return combined;
-    };
-
     const playEvent = (event: GameEvent) => {
       if (!audioUnlockedRef.current) return;
       const audio = audioRef.current;
@@ -530,7 +449,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const driven = buildCombinedMoves();
+      const driven = movesRef.current;
       botRef.current?.(engine.state, driven, delta);
       const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       for (const event of events) {

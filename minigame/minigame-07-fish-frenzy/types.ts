@@ -61,6 +61,18 @@ export interface Fish {
   stuck: number;
   /** Arah geser di dinding saat dikejar (+1 / -1). */
   slide: number;
+  /** Berenang di air kolam (free); false saat dibawa atau sudah di kandang. */
+  inWater: boolean;
+  /** Sisa waktu burst cornering (detik); >0 berarti sedang melesat saat menggok. */
+  corner: number;
+  /** Jeda sebelum boleh burst lagi (detik). */
+  cornerCooldown: number;
+  /** Sisa waktu melambat setelah burst belok (detik). */
+  recover: number;
+  /** Kecepatan putaran badan saat menggelepar di kandang (rad/dtk, bisa berubah tanda). */
+  flopSpin: number;
+  /** Hitung mundur sampai lompatan / hentakan menggelepar berikutnya. */
+  flopTimer: number;
 }
 
 export interface Ripple {

@@ -1,7 +1,8 @@
-import type { Fish, GameState, Particle, Player, Ripple, Zone } from './types';
+import type { Fish, GameState, Particle, Player, Zone } from './types';
 import { ARENA_RADIUS, FISH_RADIUS, PLAYER_RADIUS, WORLD_H, WORLD_W } from './config';
 import { drawFish } from './drawFish';
-import { WaterEffects } from './waterEffects';
+import { drawStickman } from './drawStickman';
+import { WaterEffects, drawRipples as drawWaterRipples } from './waterEffects';
 import type { SafeInsets } from './viewport';
 
 const TAU = Math.PI * 2;
@@ -34,7 +35,7 @@ const FISH_PALETTES = [
 export class FishRenderer {
   private grass: HTMLCanvasElement | null = null;
   private grassKey = '';
-  /** Riak dan jejak air di sekitar pemain-ikan; hidup di sisi penggambar saja. */
+  /** Riak dan jejak air di sekitar karakter pemain; hidup di sisi penggambar saja. */
   private readonly water = new WaterEffects();
 
   draw(ctx: CanvasRenderingContext2D, state: GameState, options: FrameOptions): void {
@@ -54,20 +55,21 @@ export class FishRenderer {
 
     this.drawBank(ctx);
     this.drawPondFloor(ctx);
+    this.water.update(state.players, time, !reducedMotion);
     // Ikan yang masih bebas berenang di bawah permukaan air.
-    for (const fish of state.fish) if (fish.status === 'free') this.drawFish(ctx, fish, t, state);
+    for (const fish of state.fish) if (fish.status === 'free') this.drawFish(ctx, fish);
     this.drawWater(ctx, t);
     this.drawLilies(ctx, t);
-    this.drawRipples(ctx, state.ripples);
-    this.water.update(state.players, time, !reducedMotion);
     this.water.draw(ctx, state.players);
     for (const zone of state.zones) {
       const owner = state.players.find((p) => p.id === zone.playerId);
       if (owner) this.drawPen(ctx, zone, owner, t);
     }
-    for (const fish of state.fish) if (fish.status === 'deposited') this.drawFish(ctx, fish, t, state);
-    for (const player of state.players) this.drawPlayer(ctx, player, state, t);
-    for (const fish of state.fish) if (fish.status === 'carried') this.drawFish(ctx, fish, t, state);
+    // Riak pemain dari engine digambar setelah kandang agar tetap terlihat di tepi keramba.
+    drawWaterRipples(ctx, state.ripples);
+    for (const fish of state.fish) if (fish.status === 'deposited') this.drawFish(ctx, fish);
+    for (const player of state.players) this.drawPlayer(ctx, player, state, t, reducedMotion);
+    for (const fish of state.fish) if (fish.status === 'carried') this.drawFish(ctx, fish);
     this.drawReeds(ctx, t);
     for (const player of state.players) this.drawScore(ctx, player, state.zones);
     this.drawParticles(ctx, state.particles);
@@ -372,22 +374,6 @@ export class FishRenderer {
     }
   }
 
-  private drawRipples(ctx: CanvasRenderingContext2D, ripples: Ripple[]): void {
-    for (const r of ripples) {
-      const k = r.age / r.life;
-      for (let ring = 0; ring < 2; ring += 1) {
-        const kk = Math.max(0, k - ring * 0.18);
-        if (kk <= 0) continue;
-        const size = r.size * (0.6 + kk * 2.4);
-        ctx.strokeStyle = `rgba(240,252,255,${(1 - kk) * 0.65})`;
-        ctx.lineWidth = 2.2 * (1 - kk) + 0.5;
-        ctx.beginPath();
-        ctx.ellipse(r.x, r.y, size, size * 0.45, 0, 0, TAU);
-        ctx.stroke();
-      }
-    }
-  }
-
   /* ---------- Kandang dari papan kayu ---------- */
 
   private drawPen(ctx: CanvasRenderingContext2D, zone: Zone, owner: Player, time: number): void {
@@ -499,7 +485,7 @@ export class FishRenderer {
    * perut terang, bercak), sirip dada, ekor lebar tembus pandang. Saat di darat badan melengkung
    * kejang-kejang, melompat, dan terbalik memperlihatkan perut.
    */
-  private drawFish(ctx: CanvasRenderingContext2D, fish: Fish, time: number, state: GameState): void {
+  private drawFish(ctx: CanvasRenderingContext2D, fish: Fish): void {
     const flopping = fish.status === 'deposited';
     const carried = fish.status === 'carried';
     const underwater = fish.status === 'free';
@@ -515,12 +501,14 @@ export class FishRenderer {
     let hop = 0;
     let flip = 1;
     if (flopping) {
-      const burst = Math.max(0, Math.sin(flap * 0.45 + fish.id * 1.9));
-      bendAmp = 0.7 + burst * 0.9;
-      bendSpeed = 1.5 + burst * 0.7;
-      angle += Math.sin(flap * 0.38 + fish.id) * 1.4 + Math.sin(flap * 1.7 + fish.id) * 0.18;
-      hop = burst * burst * 9;
-      flip = Math.cos(flap * 0.5 + fish.id * 2.1) > 0 ? 1 : -1;
+      // Klepek-klepek: kepakan cepat, rotasi/getar tak beraturan, lompatan kecil di lantai kandang.
+      const burst = Math.max(0, Math.sin(flap * 0.85 + fish.id * 1.9));
+      const jitter = Math.sin(flap * 2.6 + fish.id * 0.7) * 0.35 + Math.sin(flap * 4.1 + fish.id * 1.3) * 0.18;
+      bendAmp = 0.95 + burst * 1.1;
+      bendSpeed = 2.4 + burst * 1.1;
+      angle += Math.sin(flap * 0.9 + fish.id) * 1.8 + jitter + Math.sin(flap * 2.9 + fish.id * 0.4) * 0.35;
+      hop = burst * burst * 10 + Math.max(0, Math.sin(flap * 1.7 + fish.id)) * 2.5;
+      flip = Math.cos(flap * 1.15 + fish.id * 2.1 + Math.sin(flap * 0.6 + fish.id) * 0.6) > 0 ? 1 : -1;
     } else if (carried) {
       bendAmp = 0.8;
       bendSpeed = 1.6;
@@ -700,67 +688,47 @@ export class FishRenderer {
     ctx.fill();
     ctx.globalAlpha = 1;
     ctx.restore();
-
-    // Efek: percikan air saat menggelepar, gelembung saat berenang.
-    if (flopping && Math.sin(flap * 0.45 + fish.id * 1.9) > 0.55) {
-      ctx.fillStyle = 'rgba(190,232,255,0.9)';
-      for (let i = 0; i < 4; i += 1) {
-        const a = flap * 0.7 + i * 1.7 + fish.id;
-        ctx.beginPath();
-        ctx.arc(fish.x + Math.cos(a) * (10 + i * 2.5), fish.y - lift - 3 + Math.sin(a) * 6 - i * 1.8, 1.4 + (i % 2) * 0.7, 0, TAU);
-        ctx.fill();
-      }
-    } else if (underwater && speed > 120) {
-      // Ikan kabur meninggalkan riak kecil di permukaan.
-      const k = (time * 3 + fish.id * 0.37) % 1;
-      ctx.strokeStyle = `rgba(235,250,255,${0.5 * (1 - k)})`;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.ellipse(fish.x - Math.cos(fish.angle) * 10, fish.y - Math.sin(fish.angle) * 10, 5 + k * 12, (5 + k * 12) * 0.5, 0, 0, TAU);
-      ctx.stroke();
-    } else if (underwater) {
-      const k = (time * 0.7 + fish.id * 0.37) % 1;
-      ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(fish.x + Math.cos(fish.angle) * L * 0.5, fish.y + Math.sin(fish.angle) * L * 0.5 - k * 9, 1.6 + k * 1.4, 0, TAU);
-      ctx.stroke();
-    }
-    void state;
   }
 
-  /* ---------- Pemain berkecimpung di air ---------- */
+  /* ---------- Karakter pemain (stickman dari minigame lain) ---------- */
 
-  private drawPlayer(ctx: CanvasRenderingContext2D, player: Player, state: GameState, time: number): void {
+  private drawPlayer(
+    ctx: CanvasRenderingContext2D,
+    player: Player,
+    state: GameState,
+    time: number,
+    reducedMotion: boolean,
+  ): void {
     const r = PLAYER_RADIUS * 1.05;
     const speed = Math.hypot(player.vx, player.vy);
+    // 0 = diam (sikap siap), 1 = berjalan penuh; di antaranya transisi halus.
+    const motion = Math.min(1, Math.max(0, (speed - 6) / 78));
+    const stride = Math.sin(player.walkPhase);
+
     ctx.save();
-    ctx.translate(player.x, player.y);
-    if (!player.inWater) {
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(0, 3, r * 1.6, r * 0.8, player.facing, 0, TAU);
-      ctx.fill();
-    } else {
-      // Bayangan samar di dasar kolam.
-      ctx.fillStyle = 'rgba(0,30,50,0.22)';
-      ctx.beginPath();
-      ctx.ellipse(3, r * 0.9, r * 1.7, r * 0.7, player.facing, 0, TAU);
-      ctx.fill();
-    }
-    ctx.rotate(player.facing);
-    // Kibasan ekor mengikuti langkah, ditambah goyang pelan saat diam.
-    const flap = player.walkPhase * 1.1 + time * 2.4;
-    drawFish(ctx, player, r, flap, Math.min(1, speed / 60), player.inWater ? 0.92 : 1);
-    ctx.restore();
+    ctx.fillStyle = player.inWater ? 'rgba(0,30,50,0.24)' : 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.arc(player.x + r * 0.14, player.y + r * 0.22, r, 0, TAU);
+    ctx.fill();
 
     if (state.phase === 'FINISHED' && state.result?.winnerId === player.id) {
-      ctx.strokeStyle = '#fde047';
+      const pulse = 0.65 + Math.sin(time * 5.5) * 0.35;
+      ctx.strokeStyle = `rgba(253,224,71,${pulse})`;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(player.x, player.y, r * 1.9, 0, TAU);
       ctx.stroke();
     }
+
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.facing);
+    // Napas sangat halus saat diam, seperti stickman di minigame lain.
+    const breath = reducedMotion
+      ? 1
+      : 1 + Math.sin(time * 2.2 + player.x + player.y) * 0.018 * (1 - motion);
+    ctx.scale(breath, breath);
+    drawStickman(ctx, player, r, stride, 0, motion);
+    ctx.restore();
   }
 
   /* ---------- Skor: papan nama kayu ---------- */

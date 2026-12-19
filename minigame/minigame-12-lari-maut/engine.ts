@@ -3,14 +3,12 @@ import type {
 } from './types';
 import {
   CAMERA_LEAD, CAMERA_MAX_SPEED, CAMERA_MIN_FACTOR, CATCHUP_FULL_BEHIND, CATCHUP_MAX_BONUS,
-  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, START_POLICY, FIRST_OBSTACLE_AHEAD, GRACE_MS,
+  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, FIRST_OBSTACLE_AHEAD, GRACE_MS,
   LEFT_EDGE_MARGIN, MONSTER_FOLLOW_Y, MONSTER_HALF_H, MONSTER_OFFSET, MONSTER_REACH, PIXELS_PER_METER,
   PLAYER_BLUEPRINTS, PLAYER_RADIUS, PLAYER_SPEED, SPAWN_AHEAD, SPAWN_STAGGER, TRACK_BOTTOM, TRACK_TOP, WORLD_H,
   monsterSpeedAt,
 } from './config';
 import type { PlayerBlueprint } from './config';
-import { clampStartX } from '../startSequence';
-import { START_GO_SECONDS } from '../startSequence';
 
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -177,7 +175,7 @@ export class RunEngine {
       }
       if (state.countdown <= 0) {
         state.phase = 'PLAYING';
-        state.goFlash = START_GO_SECONDS;
+        state.goFlash = 0.8;
         state.monster.roar = 0.9;
         this.events.push({ type: 'go' });
       }
@@ -243,8 +241,7 @@ export class RunEngine {
 
       player.y = clamp(player.y, TRACK_TOP + PLAYER_RADIUS, TRACK_BOTTOM - PLAYER_RADIUS);
       const screenRight = state.cameraX + viewW - PLAYER_RADIUS - 6;
-      // Garis 10 m hanya membatasi selama hitung mundur (START_POLICY); setelah "GO" tidak ada batas ini.
-      player.x = clampStartX(Math.min(player.x, screenRight), state.phase, START_POLICY, COUNTDOWN_MAX_X);
+      player.x = Math.min(player.x, countdown ? Math.min(screenRight, COUNTDOWN_MAX_X) : screenRight);
       if (countdown) player.x = Math.max(player.x, state.cameraX + PLAYER_RADIUS + 6);
 
       let bumped = false;

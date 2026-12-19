@@ -33,15 +33,10 @@ import { useBotDriver } from '../../src/bot/useBot';
 import { StartCountdown } from '../StartCountdown';
 import { gateMoves, controlsActive } from '../startSequence';
 import { KeyHints } from '../KeyHints';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
 
 const VOLUME_STORAGE_KEY = 'star-collection:volume:neon-territory';
-const PLAYER_IDS: readonly PlayerId[] = [
-  'player-1',
-  'player-2',
-  'player-3',
-  'player-4',
-];
-const ZERO_VECTOR: Vec2 = { x: 0, y: 0 };
 
 interface SafeInsets {
   top: number;
@@ -224,10 +219,10 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<NeonTerritoryAudio | null>(null);
   const audioUnlockedRef = useRef(false);
-  const stickMovesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const inputRef = useRef<PlayerInputController | null>(null);
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
-  const keysPressedRef = useRef<Set<string>>(new Set());
   const reducedMotionRef = useRef(false);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -235,10 +230,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
   volumeRef.current = volume;
 
   const resetMoves = useCallback(() => {
-    for (const id of PLAYER_IDS) {
-      stickMovesRef.current[id] = { ...ZERO_VECTOR };
-    }
-    keysPressedRef.current.clear();
+    inputRef.current?.reset();
   }, []);
 
   const unlockAudio = useCallback(() => {
@@ -260,10 +252,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
 
   const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
     const makeHandler = (id: PlayerId) => (vector: Vec2) => {
-      stickMovesRef.current[id] = vector;
-      if (vector.x !== 0 || vector.y !== 0) {
-        unlockAudio();
-      }
+      inputRef.current?.setAnalog(id, vector);
     };
     return {
       'player-1': makeHandler('player-1'),
@@ -272,6 +261,17 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
       'player-4': makeHandler('player-4'),
     };
   }, [unlockAudio]);
+
+  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  const input = usePlayerInput({
+    enabled: controlsActive(ui.phase),
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  inputRef.current = input;
 
   useEffect(() => {
     const audio = new NeonTerritoryAudio(volumeRef.current);
@@ -330,26 +330,6 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
     };
   }, []);
 
-  // Desktop keyboard fallback (P1 WASD, P2 panah, P3 TFGH, P4 IJKL)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      keysPressedRef.current.add(e.key.toLowerCase());
-      unlockAudio();
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      keysPressedRef.current.delete(e.key.toLowerCase());
-    };
-    const onBlur = () => resetMoves();
-
-    window.addEventListener('keydown', onKeyDown);
-    window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onBlur);
-    return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onBlur);
-    };
-  }, [resetMoves, unlockAudio]);
 
   const handlePause = useCallback(() => {
     const phase = engine.state.phase;
@@ -442,34 +422,6 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
     window.visualViewport?.addEventListener('resize', resizeCanvas);
     resizeCanvas();
 
-    const buildCombinedMoves = (): PlayerMoveMap => {
-      const keys = keysPressedRef.current;
-      const combined: PlayerMoveMap = {
-        'player-1': { ...stickMovesRef.current['player-1'] },
-        'player-2': { ...stickMovesRef.current['player-2'] },
-        'player-3': { ...stickMovesRef.current['player-3'] },
-        'player-4': { ...stickMovesRef.current['player-4'] },
-      };
-
-      if (keys.size > 0) {
-        const sets: Array<[PlayerId, string, string, string, string]> = [
-          ['player-1', 'w', 'a', 's', 'd'],
-          ['player-2', 'arrowup', 'arrowleft', 'arrowdown', 'arrowright'],
-          ['player-3', 't', 'f', 'g', 'h'],
-          ['player-4', 'i', 'j', 'k', 'l'],
-        ];
-        for (const [id, up, left, down, right] of sets) {
-          if (combined[id].x !== 0 || combined[id].y !== 0) continue;
-          const kx = (keys.has(right) ? 1 : 0) - (keys.has(left) ? 1 : 0);
-          const ky = (keys.has(down) ? 1 : 0) - (keys.has(up) ? 1 : 0);
-          const mag = Math.hypot(kx, ky);
-          if (mag > 0) combined[id] = { x: kx / mag, y: ky / mag };
-        }
-      }
-
-      return combined;
-    };
-
     const playEvent = (event: GameEvent) => {
       if (!audioUnlockedRef.current) return;
       const audio = audioRef.current;
@@ -515,7 +467,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
       const delta = clamp((now - previous) / 1000, 0, 0.05);
       previous = now;
 
-      const driven = buildCombinedMoves();
+      const driven = movesRef.current;
       botRef.current?.(engine.state, driven, delta);
       const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
       for (const event of events) {
