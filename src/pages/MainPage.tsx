@@ -4,6 +4,7 @@ import SearchBar from '../components/SearchBar'
 import MiniGameCard from '../components/MiniGameCard'
 import GameDialog from '../components/GameDialog'
 import EmptyState from '../components/EmptyState'
+import TempQrButton from '../features/temp-qr/TempQrButton'
 import { miniGames } from '../data/miniGames'
 import { usePlayers } from '../hooks/usePlayers'
 import type { MiniGame } from '../types'
@@ -24,6 +25,8 @@ export default function MainPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-bold tracking-tight">Mini Game</h1>
+      {/* [SEMENTARA] tombol QR untuk tester/tim, hapus sebelum rilis final. */}
+      <TempQrButton />
       <SearchBar value={query} onChange={setQuery} />
 
       {miniGames.length === 0 ? (
@@ -51,3 +54,5 @@ export default function MainPage() {
     </div>
   )
 }
+
+
