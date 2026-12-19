@@ -1,7 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
 
 export interface SafeInsets {
   top: number;
@@ -45,10 +45,10 @@ export const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
+  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const side = baseStick + Math.round(16 * stageScale(width, height));
+  const side = baseStick + 16;
   return {
     stickSize,
     cornerX: corner.x,
@@ -56,7 +56,7 @@ export const computeLayout = (): ViewportLayout => {
     safe,
     portrait: height > width,
     boardInsets: {
-      top: safe.top + Math.round(54 * stageScale(width, height)),
+      top: safe.top + 54,
       right: safe.right + side,
       bottom: safe.bottom + 10,
       left: safe.left + side,
@@ -77,5 +77,3 @@ export const controlPosition = (
     ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
-
-

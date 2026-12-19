@@ -11,21 +11,10 @@ export interface Vec2 {
   y: number;
 }
 
-/** Status efek air tiap perenang: dipakai pemain DAN ikan (struktur yang sama). */
-export interface SwimFx {
-  /** Lama diam di air (detik); jadi jam fase gelombang diam. 0 saat sedang bergerak. */
-  idle: number;
-  /** 0..1: seberapa terlihat gelombang diam (naik halus saat berhenti, turun cepat saat bergerak). */
-  idleFade: number;
-  /** Jarak tempuh yang belum dipakai untuk memunculkan riak jejak berikutnya. */
-  wakeDist: number;
-}
-
-/**
- * Tubuh bersama pemain dan ikan: posisi, kecepatan, arah hadap, fase langkah, warna.
- * Pemain dan ikan sama-sama digambar dengan sprite stickman yang sama dan memakai efek air yang sama.
- */
-export interface Swimmer {
+export interface Player {
+  id: PlayerId;
+  name: string;
+  shortName: string;
   color: string;
   deepColor: string;
   outline: string;
@@ -35,29 +24,28 @@ export interface Swimmer {
   vy: number;
   facing: number;
   walkPhase: number;
-  /** Sedang berenang di air kolam (bukan di kandang / bukan sedang dibawa). */
-  inWater: boolean;
-  fx: SwimFx;
-}
-
-export interface Player extends Swimmer {
-  id: PlayerId;
-  name: string;
-  shortName: string;
   /** Id ikan yang sedang dibawa (maksimal satu). */
   carrying: number | null;
   score: number;
+  /** Sedang berjalan di air kolam (bukan di kandang). */
+  inWater: boolean;
 }
 
 export type FishStatus = 'free' | 'carried' | 'deposited';
 
-export interface Fish extends Swimmer {
+export interface Fish {
   id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  wander: number;
   status: FishStatus;
   carrier: PlayerId | null;
   owner: PlayerId | null;
-  /** Arah jalan acak saat santai di kandang / berenang bebas. */
-  wander: number;
+  /** Fase kibasan ekor. */
+  flap: number;
   /** Jeda singkat setelah masuk kandang / dicuri supaya tidak langsung dicuri lagi. */
   lock: number;
   /** Titik tujuan renang bebas. */
@@ -75,22 +63,12 @@ export interface Fish extends Swimmer {
   slide: number;
 }
 
-/**
- * Elemen efek air saat bergerak.
- *  - 'ring'  : riak busur yang tertinggal di belakang perenang (menghadap kebalikan arah gerak).
- *  - 'drop'  : percikan kecil yang terlempar ke belakang dan ke samping.
- */
-export interface WakeBit {
-  kind: 'ring' | 'drop';
+export interface Ripple {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   age: number;
   life: number;
   size: number;
-  /** Sudut arah belakang (kebalikan gerak), dipakai menggambar busur riak. */
-  angle: number;
 }
 
 export interface Zone {
@@ -136,7 +114,7 @@ export interface GameState {
   fish: Fish[];
   zones: Zone[];
   particles: Particle[];
-  wake: WakeBit[];
+  ripples: Ripple[];
   result: MatchResult | null;
   /** Diisi saat pertandingan ini adalah rematch. */
   rematch: PlayerId[] | null;
@@ -165,5 +143,3 @@ export type GameEvent =
   | { type: 'victory' };
 
 export type MoveMap = Record<PlayerId, Vec2>;
-
-

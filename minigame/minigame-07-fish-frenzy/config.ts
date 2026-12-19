@@ -7,28 +7,13 @@ export const ROUND_SECONDS = 60;
 export const FISH_COUNT = 20;
 export const ZONE_HALF = 68;
 export const PLAYER_RADIUS = 18;
-/** Ikan memakai sprite yang sama dengan karakter, sedikit lebih kecil supaya 20 ekor tetap muat di kolam. */
-export const FISH_RADIUS = 15;
-
-/**
- * Kecepatan standar karakter semua minigame: 1,9 satuan/dtk untuk badan berjari-jari 0,33
- * (Trap Arena, Petak Retak, Snowball, Coin Collector) = sekitar 5,8 jari-jari badan per detik.
- * Di sini diterjemahkan ke piksel dunia lewat jari-jari badan, jadi gerak karakter terasa sama.
- */
-export const STANDARD_SPEED_IN_RADII = 1.9 / 0.33;
-export const PLAYER_SPEED = Math.round(PLAYER_RADIUS * STANDARD_SPEED_IN_RADII);
+export const FISH_RADIUS = 11;
+export const PLAYER_SPEED = 220;
 export const CARRY_MULTIPLIER = 0.92;
-/** Ikan santai lebih lambat dari pemain, jadi bisa didekati diam-diam. */
-export const FISH_WANDER_SPEED = Math.round(PLAYER_SPEED * 0.56);
-/**
- * Ikan panik jauh lebih cepat dari pemain (rasio 1,30; paling lambat sekitar 1,2 karena pengali
- * individu 0,92-1,08). Dikejar lurus, jarak pemain tidak pernah menutup; ikan hanya bisa
- * ditangkap lewat jalur potong, ikan yang terpojok di dinding / kandang, atau kepungan antarpemain.
- */
-export const FISH_FLEE_RATIO = 1.3;
-export const FISH_FLEE_SPEED = Math.round(PLAYER_SPEED * FISH_FLEE_RATIO);
+export const FISH_WANDER_SPEED = 95;
+export const FISH_FLEE_SPEED = 205;
 /** Ikan terpicu (panik) bila pemain masuk jarak ini. */
-export const FLEE_RADIUS = 110;
+export const FLEE_RADIUS = 120;
 /** Ikan tetap kabur sebentar setelah pemain menjauh (detik). */
 export const PANIC_SECONDS = 0.7;
 /** Jarak aman ikan dari tepi kolam dan pagar kandang. */
@@ -70,17 +55,3 @@ export const zoneCenter = (playerId: PlayerId, playerCount: number): { x: number
   const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return { x: (left ? -1 : 1) * ARENA_RADIUS * 0.92, y: (top ? -1 : 1) * ARENA_RADIUS * 0.62 };
 };
-
-
-
-/* ---------- Efek air ---------- */
-
-/** Di bawah kecepatan ini perenang dianggap diam (gelombang diam menyala). */
-export const IDLE_SPEED = 12;
-/** Satu putaran gelombang diam (detik) dan jumlah gelombang yang berurutan. */
-export const IDLE_RIPPLE_PERIOD = 1.9;
-export const IDLE_RIPPLE_COUNT = 3;
-/** Jarak tempuh antar riak jejak saat bergerak (piksel dunia). */
-export const WAKE_RING_STEP = 20;
-/** Batas keras jumlah elemen jejak air supaya FPS aman dengan 4 pemain + 20 ikan. */
-export const WAKE_MAX = 320;
