@@ -471,6 +471,7 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
             size={layout.stickSize}
             disabled={!isPlaying}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

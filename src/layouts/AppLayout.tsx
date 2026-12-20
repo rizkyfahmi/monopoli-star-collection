@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { Star, Users } from 'lucide-react'
+import BgmController from '../audio/BgmController'
 import PortraitNotice from '../components/PortraitNotice'
 import { usePlayers } from '../hooks/usePlayers'
 
@@ -10,6 +11,7 @@ export default function AppLayout() {
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col">
+      <BgmController />
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-white/5 bg-ink-950/90 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur">
         <Link to={players === null ? '/' : '/games'} className="flex items-center gap-2 font-semibold tracking-tight">
           <Star className="size-5 fill-star-400 text-star-400" aria-hidden />
@@ -34,4 +36,3 @@ export default function AppLayout() {
     </div>
   )
 }
-

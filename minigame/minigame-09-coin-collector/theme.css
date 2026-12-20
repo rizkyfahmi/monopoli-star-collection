@@ -1,0 +1,47 @@
+/* Tema Coin Collector. Warna dasar (lava / ember / ash) dipakai bersama minigame lain. */
+@theme {
+  --animate-score-bump: score-bump 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-timer-pulse: timer-pulse 0.9s ease-in-out infinite;
+  --animate-time-up: time-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes score-bump {
+    0% { transform: scale(1.7); }
+    100% { transform: scale(1); }
+  }
+  @keyframes timer-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.07); }
+  }
+  @keyframes time-up {
+    0% { opacity: 0; transform: scale(1.6); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+}
+
+.coin-collector {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+.coin-collector button { cursor: pointer; }
+.coin-collector input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+.coin-collector input[type='range']::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coin-collector .animate-timer-pulse,
+  .coin-collector .animate-score-bump { animation: none; }
+}
+

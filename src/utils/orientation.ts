@@ -47,4 +47,3 @@ export function useViewportValue<T>(read: () => T): T {
   }, [read])
   return value
 }
-

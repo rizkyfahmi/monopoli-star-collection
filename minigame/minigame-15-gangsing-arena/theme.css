@@ -1,0 +1,45 @@
+@keyframes gangsing-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.8) translateY(10px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes gangsing-winner-stamp {
+  0% {
+    opacity: 0;
+    transform: rotate(-28deg) scale(1.45);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-28deg) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-28deg) scale(1);
+  }
+}
+
+.gangsing-arena .animate-gangsing-pop {
+  animation: gangsing-pop-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gangsing-arena .animate-winner-stamp {
+  animation: gangsing-winner-stamp 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gangsing-arena .animate-gangsing-pop,
+  .gangsing-arena .animate-winner-stamp {
+    animation: none;
+  }
+}
+

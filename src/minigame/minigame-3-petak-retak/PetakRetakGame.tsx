@@ -270,6 +270,7 @@ export default function PetakRetakGame({ players: playerCount }: MiniGameProps) 
             size={layout.stickSize}
             disabled={!player.alive || overlay !== 'none' || ui.phase === 'FINISHED'}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

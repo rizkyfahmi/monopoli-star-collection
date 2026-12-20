@@ -468,6 +468,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
             size={layout.stickSize}
             disabled={!isPlaying}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}

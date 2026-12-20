@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { isStageRotated, useViewportValue } from '../utils/orientation'
+import { installInputMode } from '../utils/inputMode'
 
 const readStage = (): string =>
   isStageRotated() ? `${window.innerWidth}x${window.innerHeight}` : ''
@@ -11,6 +12,9 @@ const readStage = (): string =>
  */
 export default function LandscapeStage({ children }: { children: ReactNode }) {
   const rotated = useViewportValue(readStage)
+
+  // Deteksi layar sentuh / keyboard untuk semua minigame.
+  useEffect(() => installInputMode(), [])
 
   // Selama minigame tampil: halaman tidak bisa di-scroll dan layar dicoba dikunci landscape.
   useEffect(() => {
@@ -45,4 +49,5 @@ export default function LandscapeStage({ children }: { children: ReactNode }) {
     </div>
   )
 }
+
 
