@@ -44,11 +44,13 @@ const readMusic = (): boolean => {
 };
 
 /**
- * Lane Switch: balapan 4 jalur. Jalan bergulir terus; pindah jalur untuk menghindari mobil lain,
- * gas / rem untuk mengatur posisi. Tiap pemain punya 3 nyawa; pemain terakhir yang bertahan menang.
+ * Lane Switch: jalan bergulir terus, mobil bergerak BEBAS 360 derajat mengikuti analog (tanpa kunci jalur).
+ * Hindari rintangan yang makin banyak dan rapat; tabrakan dengan rintangan mengurangi nyawa (3 nyawa),
+ * sedangkan saling dorong antar-mobil tidak mengurangi nyawa: yang analognya lebih lemah terdorong lebih jauh.
+ * Pemain terakhir yang bertahan menang.
  *
  * Kontrol (analog sentuh DAN keyboard, bergabung lewat usePlayerInput):
- *   kiri / kanan = pindah satu jalur, atas = gas, bawah = rem.
+ *   P1 WASD, P2 panah, P3 TFGH, P4 IJKL; arah analog = arah hadap + arah gerak mobil.
  */
 export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
@@ -86,7 +88,8 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
         case 'go':
           audio.playGo();
           break;
-        case 'lane-change':
+        case 'bump':
+          // Adu dorong antar-mobil (tanpa kurangi HP): bunyi benturan ringan, sudah dibatasi cooldown di engine.
           audio.playLaneSwitch();
           break;
         case 'crash':
@@ -263,13 +266,17 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
 
     const loop = (now: number) => {
       quality.tick(now);
-      const dt = clamp((now - previous) / 1000, 0, 0.05);
+      // Clamp dt: setelah tab tersembunyi / hitch panjang, simulasi tidak melompat jauh.
+      const rawDt = Math.max(0, (now - previous) / 1000);
+      const dt = Math.min(rawDt, 0.05);
       previous = now;
       const activeLayout = layoutRef.current;
 
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
+      // DPR dibatasi 2 (dan tetap mengikuti governor kualitas adaptif) agar HD tapi tidak berat.
+      const dprCap = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(quality.dpr(canvas.clientWidth, canvas.clientHeight), dprCap);
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -314,7 +321,7 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
       onPointerDownCapture={unlockAudio}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="Jalan raya 4 jalur" />
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="Jalan raya, mobil bergerak bebas" />
 
       <Hud top={layout.safe.top + 8} disabled={!canPause} distance={ui.distance} players={ui.players} onPause={handlePause} />
 
@@ -346,8 +353,8 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
         goFlash={ui.goFlash}
         hint={
           <div className="flex flex-col items-center gap-1.5">
-            <StartHint>Kiri / kanan pindah jalur · atas gas · bawah rem</StartHint>
-            <StartHint>Hindari mobil lain, pemain terakhir yang bertahan menang</StartHint>
+            <StartHint>Geser analog ke segala arah · mobil mengikuti arah analog</StartHint>
+            <StartHint>Hindari rintangan, dorong lawan, pemain terakhir yang bertahan menang</StartHint>
           </div>
         }
       />

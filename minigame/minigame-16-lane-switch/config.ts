@@ -1,97 +1,138 @@
-import type { PlayerId, Vec2 } from './types';
-
+import type { EnemyType, PlayerId, Vec2 } from './types';
 
 export const VOLUME_STORAGE_KEY = 'lane-switch:volume';
 export const MUSIC_STORAGE_KEY = 'lane-switch:music';
 
+/**
+ * Kecepatan standar karakter semua minigame: 1,9 satuan/dtk untuk badan berjari-jari 0,33
+ * (Trap Arena, Petak Retak, Snowball, ...). Mobil di sini berbadan (lingkaran) berjari-jari 0,33 juga,
+ * jadi kecepatan dasar = kecepatan maks = 1,9 satuan/dtk: terasa sama cepatnya di layar.
+ */
+const STANDARD_RADIUS = 0.33;
+const STANDARD_SPEED = 1.9;
+
 /** Konfigurasi game */
 export const CONFIG = {
-  /** Jumlah jalur */
-  LANES: 4,
-  /** Lebar jalur (world units) */
-  LANE_WIDTH: 1,
-  /** Tinggi dunia */
-  WORLD_H: 4,
-  
-  /** Kecepatan pemain (meter/detik) */
-  PLAYER_SPEED: 9,
-  /** Kecepatan animasi perpindahan jalur */
-  LANE_SWITCH_SPEED: 5,
-  /** Maksimum kemiringan visual (radian) */
-  MAX_TILT: 0.35,
-  /** Kecepatan return tilt ke 0 */
-  TILT_RETURN_SPEED: 4,
-  
-  /** Nyawa awal */
+  // ------------------------------------------------------------ mobil
+  /** Jari-jari badan (adu dorong antar-mobil). */
+  BODY_RADIUS: STANDARD_RADIUS,
+  /** Jari-jari tabrakan terhadap rintangan (sedikit lebih ramah). */
+  HIT_RADIUS: 0.29,
+  /** Ukuran gambar mobil (satuan dunia). */
+  CAR_LENGTH: 0.8,
+  CAR_WIDTH: 0.52,
+
+  /** Kecepatan dasar & maksimum mobil (satuan/dtk) = standar semua minigame. */
+  BASE_SPEED: STANDARD_SPEED,
+  MAX_SPEED: STANDARD_SPEED,
+  /** Akselerasi menuju vektor analog (1/dtk, eksponensial berbasis dt). */
+  ACCEL: 9,
+  /** Peredaman saat analog dilepas (1/dtk). */
+  DAMPING: 6.5,
+  /** Kemiringan maksimum mobil: 45 derajat. Mobil tidak pernah berputar lebih dari ini. */
+  MAX_TILT: Math.PI / 4,
+  /** Laju kemiringan menuju sudut target: sudut += selisih * clamp(TURN_RATE * dt, 0, 1). */
+  TURN_RATE: 11,
+  /** Laju mobil kembali lurus saat tidak ada input. */
+  COAST_TURN_RATE: 7,
+  /** Laju lampu rem menyala / padam (1/dtk). */
+  BRAKE_RESPONSE: 18,
+  /** Input ke kiri (sumbu x) lebih kecil dari ini dihitung mengerem. */
+  BRAKE_THRESHOLD: 0.2,
+  /** Zona mati analog (0..1); sisanya diskalakan ulang ke 0..1. */
+  INPUT_DEADZONE: 0.12,
+
+  // ------------------------------------------------------------ batas gerak
+  /** Jarak aman dari tepi jalan (satuan dunia). */
+  ROAD_MARGIN: 0.05,
+  /** Batas posisi mobil relatif terhadap kamera (kiri / kanan). */
+  REL_MIN: -2.6,
+  REL_MAX: 8.6,
+  /** Posisi awal mobil relatif kamera. */
+  START_REL: 2.4,
+
+  // ------------------------------------------------------------ adu dorong antar-pemain (tanpa kurangi HP)
+  /** Selisih tenaga dorong di bawah ini dianggap seimbang (deadband). */
+  PUSH_DEADBAND: 0.14,
+  /** Tenaga minimum yang dipakai saat seimbang (balance bias) agar tetap ada yang terdorong. */
+  PUSH_BIAS_MIN: 0.3,
+  /** Penguncian pihak yang ngalah (detik) agar tidak bolak-balik tiap frame (cooldown). */
+  YIELD_HOLD: 0.22,
+  /** Kecepatan dorong pihak yang ngalah = BASE + GAIN * keunggulan. */
+  KNOCK_BASE: 1.6,
+  KNOCK_GAIN: 1.7,
+  /** Pemenang ikut terpental tipis (bagian dari kecepatan dorong). */
+  RECOIL: 0.25,
+  /** Seberapa cepat dorongan mencapai targetnya (1/dtk) dan meluruh (1/dtk). */
+  KNOCK_RESPONSE: 16,
+  KNOCK_DECAY: 7,
+  /** Jeda minimal antar-efek/suara benturan per pasangan (detik). */
+  BUMP_COOLDOWN: 0.22,
+  /** Kredit "pernah ngalah" meluruh per detik: dipakai agar bergantian saat seimbang. */
+  CREDIT_DECAY: 0.6,
+
+  // ------------------------------------------------------------ nyawa & rintangan
   START_HP: 3,
-  /** Maksimum nyawa */
   MAX_HP: 3,
-  
-  /** Kamera: jarak lead di depan pemain (meter) */
-  CAMERA_LEAD: 0,
-  /** Kamera: kecepatan maksimal mengikuti (meter/detik) */
-  CAMERA_MAX_SPEED: 60,
-  /** Kamera: faktor minimum zoom */
-  CAMERA_MIN_FACTOR: 0.8,
-  
-  /** Spawn enemy: jarak minimal depan kamera */
-  SPAWN_AHEAD: 13,
-  /** Spawn enemy: jarak maksimal depan kamera */
-  SPAWN_MAX_AHEAD: 46,
-  /** Spawn enemy: interval dasar (detik) */
-  SPAWN_INTERVAL_BASE: 1.25,
-  /** Spawn enemy: interval minimum (detik) */
-  SPAWN_INTERVAL_MIN: 0.42,
-  /** Rata-rata kecepatan mendekat musuh terhadap kamera (m/dtk), dasar jarak antar-musuh. */
-  SPAWN_CLOSING_REF: 4.5,
-  /** Jeda pindah jalur (dtk): tekan baru / tahan terus. */
-  LANE_STEP_COOLDOWN: 0.13,
-  LANE_HOLD_COOLDOWN: 0.3,
-  /** Ambang analog (0-1) agar dianggap menekan arah. */
-  ANALOG_THRESHOLD: 0.45,
-  /** Spawn enemy: peningkatan difficulty per meter */
-  DIFFICULTY_INCREASE_PER_METER: 0.0008,
-  
-  /** Kecepatan dasar musuh (meter/detik) */
-  ENEMY_BASE_SPEED: 3,
-  /** Kecepatan maksimal musuh (meter/detik) */
-  ENEMY_MAX_SPEED: 7,
-  /** Variasi kecepatan musuh */
-  ENEMY_SPEED_VARIANCE: 2,
-  
-  /** Tipe musuh dan properti */
+  /** Kebal sesaat setelah menabrak rintangan (detik). */
+  INVULN_SECONDS: 1.1,
+  /** Dorongan ke belakang saat menabrak rintangan (satuan/dtk). */
+  CRASH_KNOCK: 3,
+
+  // ------------------------------------------------------------ kamera / lalu lintas
+  /** Kecepatan gulir jalan: naik halus dari BASE ke MAX mengikuti kurva eskalasi. */
+  SCROLL_BASE: 2.4,
+  SCROLL_MAX: 4.2,
+  /** Kecepatan rintangan = gulir * faktor (searah jalan), jadi selalu mendekat dari kanan. */
+  TRAFFIC_FACTOR: 0.34,
+
+  /** Kurva eskalasi k(t) = x^n / (1 + x^n), x = t / TAU: mulus, melambat mendekati 1. */
+  ESC_TAU: 50,
+  ESC_POWER: 1.5,
+
+  /** Gelombang rintangan: jarak antar-gelombang (satuan dunia), makin rapat seiring waktu. */
+  WAVE_GAP_START: 6.5,
+  WAVE_GAP_MIN: 2.3,
+  /** Jumlah rintangan per gelombang: 1 .. MAX (naik seiring eskalasi). */
+  WAVE_SIZE_MIN: 1,
+  WAVE_SIZE_MAX: 4,
+  /** Lebar koridor lolos yang selalu dijamin kosong di tiap gelombang. */
+  PASS_GAP: 1.15,
+  /** Jarak antar-rintangan sewajah. */
+  ENEMY_MARGIN: 0.1,
+  /** Batas rintangan aktif (cegah lag). */
+  MAX_ENEMIES: 26,
+  /** Spawn: jarak di depan kamera (di luar layar kanan). */
+  SPAWN_AHEAD: 11.5,
+  SPAWN_MAX_AHEAD: 13,
+  CULL_BEHIND: 6,
+
   ENEMY_TYPES: {
-    car: { width: 0.8, height: 0.55, weight: 0.5, color: '#e11d48' },
-    truck: { width: 1.0, height: 0.7, weight: 0.2, color: '#78350f' },
-    motorcycle: { width: 0.5, height: 0.4, weight: 0.3, color: '#1e1b4b' },
+    car: { width: 0.8, height: 0.52, color: '#64748b' },
+    truck: { width: 1.45, height: 0.7, color: '#475569' },
+    motorcycle: { width: 0.5, height: 0.3, color: '#334155' },
   } as const,
-  
-  /** Efek partikel */
+
+  // ------------------------------------------------------------ partikel
+  /** Batas total partikel aktif (cegah lag). */
+  MAX_PARTICLES: 160,
   PARTICLE_LIFE: 0.8,
   PARTICLE_COUNT_CRASH: 12,
-  PARTICLE_COUNT_OVERTAKE: 6,
-  
-  /** Score */
+  PARTICLE_COUNT_BUMP: 5,
+  /** Selisih arah hadap vs arah gerak (radian) yang dianggap tergelincir (skid). */
+  SKID_SLIP: 0.45,
+  SKID_MIN_SPEED: 0.7,
+  SKID_INTERVAL: 0.04,
+
+  // ------------------------------------------------------------ skor
   SCORE_PER_METER: 1,
-  SCORE_OVERTAKE: 50,
   SCORE_NEAR_MISS: 20,
-  
-  /** Hitung mundur */
+  /** Jarak sentuh bodi ke rintangan yang dihitung "nyaris" (satuan dunia). */
+  NEAR_MISS_DISTANCE: 0.26,
+
+  // ------------------------------------------------------------ hitung mundur
   COUNTDOWN_SECONDS: 3,
   GO_FLASH_SECONDS: 0.85,
-  
-  /** Batas layar (world units dari kamera) */
-  CULL_BEHIND: 30,
-  CULL_AHEAD: 200,
-  
-  /** Collision detection */
-  PLAYER_COLLISION_LENGTH: 0.96,
-  PLAYER_COLLISION_WIDTH: 0.68,
-  COLLISION_MARGIN_X: 0.15,
-  COLLISION_MARGIN_Y: 0.1,
-  
-  /** Near miss detection */
-  NEAR_MISS_THRESHOLD: 0.5,
 } as const;
 
 /** Blueprint pemain */
@@ -102,37 +143,46 @@ export const PLAYER_BLUEPRINTS: ReadonlyArray<{
   outline: string;
   deepColor: string;
   shortName: string;
-  /** Jalur awal */
-  startLane: number;
 }> = [
-  { id: 'player-1', name: 'Pemain 1', color: '#ff6b35', outline: '#ffb380', deepColor: '#c4431a', shortName: 'P1', startLane: 0 },
-  { id: 'player-2', name: 'Pemain 2', color: '#4ecdc4', outline: '#a0f0e8', deepColor: '#2a9d96', shortName: 'P2', startLane: 1 },
-  { id: 'player-3', name: 'Pemain 3', color: '#ffe66d', outline: '#fff3b0', deepColor: '#d4b840', shortName: 'P3', startLane: 2 },
-  { id: 'player-4', name: 'Pemain 4', color: '#a855f7', outline: '#d8b4fe', deepColor: '#7e22ce', shortName: 'P4', startLane: 3 },
+  { id: 'player-1', name: 'Pemain 1', color: '#facc15', outline: '#fef08a', deepColor: '#a16207', shortName: 'P1' }, // kuning
+  { id: 'player-2', name: 'Pemain 2', color: '#3b82f6', outline: '#bfdbfe', deepColor: '#1d4ed8', shortName: 'P2' }, // biru
+  { id: 'player-3', name: 'Pemain 3', color: '#ef4444', outline: '#fecaca', deepColor: '#b91c1c', shortName: 'P3' }, // merah
+  { id: 'player-4', name: 'Pemain 4', color: '#22c55e', outline: '#bbf7d0', deepColor: '#15803d', shortName: 'P4' }, // hijau
 ];
-
-/** Pilih tipe musuh berdasarkan weight */
-export function pickEnemyType(rng: () => number): keyof typeof CONFIG.ENEMY_TYPES {
-  const types = Object.entries(CONFIG.ENEMY_TYPES) as [keyof typeof CONFIG.ENEMY_TYPES, typeof CONFIG.ENEMY_TYPES.car][];
-  const totalWeight = types.reduce((sum, [, t]) => sum + t.weight, 0);
-  let pick = rng() * totalWeight;
-  for (const [type, data] of types) {
-    pick -= data.weight;
-    if (pick <= 0) return type;
-  }
-  return 'car';
-}
-
-/** Generate warna acak untuk musuh */
-export function randomEnemyColor(_rng: () => number, baseColor: string): string {
-  return baseColor;
-}
 
 /** Clamp utility */
 export const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
 
 /** Lerp utility */
 export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Selisih sudut terpendek (-PI..PI]. */
+export const shortestAngle = (diff: number): number => {
+  const tau = Math.PI * 2;
+  let a = (diff + Math.PI) % tau;
+  if (a < 0) a += tau;
+  return a - Math.PI;
+};
+
+/** Kurva eskalasi halus 0..1 dari detik permainan (hitung mundur tidak dihitung). */
+export const escalation = (seconds: number): number => {
+  const x = Math.max(0, seconds) / CONFIG.ESC_TAU;
+  const p = Math.pow(x, CONFIG.ESC_POWER);
+  return p / (1 + p);
+};
+
+/** Pilih tipe rintangan: mobil paling sering; truk & motor makin sering saat eskalasi naik. */
+export function pickEnemyType(rng: () => number, pressure: number): EnemyType {
+  const car = 0.7 - 0.2 * pressure;
+  const truck = 0.12 + 0.1 * pressure;
+  const bike = 0.18 + 0.1 * pressure;
+  let pick = rng() * (car + truck + bike);
+  pick -= car;
+  if (pick <= 0) return 'car';
+  pick -= truck;
+  if (pick <= 0) return 'truck';
+  return 'motorcycle';
+}
 
 /** Generate seed-based RNG */
 export function makeRng(seed: number): () => number {
@@ -146,9 +196,6 @@ export function makeRng(seed: number): () => number {
   };
 }
 
-// Re-export constants from types for convenience
-export { LANES, LANE_WIDTH, WORLD_H, ROAD_TOP, ROAD_BOTTOM, laneCenterY } from './types';
-
 /** Create default input for engine */
 export function createDefaultInput(): Record<PlayerId, Vec2> {
   return {
@@ -158,4 +205,6 @@ export function createDefaultInput(): Record<PlayerId, Vec2> {
     'player-4': { x: 0, y: 0 },
   };
 }
+
+export { ROAD_TOP, ROAD_BOTTOM, WORLD_H } from './types';
 

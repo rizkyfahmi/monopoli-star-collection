@@ -1,69 +1,135 @@
 import { makeRng, publishStatus, type BotDriver } from '../../src/bot/bridge';
-import { CONFIG } from './config';
-import type { GameState } from './types';
-import { LANES } from './types';
+import { CONFIG, clamp } from './config';
+import type { GameState, Player } from './types';
+import { ROAD_BOTTOM, ROAD_TOP } from './types';
+
+/** Kandidat posisi lintang yang dinilai bot (satuan dunia). */
+const SAMPLE_STEP = 0.15;
+
+interface Brain {
+  targetY: number;
+  /** Detik sampai bot boleh menilai ulang jalur terbaiknya. */
+  think: number;
+  /** Sampai kapan bot iseng mendorong lawan (detik jam bot). */
+  aggroUntil: number;
+  rival: number;
+  /** Offset posisi maju-mundur yang disukai bot relatif kamera. */
+  slot: number;
+}
 
 /**
- * Bot perekam klip. Mengisi vektor pemain seperti analog: x = pindah jalur (-1 kiri, 1 kanan),
- * y = gas (-1) / rem (+1). Bot melihat musuh di jalurnya, lalu pindah ke jalur yang paling lowong.
+ * Bot perekam klip. Mengisi vektor analog bebas 360 derajat: menilai jalur lintang paling lowong
+ * di depan, menuju ke sana, dan sesekali iseng mendorong lawan (adu analog) saat jalan sepi.
  */
 export const createBot = (seed: number, skill: number): BotDriver => {
   const rng = makeRng(seed);
-  const cooldown = new Map<string, number>();
-  const holdUntil = new Map<string, number>();
+  const brains = new Map<string, Brain>();
   let clock = 0;
 
-  /** Jarak (meter) ke musuh terdekat di depan pemain pada jalur tertentu; Infinity bila kosong. */
-  const gapAhead = (s: GameState, lane: number, from: number): number => {
-    let best = Infinity;
-    for (const enemy of s.enemies) {
-      if (enemy.lane !== lane || enemy.x < -9000) continue;
-      const gap = enemy.x - from;
-      if (gap > -0.9 && gap < best) best = gap;
+  const brainFor = (p: Player, index: number): Brain => {
+    let b = brains.get(p.id);
+    if (!b) {
+      b = { targetY: p.y, think: rng() * 0.2, aggroUntil: 0, rival: -1, slot: 2.6 + index * 0.55 };
+      brains.set(p.id, b);
     }
-    return best;
+    return b;
+  };
+
+  /** Biaya (makin kecil makin aman) berdiri di lintang `y` untuk pemain `me`. */
+  const costAt = (s: GameState, me: Player, y: number, lookAhead: number, closing: number): number => {
+    let cost = Math.abs(y - me.y) * 0.35;
+    const margin = CONFIG.ROAD_MARGIN + CONFIG.BODY_RADIUS;
+    if (y < ROAD_TOP + margin + 0.05 || y > ROAD_BOTTOM - margin - 0.05) cost += 0.8;
+
+    for (const e of s.enemies) {
+      if (e.dead) continue;
+      const ahead = e.x - e.width / 2 - me.x;
+      if (ahead < -0.9 || ahead > lookAhead) continue;
+      const weight = 1 - clamp(ahead / lookAhead, 0, 1);
+      const clear = Math.abs(e.y - y) - (e.height / 2 + CONFIG.HIT_RADIUS + 0.12);
+      if (clear < 0) {
+        // Bisakah sempat bergeser ke sana sebelum rintangan tiba?
+        const arrive = Math.max(0.05, ahead) / closing;
+        const travel = Math.abs(y - me.y) / CONFIG.MAX_SPEED;
+        cost += 8 * weight + (travel > arrive ? 6 : 0);
+      } else if (clear < 0.25) {
+        cost += (0.25 - clear) * 4 * weight;
+      }
+    }
+
+    for (const o of s.players) {
+      if (o.id === me.id || !o.alive) continue;
+      if (Math.abs(o.x - me.x) < 1.2 && Math.abs(o.y - y) < 0.7) cost += 0.8;
+    }
+    return cost;
   };
 
   return (state, moves, dt) => {
     const s = state as GameState;
     clock += dt;
     publishStatus(s.phase, { distance: Math.round(s.maxDistance) });
-    const lookAhead = 5 + skill * 9;
 
-    for (const me of s.players) {
+    const lookAhead = 4 + skill * 5;
+    const closing = Math.max(0.5, s.scrollSpeed * (1 - CONFIG.TRAFFIC_FACTOR));
+
+    for (let index = 0; index < s.players.length; index += 1) {
+      const me = s.players[index];
       moves[me.id] = { x: 0, y: 0 };
       if (!me.alive || s.phase !== 'PLAYING') continue;
+      const brain = brainFor(me, index);
 
-      const wait = (cooldown.get(me.id) ?? 0) - dt;
-      cooldown.set(me.id, wait);
-
-      const here = gapAhead(s, me.targetLane, me.distance);
-      if (here < lookAhead && wait <= 0) {
-        const options: Array<{ lane: number; gap: number }> = [];
-        for (const lane of [me.targetLane - 1, me.targetLane + 1]) {
-          if (lane < 0 || lane >= LANES) continue;
-          options.push({ lane, gap: gapAhead(s, lane, me.distance) + (rng() - 0.5) * (1 - skill) * 10 });
+      // Menilai ulang jalur terbaik; baru pindah bila jelas lebih baik (hindari bolak-balik).
+      brain.think -= dt;
+      if (brain.think <= 0) {
+        brain.think = 0.1 + (1 - skill) * 0.25 + rng() * 0.08;
+        const noise = (1 - skill) * 1.5;
+        let bestY = brain.targetY;
+        let bestCost = costAt(s, me, brain.targetY, lookAhead, closing) - 0.4;
+        for (let y = ROAD_TOP + 0.45; y <= ROAD_BOTTOM - 0.45; y += SAMPLE_STEP) {
+          const c = costAt(s, me, y, lookAhead, closing) + (rng() - 0.5) * noise;
+          if (c < bestCost) {
+            bestCost = c;
+            bestY = y;
+          }
         }
-        options.sort((a, b) => b.gap - a.gap);
-        const pick = options[0];
-        if (pick && pick.gap > here) {
-          moves[me.id] = { x: pick.lane > me.targetLane ? 1 : -1, y: 0 };
-          cooldown.set(me.id, 0.32 + rng() * (1 - skill) * 0.5);
+        brain.targetY = bestY;
+      }
+
+      // Tidak ada ancaman dekat: sesekali kejar lawan untuk adu dorong (tiap klip jadi berbeda).
+      let threatened = false;
+      for (const e of s.enemies) {
+        if (e.dead) continue;
+        const ahead = e.x - e.width / 2 - me.x;
+        if (ahead > -0.6 && ahead < lookAhead * 0.7 && Math.abs(e.y - me.y) < 0.9) {
+          threatened = true;
+          break;
+        }
+      }
+      if (!threatened && clock > brain.aggroUntil && rng() < 0.004 * (1.2 - skill)) {
+        const rivals = s.players.filter((o) => o.id !== me.id && o.alive);
+        if (rivals.length > 0) {
+          const pick = rivals[Math.floor(rng() * rivals.length)];
+          brain.rival = s.players.indexOf(pick);
+          brain.aggroUntil = clock + 1.5 + rng() * 2;
         }
       }
 
-      // Gas sedikit saat jalur depan kosong, rem saat sempit; sesekali iseng agar tiap klip berbeda.
-      if (moves[me.id].x === 0) {
-        const until = holdUntil.get(me.id) ?? 0;
-        if (clock > until) {
-          holdUntil.set(me.id, clock + 0.6 + rng() * 1.4);
-          const roll = rng();
-          moves[me.id].y = here > lookAhead * 1.6 && roll < 0.35 * skill ? -1 : here < lookAhead * 0.5 && roll < 0.2 ? 1 : 0;
-        } else {
-          moves[me.id].y = 0;
+      let tx = s.cameraX + brain.slot + Math.sin(clock * 0.4 + index) * 0.6;
+      let ty = brain.targetY;
+      if (!threatened && clock < brain.aggroUntil && brain.rival >= 0) {
+        const rival = s.players[brain.rival];
+        if (rival && rival.alive) {
+          tx = rival.x;
+          ty = rival.y;
         }
       }
+
+      const cx = clamp((tx - me.x) * 1.1, -1, 1);
+      const cy = clamp((ty - me.y) * 3, -1, 1);
+      const len = Math.hypot(cx, cy);
+      if (len < 0.08) continue;
+      const scale = len > 1 ? 1 / len : 1;
+      moves[me.id] = { x: cx * scale, y: cy * scale };
     }
-    void CONFIG;
   };
 };
