@@ -3,90 +3,6 @@ node_modules/
 node_modules/
 
 
-===== \CATATAN-BENTENG-MERIAM.md =====
-# Benteng Meriam (revisi) menggantikan game meriam lama
-
-Game ini MENGGANTIKAN minigame 08 (cannon-island). Slug tetap `cannon-island`, jadi sampul, klip, musik, dan bot lama tetap terpakai.
-
-## Langkah
-1. HAPUS folder lama `minigame/minigame-08-cannon-island/`.
-2. HAPUS folder `minigame/minigame-16-benteng-meriam/` bila sebelumnya sudah disalin dari zip lama.
-3. Salin isi zip ini ke root project, timpa berkas lama.
-4. `npx tsc -b` lalu `npm run dev`.
-
-## Isi zip
-- BARU: `minigame/minigame-08-benteng-meriam/` (entri `BentengMeriamGame.tsx`)
-- `src/data/miniGames.ts`: entri `cannon-island` diperbarui (judul "Benteng Meriam", cara main baru, jalur import baru); tidak ada game ke-16
-- `src/index.css`: import tema menunjuk ke folder baru
-- `src/audio/tracks.ts`, `src/audio/musicMap.ts`, `src/assets/games/README.md`: kembali ke semula (tidak ada musik/slug tambahan)
-- `minigame/minigame-07-fish-frenzy/render.ts`: hapus 1 import `drawFish` yang tidak terpakai (error TS6133 yang menggagalkan `npm run build`)
-
-
-===== \CATATAN-REVISI-TAMPILAN.md =====
-# Revisi tampilan kontrol + start game
-
-Salin isi zip ke root project (timpa berkas, struktur folder sama). `npx tsc -b` dan `npm run build` lolos.
-
-## 0. Galat build Vercel
-- `minigame/minigame-07-fish-frenzy/render.ts`: impor `drawFish` dari `./drawFish` tidak terpakai (renderer sudah punya
-  method `drawFish` sendiri). Impor dihapus -> TS6133 hilang.
-
-## 1. Game ketukan (tanpa analog): desain sama dengan tank
-- BARU `minigame/ActionPad.tsx`: tombol bulat satu-satunya untuk semua game ketukan (warna solid, cincin, bayangan,
-  efek tertekan, multi-touch per jari). Mengekspor `ActionPad`, `PadPips`, `mixColor`.
-- `minigame-05-tank-battle/ActionButton.tsx`: sekarang tipis, memakai `ActionPad` (tampilan tank tidak berubah).
-- `minigame-14-hungry-hippos/HungryHipposGame.tsx`: kartu HUD persegi diganti `ActionPad` bulat di pojok tiap hippo.
-  Isi: skor (atas), ikon garpu-sendok, nama P1-P4, 5 titik stamina (bawah). Beku = biru + ikon salju,
-  lelah = abu-abu + ikon baterai. Ukuran tombol dan batas papan sama dengan tank.
-
-## 2. Analog: dasar transparan, knob penuh
-- `src/utils/joystickLayout.ts`: `STICK_OPACITY_*` diganti `STICK_BASE_OPACITY = 0.14` dan `STICK_KNOB_OPACITY = 1`.
-- 13 `VirtualJoystick.tsx` (game 01-04, 06-13, 15) memakai pola yang sama: dasar (lingkaran, cincin, label arah,
-  keterangan) ada di lapisan sendiri ber-opacity `STICK_BASE_OPACITY`; knob berwarna di tengah ada di luar lapisan
-  dan selalu opacity 1. Label arah kini statis (tidak berkedip saat digeser). Game 07: typo `' A· '` pada keterangan
-  diperbaiki menjadi `' · '`.
-
-## 3. Tanpa tombol start, hitung mundur 3-2-1-GO seragam
-- Hungry Hippos: layar INTRO dan tombol MULAI dihapus; `new HungryHipposEngine(players)` langsung COUNTDOWN
-  (`INTRO` dan `startMatch()` dihapus dari engine, tipe, bot).
-- Fish Frenzy (07) dan Lari dari Raksasa (12) sebelumnya masih memakai angka 3-2-1 buatan sendiri dan teks "Lari!".
-  Sekarang memakai `StartCountdown` yang sama dengan 13 game lain (font, warna, animasi, teks "GO"), dan
-  `goFlash` memakai `START_GO_SECONDS`. Game 12 tetap boleh bergerak sampai garis 10 m saat hitung mundur.
-- Folder lama `src/minigame/` dan `src/src/` (usang, tidak dipakai katalog) tidak diubah.
-
----
-
-# Putaran 2: performa (anti patah-patah) + kualitas visual
-
-Diukur dengan bot di Chromium headless (software render, 844x390, DPR 2), jadi angka absolut lebih pesimistis dari HP asli.
-Akar masalah: bukan logika JS (di bawah 110 ms/detik) tetapi jumlah piksel yang digambar ulang tiap frame
-(gradien layar penuh, shadowBlur besar, clip lingkaran, elemen statis yang digambar ulang 60x/detik).
-
-## Baru
-- `minigame/renderQuality.ts`: pengatur kualitas adaptif, dipasang di SEMUA 15 game. Frame lambat -> resolusi canvas turun
-  bertahap (dan `fx.level` turun); perangkat kuat dan stabil -> naik lagi. Level terakhir diingat per perangkat.
-  Batas DPR naik dari 2 ke 2.5 (lebih tajam di HP berlayar rapat; pengatur menurunkannya otomatis bila berat).
-  Untuk uji: `localStorage['star-collection:render-lock']='1'` mengunci level 0.
-- `minigame/layerCache.ts`: cache lapisan canvas (`draw` layar penuh, `drawRegion` sebagian).
-- `minigame/cinematic.ts`: vinyet halus + cahaya atas + butiran film, satu salinan bitmap per frame, hanya aktif di level
-  kualitas 0 (perangkat kuat). Dipanggil setelah `renderer.draw` di tiap game.
-
-## Perbaikan per game (fps sebelum -> sesudah di lingkungan uji)
-- 01 Lantai Neraka (28.6 -> 59.8): latar lahar dan vinyet jadi lapisan cache; denyut cahaya lewat globalAlpha.
-- 11 Perang Neon (17-20 -> 57.5): latar paddock, lantai, grid, dan bingkai stadion di-cache (mobil dekoratif tetap live).
-- 10 Balap Es Beku (28 -> 50): sirkuit es di-cache, bekas ban digabung per tingkat transparansi dan dipotong ke permukaan es.
-- 07 Bajak Kolam (28-30 -> 44): ikan memakai sprite animasi 14 frame (lazy), tepian + dasar kolam + gradien air di-cache,
-  clip lingkaran per frame diganti pemotongan garis matematis.
-- 12 Kejaran Raksasa: pengatur kualitas lama diganti yang bersama (bisa naik lagi).
-- Game lain: terlindungi pengatur kualitas. Uji akhir dengan pengatur aktif: semua game 52-60 fps.
-
-## Diketahui / belum
-- Kejaran Raksasa, Benteng Meriam, Perang Salju masih bergantung pada pengatur kualitas (resolusi turun di perangkat lemah);
-  biayanya tersebar sehingga belum ada satu cache yang cukup.
-- Denyut halus lampu/bingkai di Perang Neon dan Balap Es Beku dibekukan pada nilai tengah.
-- Sprite ikan: kilau insang saat menggelepar tidak lagi digambar.
-
-
 ===== \gabung.ps1 =====
 ﻿# Gabungkan seluruh isi project menjadi satu file teks (gabungan.txt)
 $root = $PSScriptRoot
@@ -31004,7 +30920,11 @@ import type { Vec2 } from './types';
 import { KEY_LEGEND } from '../keyboardControls';
 import type { PlayerSlot } from '../keyboardControls';
 import { toStageVector } from '../../src/utils/orientation';
-import { STICK_OPACITY_ACTIVE, STICK_OPACITY_DISABLED, STICK_OPACITY_IDLE } from '../../src/utils/joystickLayout';
+
+/** Transparansi seluruh analog menurut keadaannya (dulu diimpor dari joystickLayout, sekarang sudah tidak ada di sana). */
+const STICK_OPACITY_IDLE = 0.8;
+const STICK_OPACITY_ACTIVE = 1;
+const STICK_OPACITY_DISABLED = 0.35;
 
 interface VirtualJoystickProps {
   onChange: (vector: Vec2) => void;
@@ -31233,6 +31153,8 @@ export function VirtualJoystick({
 
 
 
+
+
 ===== \minigame\minigame-08-benteng-meriam\WinBoard.tsx =====
 import { Menu as MenuIcon, RotateCcw, Skull, Star, Trophy } from 'lucide-react';
 import { useMemo } from 'react';
@@ -31355,563 +31277,6 @@ export function WinBoard({ result, onRestart, onMenu }: WinBoardProps) {
     </div>
   );
 }
-
-
-
-
-===== \minigame\minigame-08-cannon-island\CannonIslandGame.tsx =====
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import type { MiniGameProps } from '../../src/types';
-import { RematchBanner } from '../RematchBanner';
-import { drawCinematic } from '../cinematic';
-import { createQualityGovernor } from '../renderQuality';
-import { StartCountdown } from '../StartCountdown';
-import { gateMoves } from '../startSequence';
-import { Hud } from './Hud';
-import { VirtualJoystick } from './VirtualJoystick';
-import { PauseMenu } from './PauseMenu';
-import { WinBoard } from './WinBoard';
-import type { GameEvent, MoveMap, PlayerId, UiState } from './types';
-import { CannonAudio } from './audio';
-import { VOLUME_STORAGE_KEY } from './config';
-import { CannonEngine } from './engine';
-import { CannonRenderer } from './render';
-import { formatClock } from './format';
-import { computeLayout, controlPosition } from './viewport';
-import { useBotDriver } from '../../src/bot/useBot';
-import { KeyHints } from '../KeyHints';
-import { usePlayerInput } from '../input';
-import type { PlayerInputController } from '../input';
-
-type Overlay = 'none' | 'pause';
-
-const zeroMoves = (): MoveMap => ({
-  'player-1': { x: 0, y: 0 },
-  'player-2': { x: 0, y: 0 },
-  'player-3': { x: 0, y: 0 },
-  'player-4': { x: 0, y: 0 },
-});
-
-const readVolume = (): number => {
-  try {
-    const value = Number.parseFloat(window.localStorage.getItem(VOLUME_STORAGE_KEY) ?? '');
-    return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0.72;
-  } catch {
-    return 0.72;
-  }
-};
-
-/** Ruang Kuis Maut: jawab soal dengan berdiri di petak yang benar. */
-export default function CannonIslandGame({ players: playerCount }: MiniGameProps) {
-  const navigate = useNavigate();
-  const [engine] = useState(() => new CannonEngine(playerCount));
-  const [renderer] = useState(() => new CannonRenderer());
-  const [ui, setUi] = useState<UiState>(() => engine.getUiState());
-  const [layout, setLayout] = useState(computeLayout);
-  const [volume, setVolume] = useState(readVolume);
-  const [overlay, setOverlay] = useState<Overlay>('none');
-  const [runKey, setRunKey] = useState(0);
-
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const audioRef = useRef<CannonAudio | null>(null);
-  const movesRef = useRef<MoveMap>(zeroMoves());
-  const inputRef = useRef<PlayerInputController | null>(null);
-  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
-  const botRef = useBotDriver(() => import('./bot'));
-  const overlayRef = useRef(overlay);
-  overlayRef.current = overlay;
-  const layoutRef = useRef(layout);
-  layoutRef.current = layout;
-
-  // Game memakai layar penuh, jadi halaman di belakangnya tidak boleh ikut bergulir.
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
-
-  // Menu = kembali ke daftar mini game.
-  const openMenu = useCallback(() => navigate('/games'), [navigate]);
-
-  useEffect(() => {
-    const audio = new CannonAudio(readVolume());
-    audioRef.current = audio;
-    return () => {
-      audio.dispose();
-      audioRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    audioRef.current?.setVolume(volume);
-    try {
-      window.localStorage.setItem(VOLUME_STORAGE_KEY, String(volume));
-    } catch {
-      // Penyimpanan bisa tidak tersedia; sesi ini tetap berjalan.
-    }
-  }, [volume]);
-
-  const unlockAudio = useCallback(() => {
-    void audioRef.current?.unlock();
-  }, []);
-
-  const clearInputs = useCallback(() => {
-    inputRef.current?.reset();
-  }, []);
-
-  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
-  const input = usePlayerInput({
-    enabled: overlay === 'none' && ui.phase !== 'FINISHED',
-    playerCount,
-    onMove: (slot, vector) => {
-      movesRef.current[slot as PlayerId] = vector;
-    },
-    onActivity: unlockAudio,
-  });
-  inputRef.current = input;
-
-  const openOverlay = useCallback(
-    (next: Overlay) => {
-      audioRef.current?.playUiClick();
-      clearInputs();
-      overlayRef.current = next;
-      setOverlay(next);
-    },
-    [clearInputs],
-  );
-
-  const restart = useCallback(() => {
-    openOverlay('none');
-    engine.restart();
-    setRunKey((key) => key + 1);
-    setUi(engine.getUiState());
-  }, [engine, openOverlay]);
-
-  useEffect(() => {
-    const update = () => setLayout(computeLayout());
-    window.addEventListener('resize', update);
-    window.addEventListener('orientationchange', update);
-    return () => {
-      window.removeEventListener('resize', update);
-      window.removeEventListener('orientationchange', update);
-    };
-  }, []);
-
-  useEffect(() => {
-    const down = (event: KeyboardEvent) => {
-      if (event.code === 'Escape' && engine.state.phase !== 'FINISHED') {
-        if (overlayRef.current === 'none') openOverlay('pause');
-        else if (overlayRef.current === 'pause') openOverlay('none');
-      }
-    };
-    const hide = () => {
-      clearInputs();
-      if (document.hidden && overlayRef.current === 'none' && engine.state.phase !== 'FINISHED') {
-        openOverlay('pause');
-      }
-    };
-    window.addEventListener('keydown', down);
-    window.addEventListener('blur', clearInputs);
-    document.addEventListener('visibilitychange', hide);
-    return () => {
-      window.removeEventListener('keydown', down);
-      window.removeEventListener('blur', clearInputs);
-      document.removeEventListener('visibilitychange', hide);
-    };
-  }, [engine, openOverlay, clearInputs]);
-
-  /* Satu loop untuk simulasi, gambar, dan sinkronisasi UI. */
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let frame = 0;
-    let last = performance.now();
-    let lastUi = 0;
-    let lastPhase = engine.state.phase;
-
-    const play = (event: GameEvent) => {
-      const audio = audioRef.current;
-      if (!audio) return;
-      if (event.type === 'countdown') audio.playCountdown(event.value);
-      else if (event.type === 'go') audio.playGo();
-      else if (event.type === 'shoot') audio.playFire();
-      else if (event.type === 'monster-hit') audio.playMonsterHit();
-      else if (event.type === 'monster-kill') audio.playMonsterKill();
-      else if (event.type === 'player-hit') audio.playPlayerHit(false);
-      else if (event.type === 'eliminated') audio.playPlayerHit(true);
-      else if (event.type === 'tick') audio.playTick(event.value);
-      else audio.playVictory();
-    };
-
-    const quality = createQualityGovernor();
-    const loop = (now: number) => {
-      quality.tick(now);
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
-      last = now;
-      const activeLayout = layoutRef.current;
-
-      // clientWidth/Height tidak terpengaruh rotasi stage.
-      const width = Math.max(1, canvas.clientWidth);
-      const height = Math.max(1, canvas.clientHeight);
-      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
-      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-      }
-
-      if (overlayRef.current === 'none' && !activeLayout.portrait) {
-        const moves = movesRef.current;
-        botRef.current?.(engine.state, moves, dt);
-        for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', moves))) play(event);
-      }
-
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      renderer.draw(context, engine.state, {
-        width,
-        height,
-        time: now / 1000,
-        insets: activeLayout.boardInsets,
-        reducedMotion: motion.matches,
-      });
-      if (quality.level === 0) drawCinematic(context, canvas);
-
-      if (engine.state.phase !== lastPhase || now - lastUi > 80) {
-        lastPhase = engine.state.phase;
-        lastUi = now;
-        setUi(engine.getUiState());
-      }
-      frame = requestAnimationFrame(loop);
-    };
-
-    frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
-  }, [engine, renderer]);
-
-  return (
-    <main
-      className="cannon-island fixed inset-0 z-50 h-full w-full select-none overflow-hidden bg-[#07080f] text-ash-100"
-      onPointerDownCapture={unlockAudio}
-      onContextMenu={(event) => event.preventDefault()}
-    >
-      <canvas
-        ref={canvasRef}
-        className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-label="Benteng Meriam: pulau pasir dan meriam"
-      />
-
-      <Hud
-        top={layout.safe.top + 8}
-        disabled={ui.phase === 'FINISHED'}
-        onPause={() => openOverlay('pause')}
-      />
-
-      <div
-        className="pointer-events-none absolute left-1/2 z-30 ml-8 flex h-10 items-center rounded-full border border-white/[0.12] bg-lava-950/55 px-3 font-display text-sm font-extrabold tabular-nums text-ash-100 backdrop-blur-md"
-        style={{ top: layout.safe.top + 8, color: ui.timeLeft <= 10 ? '#fde047' : undefined }}
-      >
-        {formatClock(ui.timeLeft)}
-      </div>
-
-      {ui.players.map((player) => (
-        <div
-          key={`${player.id}-${runKey}`}
-          className="absolute z-20"
-          style={controlPosition(player.id, layout, playerCount)}
-        >
-          <VirtualJoystick
-            onChange={(vector) => {
-              inputRef.current?.setAnalog(player.id, vector);
-            }}
-            color={player.color}
-            accent={player.color}
-            outline={player.outline}
-            size={layout.stickSize}
-            disabled={overlay !== 'none' || ui.phase === 'FINISHED'}
-            ariaLabel={`Kontrol gerak ${player.name}`}
-            slot={player.id}
-          />
-        </div>
-      ))}
-
-      {ui.phase === 'COUNTDOWN' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
-
-      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
-
-      {overlay === 'pause' ? (
-        <PauseMenu
-          volume={volume}
-          onResume={() => openOverlay('none')}
-          onMenu={openMenu}
-          onRestart={restart}
-          onVolumeChange={setVolume}
-        />
-      ) : null}
-
-      {overlay === 'none' && ui.phase === 'FINISHED' && ui.result ? (
-        <WinBoard result={ui.result} onRestart={restart} onMenu={openMenu} />
-      ) : null}
-
-      {layout.portrait ? (
-        <div className="absolute inset-0 z-[70] flex items-center justify-center bg-lava-950 p-6 text-center font-display text-2xl font-extrabold uppercase">
-          <div className="flex flex-col items-center gap-4">
-            Lebarkan jendela agar landscape
-            <button type="button" onClick={openMenu} className="border border-white/20 px-5 py-2 text-sm">
-              Menu
-            </button>
-          </div>
-        </div>
-      ) : null}
-    <KeyHints playerCount={playerCount} inset={layout.safe} />
-    </main>
-  );
-}
-
-
-
-
-
-
-===== \minigame\minigame-08-cannon-island\VirtualJoystick.tsx =====
-import { Move } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
-import type { Vec2 } from './types';
-import { KEY_LEGEND } from '../keyboardControls';
-import type { PlayerSlot } from '../keyboardControls';
-import { toStageVector } from '../../src/utils/orientation';
-import { STICK_BASE_OPACITY, STICK_KNOB_OPACITY } from '../../src/utils/joystickLayout';
-
-
-interface VirtualJoystickProps {
-  onChange: (vector: Vec2) => void;
-  color: string;
-  accent: string;
-  outline: string;
-  size: number;
-  disabled?: boolean;
-  className?: string;
-  ariaLabel: string;
-  /** Slot pemain ('player-1'..'player-4'): menentukan label tombol keyboard yang ditampilkan. */
-  slot?: string;
-  /** Tambahkan nama tombol aksi (Spasi / Enter) pada keterangan. */
-  withAction?: boolean;
-}
-
-const ZERO: Vec2 = { x: 0, y: 0 };
-
-export function VirtualJoystick({
-  onChange,
-  color,
-  accent,
-  outline,
-  size,
-  disabled = false,
-  className = '',
-  ariaLabel,
-  slot,
-  withAction = false,
-}: VirtualJoystickProps) {
-  const baseRef = useRef<HTMLDivElement | null>(null);
-  const activePointer = useRef<number | null>(null);
-  const onChangeRef = useRef(onChange);
-  const [knob, setKnob] = useState<Vec2>(ZERO);
-  const [active, setActive] = useState(false);
-
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-
-  const release = useCallback((pointerId?: number) => {
-    if (pointerId !== undefined && activePointer.current !== pointerId) return;
-    activePointer.current = null;
-    setKnob(ZERO);
-    setActive(false);
-    onChangeRef.current(ZERO);
-  }, []);
-
-  useEffect(() => {
-    if (!disabled) return;
-    release();
-  }, [disabled, release]);
-
-  useEffect(
-    () => () => {
-      onChangeRef.current(ZERO);
-    },
-    [],
-  );
-
-  const updateFromPointer = useCallback((clientX: number, clientY: number) => {
-    const base = baseRef.current;
-    if (!base) return;
-    const rect = base.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const maxDistance = rect.width * 0.27;
-    let { x: dx, y: dy } = toStageVector(clientX - centerX, clientY - centerY);
-    const distance = Math.hypot(dx, dy);
-    if (distance > maxDistance) {
-      dx = (dx / distance) * maxDistance;
-      dy = (dy / distance) * maxDistance;
-    }
-    setKnob({ x: dx, y: dy });
-    const magnitude = Math.hypot(dx, dy) / maxDistance;
-    if (magnitude < 0.14) {
-      onChangeRef.current(ZERO);
-      return;
-    }
-    onChangeRef.current({ x: dx / maxDistance, y: dy / maxDistance });
-  }, []);
-
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    activePointer.current = event.pointerId;
-    setActive(true);
-    updateFromPointer(event.clientX, event.clientY);
-  };
-
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (activePointer.current !== event.pointerId) return;
-    event.preventDefault();
-    updateFromPointer(event.clientX, event.clientY);
-  };
-
-  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (activePointer.current !== event.pointerId) return;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    release(event.pointerId);
-  };
-
-  const thumbSize = Math.round(size * 0.43);
-
-  const baseStyle: CSSProperties = {
-    width: size,
-    height: size,
-    borderColor: `${accent}66`,
-    background: `radial-gradient(circle at 34% 26%, ${accent}24, rgba(21,11,10,0.7) 55%, rgba(8,4,4,0.9))`,
-    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -10px 22px rgba(0,0,0,0.42), 0 12px 30px rgba(0,0,0,0.42), 0 0 24px ${color}22`,
-  };
-
-  const legend = slot ? KEY_LEGEND[slot as PlayerSlot] : undefined;
-  const keys = legend?.move ?? ['↑', '←', '↓', '→'];
-  const keyFont = Math.max(11, Math.round(size * 0.15));
-  const caption = [keys[0] === '↑' ? 'Panah' : keys.join('')].concat(withAction && legend ? [legend.action] : []).join(' · ');
-
-  return (
-    <div
-      className={`vjoy shrink-0 ${className}`}
-      style={{
-        width: size,
-        height: size,
-      }}
-    >
-      <div
-        ref={baseRef}
-        role="group"
-        aria-label={ariaLabel}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onLostPointerCapture={handlePointerUp}
-        onContextMenu={(event) => event.preventDefault()}
-        className={[
-          'relative h-full w-full touch-none rounded-full transition-transform duration-150',
-          disabled ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing',
-          active ? 'scale-[0.985]' : '',
-        ].join(' ')}
-      >
-        {/* Lapisan dasar analog: transparan. Knob di tengah ada DI LUAR lapisan ini (opacity penuh). */}
-        <div
-          className="pointer-events-none absolute inset-0 rounded-full border"
-          style={{ ...baseStyle, opacity: STICK_BASE_OPACITY }}
-          aria-hidden="true"
-        >
-        <div
-          className="pointer-events-none absolute inset-[12%] rounded-full border border-dashed"
-          style={{ borderColor: `${accent}33` }}
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute inset-[25%] rounded-full border"
-          style={{ borderColor: `${accent}24` }}
-          aria-hidden="true"
-        />
-
-        <span
-          className="pointer-events-none absolute left-1/2 top-1.5 -translate-x-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[0]}
-        </span>
-        <span
-          className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[2]}
-        </span>
-        <span
-          className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[1]}
-        </span>
-        <span
-          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[3]}
-        </span>
-
-        <span
-          className="pointer-events-none absolute inset-x-0 bottom-[19%] select-none text-center font-display font-extrabold uppercase leading-none tracking-wider"
-          style={{ fontSize: Math.max(8, Math.round(size * 0.085)), color: accent, opacity: 0.75 }}
-          aria-hidden="true"
-        >
-          {caption}
-        </span>
-        </div>
-
-        <div
-          className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border"
-          style={{
-            width: thumbSize,
-            height: thumbSize,
-            transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
-            opacity: STICK_KNOB_OPACITY,
-            borderColor: `${outline}AA`,
-            background: `radial-gradient(circle at 32% 27%, ${outline}, ${color} 58%, ${color})`,
-            boxShadow: active
-              ? `0 2px 0 ${accent}AA, 0 0 24px ${color}99, inset 0 1px 2px rgba(255,255,255,0.55)`
-              : `0 3px 0 ${accent}88, 0 8px 16px rgba(0,0,0,0.42), inset 0 1px 2px rgba(255,255,255,0.45)`,
-          }}
-          aria-hidden="true"
-        >
-          <Move
-            size={Math.max(11, Math.round(size * 0.16))}
-            strokeWidth={2.3}
-            className="text-white/80 mix-blend-luminosity"
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
 
 
 
@@ -47808,6 +47173,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
             outline={player.outline}
             size={layout.stickSize}
             ariaLabel={`Kontrol gerak ${player.name}`}
+            slot={player.id}
           />
         </div>
       ))}
@@ -65146,6 +64512,3127 @@ export function VirtualJoystick({
 
 
 
+===== \minigame\minigame-16-lane-switch\audio.ts =====
+/**
+ * Efek suara Lane Switch (disintesis Web Audio, tanpa berkas audio).
+ * Musik latar dipegang bgm pusat (src/audio/bgm.ts, lagu 'lane-switch' di tracks.ts); kelas ini hanya SFX.
+ */
+import { bgm } from '../../src/audio/bgm';
+
+
+interface ToneOptions {
+  frequency: number;
+  endFrequency?: number;
+  duration: number;
+  type?: OscillatorType;
+  volume?: number;
+  delay?: number;
+  attack?: number;
+}
+
+interface NoiseOptions {
+  duration: number;
+  volume: number;
+  filterStart: number;
+  filterEnd: number;
+  delay?: number;
+  type?: BiquadFilterType;
+}
+
+const clampVolume = (value: number): number => Math.min(1, Math.max(0, value));
+
+export class LaneSwitchAudio {
+  private context: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
+  private volume: number;
+  private musicEnabled = true;
+  private sfxEnabled = true;
+  private unlocked = false;
+
+  constructor(initialVolume = 0.7, musicEnabled = true, sfxEnabled = true) {
+    this.volume = clampVolume(initialVolume);
+    this.musicEnabled = musicEnabled;
+    this.sfxEnabled = sfxEnabled;
+  }
+
+  private ensureContext(): AudioContext {
+    if (!this.context) {
+      const AC = window.AudioContext || (window as any).webkitAudioContext;
+      this.context = new AC();
+      this.master = this.context.createGain();
+      this.master.connect(this.context.destination);
+      this.master.gain.value = this.volume;
+
+      // Generate noise buffer for crash/explosion sounds
+      const length = this.context.sampleRate * 2;
+      this.noiseBuffer = this.context.createBuffer(1, length, this.context.sampleRate);
+      const data = this.noiseBuffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+    }
+    return this.context;
+  }
+
+  async unlock(): Promise<void> {
+    if (this.unlocked) return;
+    const ctx = this.ensureContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    this.unlocked = true;
+  }
+
+  isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  getVolume(): number {
+    return this.volume;
+  }
+
+  setVolume(volume: number): void {
+    this.volume = clampVolume(volume);
+    bgm.setVolume(this.volume);
+    if (this.master) this.master.gain.value = this.volume;
+  }
+
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    bgm.setMusicEnabled(enabled);
+  }
+
+  setSfxEnabled(enabled: boolean): void {
+    this.sfxEnabled = enabled;
+  }
+
+  private tone(opt: ToneOptions): void {
+    if (!this.sfxEnabled || !this.unlocked) return;
+    const ctx = this.ensureContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = opt.type ?? 'square';
+    osc.frequency.value = opt.frequency;
+    if (opt.endFrequency !== undefined) {
+      osc.frequency.exponentialRampToValueAtTime(opt.endFrequency, ctx.currentTime + opt.duration);
+    }
+    gain.gain.value = (opt.volume ?? 0.2) * this.volume;
+    if (opt.attack) {
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime((opt.volume ?? 0.2) * this.volume, ctx.currentTime + opt.attack);
+    }
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + opt.duration);
+    osc.connect(gain).connect(this.master!);
+    const start = ctx.currentTime + (opt.delay ?? 0);
+    osc.start(start);
+    osc.stop(start + opt.duration);
+  }
+
+  private noise(opt: NoiseOptions): void {
+    if (!this.sfxEnabled || !this.unlocked || !this.noiseBuffer) return;
+    const ctx = this.ensureContext();
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = opt.type ?? 'lowpass';
+    filter.frequency.value = opt.filterStart;
+    filter.frequency.exponentialRampToValueAtTime(opt.filterEnd, ctx.currentTime + opt.duration);
+    const gain = ctx.createGain();
+    gain.gain.value = opt.volume * this.volume;
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + opt.duration);
+    src.connect(filter).connect(gain).connect(this.master!);
+    src.start(ctx.currentTime + (opt.delay ?? 0));
+    src.stop(ctx.currentTime + opt.duration + (opt.delay ?? 0));
+  }
+
+  /** Lane switch - quick whoosh */
+  playLaneSwitch(): void {
+    this.tone({
+      frequency: 400,
+      endFrequency: 200,
+      duration: 0.15,
+      type: 'sine',
+      volume: 0.3,
+      attack: 0.01,
+    });
+  }
+
+  /** Crash - loud noise burst */
+  playCrash(): void {
+    this.noise({
+      duration: 0.4,
+      volume: 0.6,
+      filterStart: 800,
+      filterEnd: 100,
+      type: 'lowpass',
+    });
+    this.tone({
+      frequency: 150,
+      endFrequency: 50,
+      duration: 0.3,
+      type: 'square',
+      volume: 0.4,
+    });
+  }
+
+  /** Overtake / near miss - positive chime */
+  playOvertake(): void {
+    this.tone({
+      frequency: 600,
+      endFrequency: 1200,
+      duration: 0.1,
+      type: 'sine',
+      volume: 0.3,
+      attack: 0.01,
+    });
+    this.tone({
+      frequency: 800,
+      endFrequency: 1600,
+      duration: 0.1,
+      type: 'sine',
+      volume: 0.2,
+      delay: 0.05,
+      attack: 0.01,
+    });
+  }
+
+  /** Countdown beep */
+  playCountdown(value: number): void {
+    this.tone({
+      frequency: value === 1 ? 800 : 500,
+      duration: 0.2,
+      type: 'square',
+      volume: 0.4,
+      attack: 0.005,
+    });
+  }
+
+  /** GO sound */
+  playGo(): void {
+    this.tone({
+      frequency: 400,
+      endFrequency: 800,
+      duration: 0.3,
+      type: 'square',
+      volume: 0.5,
+      attack: 0.01,
+    });
+    this.tone({
+      frequency: 600,
+      endFrequency: 1200,
+      duration: 0.4,
+      type: 'sine',
+      volume: 0.3,
+      delay: 0.05,
+      attack: 0.01,
+    });
+  }
+
+  /** Victory fanfare */
+  playVictory(): void {
+    const melody = [
+      { freq: 523.25, dur: 0.15 }, // C5
+      { freq: 659.25, dur: 0.15 }, // E5
+      { freq: 783.99, dur: 0.15 }, // G5
+      { freq: 1046.5, dur: 0.4 },  // C6
+    ];
+    melody.forEach((note, i) => {
+      this.tone({
+        frequency: note.freq,
+        duration: note.dur,
+        type: 'triangle',
+        volume: 0.4,
+        delay: i * 0.15,
+        attack: 0.01,
+      });
+    });
+  }
+
+  /** UI click */
+  playUiClick(): void {
+    this.tone({
+      frequency: 1000,
+      endFrequency: 1500,
+      duration: 0.05,
+      type: 'sine',
+      volume: 0.2,
+      attack: 0.001,
+    });
+  }
+
+  dispose(): void {
+    if (this.context) {
+      this.context.close();
+      this.context = null;
+      this.master = null;
+      this.noiseBuffer = null;
+    }
+  }
+}
+
+
+
+===== \minigame\minigame-16-lane-switch\bot.ts =====
+import { makeRng, publishStatus, type BotDriver } from '../../src/bot/bridge';
+import { CONFIG } from './config';
+import type { GameState } from './types';
+import { LANES } from './types';
+
+/**
+ * Bot perekam klip. Mengisi vektor pemain seperti analog: x = pindah jalur (-1 kiri, 1 kanan),
+ * y = gas (-1) / rem (+1). Bot melihat musuh di jalurnya, lalu pindah ke jalur yang paling lowong.
+ */
+export const createBot = (seed: number, skill: number): BotDriver => {
+  const rng = makeRng(seed);
+  const cooldown = new Map<string, number>();
+  const holdUntil = new Map<string, number>();
+  let clock = 0;
+
+  /** Jarak (meter) ke musuh terdekat di depan pemain pada jalur tertentu; Infinity bila kosong. */
+  const gapAhead = (s: GameState, lane: number, from: number): number => {
+    let best = Infinity;
+    for (const enemy of s.enemies) {
+      if (enemy.lane !== lane || enemy.x < -9000) continue;
+      const gap = enemy.x - from;
+      if (gap > -0.9 && gap < best) best = gap;
+    }
+    return best;
+  };
+
+  return (state, moves, dt) => {
+    const s = state as GameState;
+    clock += dt;
+    publishStatus(s.phase, { distance: Math.round(s.maxDistance) });
+    const lookAhead = 5 + skill * 9;
+
+    for (const me of s.players) {
+      moves[me.id] = { x: 0, y: 0 };
+      if (!me.alive || s.phase !== 'PLAYING') continue;
+
+      const wait = (cooldown.get(me.id) ?? 0) - dt;
+      cooldown.set(me.id, wait);
+
+      const here = gapAhead(s, me.targetLane, me.distance);
+      if (here < lookAhead && wait <= 0) {
+        const options: Array<{ lane: number; gap: number }> = [];
+        for (const lane of [me.targetLane - 1, me.targetLane + 1]) {
+          if (lane < 0 || lane >= LANES) continue;
+          options.push({ lane, gap: gapAhead(s, lane, me.distance) + (rng() - 0.5) * (1 - skill) * 10 });
+        }
+        options.sort((a, b) => b.gap - a.gap);
+        const pick = options[0];
+        if (pick && pick.gap > here) {
+          moves[me.id] = { x: pick.lane > me.targetLane ? 1 : -1, y: 0 };
+          cooldown.set(me.id, 0.32 + rng() * (1 - skill) * 0.5);
+        }
+      }
+
+      // Gas sedikit saat jalur depan kosong, rem saat sempit; sesekali iseng agar tiap klip berbeda.
+      if (moves[me.id].x === 0) {
+        const until = holdUntil.get(me.id) ?? 0;
+        if (clock > until) {
+          holdUntil.set(me.id, clock + 0.6 + rng() * 1.4);
+          const roll = rng();
+          moves[me.id].y = here > lookAhead * 1.6 && roll < 0.35 * skill ? -1 : here < lookAhead * 0.5 && roll < 0.2 ? 1 : 0;
+        } else {
+          moves[me.id].y = 0;
+        }
+      }
+    }
+    void CONFIG;
+  };
+};
+
+
+===== \minigame\minigame-16-lane-switch\Confetti.tsx =====
+import { useMemo } from 'react';
+import type { CSSProperties } from 'react';
+
+interface ConfettiProps {
+  colors?: string[];
+  pieces?: number;
+}
+
+const DEFAULT_COLORS = ['#FFD36E', '#FF7A2F', '#F2541B', '#FFF3C4', '#7DD3FC', '#86EFAC'];
+
+interface Piece {
+  id: number;
+  left: number;
+  drift: number;
+  delay: number;
+  duration: number;
+  size: number;
+  ratio: number;
+  color: string;
+  rotate: number;
+}
+
+/**
+ * Lightweight CSS confetti layer for the win board. Purely decorative, so it is
+ * memoised once per mount and never touches the canvas loop.
+ */
+export function Confetti({ colors = DEFAULT_COLORS, pieces = 64 }: ConfettiProps) {
+  const items = useMemo<Piece[]>(
+    () =>
+      Array.from({ length: pieces }, (_, index) => ({
+        id: index,
+        left: Math.random() * 100,
+        drift: (Math.random() - 0.5) * 180,
+        delay: Math.random() * 1.6,
+        duration: 2.2 + Math.random() * 1.8,
+        size: 6 + Math.random() * 7,
+        ratio: 0.35 + Math.random() * 0.75,
+        color: colors[index % colors.length] ?? '#FFD36E',
+        rotate: Math.random() * 360,
+      })),
+    [colors, pieces],
+  );
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {items.map((piece) => (
+        <span
+          key={piece.id}
+          className="absolute top-[-6%] block animate-confetti-fall rounded-[1px]"
+          style={
+            {
+              left: `${piece.left}%`,
+              width: piece.size,
+              height: piece.size * piece.ratio,
+              backgroundColor: piece.color,
+              animationDelay: `${piece.delay}s`,
+              animationDuration: `${piece.duration}s`,
+              transform: `rotate(${piece.rotate}deg)`,
+              '--drift': `${piece.drift}px`,
+              boxShadow: `0 0 10px ${piece.color}55`,
+            } as CSSProperties
+          }
+        />
+      ))}
+    </div>
+  );
+}
+
+
+
+
+
+
+
+===== \minigame\minigame-16-lane-switch\config.ts =====
+import type { PlayerId, Vec2 } from './types';
+
+
+export const VOLUME_STORAGE_KEY = 'lane-switch:volume';
+export const MUSIC_STORAGE_KEY = 'lane-switch:music';
+
+/** Konfigurasi game */
+export const CONFIG = {
+  /** Jumlah jalur */
+  LANES: 4,
+  /** Lebar jalur (world units) */
+  LANE_WIDTH: 1,
+  /** Tinggi dunia */
+  WORLD_H: 4,
+  
+  /** Kecepatan pemain (meter/detik) */
+  PLAYER_SPEED: 9,
+  /** Kecepatan animasi perpindahan jalur */
+  LANE_SWITCH_SPEED: 5,
+  /** Maksimum kemiringan visual (radian) */
+  MAX_TILT: 0.35,
+  /** Kecepatan return tilt ke 0 */
+  TILT_RETURN_SPEED: 4,
+  
+  /** Nyawa awal */
+  START_HP: 3,
+  /** Maksimum nyawa */
+  MAX_HP: 3,
+  
+  /** Kamera: jarak lead di depan pemain (meter) */
+  CAMERA_LEAD: 0,
+  /** Kamera: kecepatan maksimal mengikuti (meter/detik) */
+  CAMERA_MAX_SPEED: 60,
+  /** Kamera: faktor minimum zoom */
+  CAMERA_MIN_FACTOR: 0.8,
+  
+  /** Spawn enemy: jarak minimal depan kamera */
+  SPAWN_AHEAD: 13,
+  /** Spawn enemy: jarak maksimal depan kamera */
+  SPAWN_MAX_AHEAD: 46,
+  /** Spawn enemy: interval dasar (detik) */
+  SPAWN_INTERVAL_BASE: 1.25,
+  /** Spawn enemy: interval minimum (detik) */
+  SPAWN_INTERVAL_MIN: 0.42,
+  /** Rata-rata kecepatan mendekat musuh terhadap kamera (m/dtk), dasar jarak antar-musuh. */
+  SPAWN_CLOSING_REF: 4.5,
+  /** Jeda pindah jalur (dtk): tekan baru / tahan terus. */
+  LANE_STEP_COOLDOWN: 0.13,
+  LANE_HOLD_COOLDOWN: 0.3,
+  /** Ambang analog (0-1) agar dianggap menekan arah. */
+  ANALOG_THRESHOLD: 0.45,
+  /** Spawn enemy: peningkatan difficulty per meter */
+  DIFFICULTY_INCREASE_PER_METER: 0.0008,
+  
+  /** Kecepatan dasar musuh (meter/detik) */
+  ENEMY_BASE_SPEED: 3,
+  /** Kecepatan maksimal musuh (meter/detik) */
+  ENEMY_MAX_SPEED: 7,
+  /** Variasi kecepatan musuh */
+  ENEMY_SPEED_VARIANCE: 2,
+  
+  /** Tipe musuh dan properti */
+  ENEMY_TYPES: {
+    car: { width: 0.8, height: 0.55, weight: 0.5, color: '#e11d48' },
+    truck: { width: 1.0, height: 0.7, weight: 0.2, color: '#78350f' },
+    motorcycle: { width: 0.5, height: 0.4, weight: 0.3, color: '#1e1b4b' },
+  } as const,
+  
+  /** Efek partikel */
+  PARTICLE_LIFE: 0.8,
+  PARTICLE_COUNT_CRASH: 12,
+  PARTICLE_COUNT_OVERTAKE: 6,
+  
+  /** Score */
+  SCORE_PER_METER: 1,
+  SCORE_OVERTAKE: 50,
+  SCORE_NEAR_MISS: 20,
+  
+  /** Hitung mundur */
+  COUNTDOWN_SECONDS: 3,
+  GO_FLASH_SECONDS: 0.85,
+  
+  /** Batas layar (world units dari kamera) */
+  CULL_BEHIND: 30,
+  CULL_AHEAD: 200,
+  
+  /** Collision detection */
+  PLAYER_COLLISION_LENGTH: 0.96,
+  PLAYER_COLLISION_WIDTH: 0.68,
+  COLLISION_MARGIN_X: 0.15,
+  COLLISION_MARGIN_Y: 0.1,
+  
+  /** Near miss detection */
+  NEAR_MISS_THRESHOLD: 0.5,
+} as const;
+
+/** Blueprint pemain */
+export const PLAYER_BLUEPRINTS: ReadonlyArray<{
+  id: PlayerId;
+  name: string;
+  color: string;
+  outline: string;
+  deepColor: string;
+  shortName: string;
+  /** Jalur awal */
+  startLane: number;
+}> = [
+  { id: 'player-1', name: 'Pemain 1', color: '#ff6b35', outline: '#ffb380', deepColor: '#c4431a', shortName: 'P1', startLane: 0 },
+  { id: 'player-2', name: 'Pemain 2', color: '#4ecdc4', outline: '#a0f0e8', deepColor: '#2a9d96', shortName: 'P2', startLane: 1 },
+  { id: 'player-3', name: 'Pemain 3', color: '#ffe66d', outline: '#fff3b0', deepColor: '#d4b840', shortName: 'P3', startLane: 2 },
+  { id: 'player-4', name: 'Pemain 4', color: '#a855f7', outline: '#d8b4fe', deepColor: '#7e22ce', shortName: 'P4', startLane: 3 },
+];
+
+/** Pilih tipe musuh berdasarkan weight */
+export function pickEnemyType(rng: () => number): keyof typeof CONFIG.ENEMY_TYPES {
+  const types = Object.entries(CONFIG.ENEMY_TYPES) as [keyof typeof CONFIG.ENEMY_TYPES, typeof CONFIG.ENEMY_TYPES.car][];
+  const totalWeight = types.reduce((sum, [, t]) => sum + t.weight, 0);
+  let pick = rng() * totalWeight;
+  for (const [type, data] of types) {
+    pick -= data.weight;
+    if (pick <= 0) return type;
+  }
+  return 'car';
+}
+
+/** Generate warna acak untuk musuh */
+export function randomEnemyColor(_rng: () => number, baseColor: string): string {
+  return baseColor;
+}
+
+/** Clamp utility */
+export const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+
+/** Lerp utility */
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** Generate seed-based RNG */
+export function makeRng(seed: number): () => number {
+  let a = seed >>> 0 || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Re-export constants from types for convenience
+export { LANES, LANE_WIDTH, WORLD_H, ROAD_TOP, ROAD_BOTTOM, laneCenterY } from './types';
+
+/** Create default input for engine */
+export function createDefaultInput(): Record<PlayerId, Vec2> {
+  return {
+    'player-1': { x: 0, y: 0 },
+    'player-2': { x: 0, y: 0 },
+    'player-3': { x: 0, y: 0 },
+    'player-4': { x: 0, y: 0 },
+  };
+}
+
+
+
+===== \minigame\minigame-16-lane-switch\engine.ts =====
+import type {
+  Player,
+  Enemy,
+  GameState,
+  GameEvent,
+  PlayerId,
+  LaneSwitchUiState,
+  MoveMap,
+} from './types';
+import {
+  CONFIG,
+  PLAYER_BLUEPRINTS,
+  randomEnemyColor,
+  makeRng,
+  clamp,
+  lerp,
+  LANES,
+  LANE_WIDTH,
+  laneCenterY,
+  createDefaultInput,
+} from './config';
+
+const COUNTDOWN_SECONDS = CONFIG.COUNTDOWN_SECONDS;
+const GO_FLASH_SECONDS = CONFIG.GO_FLASH_SECONDS;
+const PLAYER_SPEED = CONFIG.PLAYER_SPEED;
+const LANE_SWITCH_SPEED = CONFIG.LANE_SWITCH_SPEED;
+const MAX_TILT = CONFIG.MAX_TILT;
+const TILT_RETURN_SPEED = CONFIG.TILT_RETURN_SPEED;
+const START_HP = CONFIG.START_HP;
+const MAX_HP = CONFIG.MAX_HP;
+const CAMERA_MAX_SPEED = CONFIG.CAMERA_MAX_SPEED;
+const SPAWN_AHEAD = CONFIG.SPAWN_AHEAD;
+const SPAWN_MAX_AHEAD = CONFIG.SPAWN_MAX_AHEAD;
+const SPAWN_INTERVAL_BASE = CONFIG.SPAWN_INTERVAL_BASE;
+const SPAWN_INTERVAL_MIN = CONFIG.SPAWN_INTERVAL_MIN;
+const DIFFICULTY_INCREASE_PER_METER = CONFIG.DIFFICULTY_INCREASE_PER_METER;
+const ENEMY_BASE_SPEED = CONFIG.ENEMY_BASE_SPEED;
+const ENEMY_MAX_SPEED = CONFIG.ENEMY_MAX_SPEED;
+const ENEMY_SPEED_VARIANCE = CONFIG.ENEMY_SPEED_VARIANCE;
+const PARTICLE_LIFE = CONFIG.PARTICLE_LIFE;
+const PARTICLE_COUNT_CRASH = CONFIG.PARTICLE_COUNT_CRASH;
+const SCORE_PER_METER = CONFIG.SCORE_PER_METER;
+const SCORE_NEAR_MISS = CONFIG.SCORE_NEAR_MISS;
+const CULL_BEHIND = CONFIG.CULL_BEHIND;
+const CULL_AHEAD = CONFIG.CULL_AHEAD;
+const PLAYER_COLLISION_LENGTH = CONFIG.PLAYER_COLLISION_LENGTH;
+const PLAYER_COLLISION_WIDTH = CONFIG.PLAYER_COLLISION_WIDTH;
+const COLLISION_MARGIN_X = CONFIG.COLLISION_MARGIN_X;
+const COLLISION_MARGIN_Y = CONFIG.COLLISION_MARGIN_Y;
+const NEAR_MISS_THRESHOLD = CONFIG.NEAR_MISS_THRESHOLD;
+const SPAWN_CLOSING_REF = CONFIG.SPAWN_CLOSING_REF;
+const LANE_STEP_COOLDOWN = CONFIG.LANE_STEP_COOLDOWN;
+const LANE_HOLD_COOLDOWN = CONFIG.LANE_HOLD_COOLDOWN;
+const ANALOG_THRESHOLD = CONFIG.ANALOG_THRESHOLD;
+
+const ENEMY_TYPES = CONFIG.ENEMY_TYPES;
+
+export class LaneSwitchEngine {
+  state: GameState;
+  private events: GameEvent[] = [];
+  private rng: () => number;
+  private playerCount: number;
+  private spawnTimer: { nextSpawnX: number; nextSpawnDist: number };
+  private nextEnemyId = 1;
+  private lastMaxDistance = 0;
+  private nearMissTracked = new Set<number>();
+  private lastPress: Record<PlayerId, -1 | 0 | 1>;
+  private moveCooldown: Record<PlayerId, number>;
+  private holdTimer: Record<PlayerId, number> = { 'player-1': 0, 'player-2': 0, 'player-3': 0, 'player-4': 0 };
+
+  private seed: number;
+
+  constructor(playerCount = 4, seed?: number) {
+    this.playerCount = clamp(playerCount, 2, 4);
+    // Tiap pertandingan memakai pola lalu lintas berbeda; seed tetap hanya untuk bot perekam.
+    this.seed = (seed ?? (Math.random() * 0x7fffffff)) >>> 0 || 1;
+    this.rng = makeRng(this.seed);
+    this.spawnTimer = { nextSpawnX: 0, nextSpawnDist: 0 };
+    this.lastPress = { 'player-1': 0, 'player-2': 0, 'player-3': 0, 'player-4': 0 };
+    this.moveCooldown = { 'player-1': 0, 'player-2': 0, 'player-3': 0, 'player-4': 0 };
+    this.state = this.createInitialState(null);
+  }
+
+  private createInitialState(rematch: PlayerId[] | null): GameState {
+    const roster = rematch
+      ? PLAYER_BLUEPRINTS.filter((bp) => rematch.includes(bp.id))
+      : PLAYER_BLUEPRINTS.slice(0, this.playerCount);
+    const players: Player[] = roster.map((bp) => ({
+      id: bp.id,
+      name: bp.name,
+      color: bp.color,
+      outline: bp.outline,
+      deepColor: bp.deepColor,
+      shortName: bp.shortName,
+      targetLane: bp.startLane,
+      y: laneCenterY(bp.startLane),
+      vy: 0,
+      tilt: 0,
+      hp: START_HP,
+      maxHp: MAX_HP,
+      alive: true,
+      distance: 0,
+      score: 0,
+    }));
+
+    return {
+      phase: 'COUNTDOWN',
+      countdown: COUNTDOWN_SECONDS,
+      goFlash: 0,
+      players,
+      enemies: [],
+      particles: [],
+      cameraX: 0,
+      maxDistance: 0,
+      elapsed: 0,
+      winnerId: null,
+      rematch,
+      resumePhase: null,
+    };
+  }
+
+  /** Mulai ulang. `rematch` = hanya pemain yang seri (kosong = semua pemain). */
+  restart(rematch: PlayerId[] | null = null): void {
+    this.seed = ((this.seed * 1664525 + 1013904223) >>> 0) || 1;
+    this.rng = makeRng(this.seed);
+    this.nextEnemyId = 1;
+    this.lastMaxDistance = 0;
+    this.nearMissTracked.clear();
+    this.spawnTimer = { nextSpawnX: 0, nextSpawnDist: 0 };
+    this.lastPress = { 'player-1': 0, 'player-2': 0, 'player-3': 0, 'player-4': 0 };
+    this.moveCooldown = { 'player-1': 0, 'player-2': 0, 'player-3': 0, 'player-4': 0 };
+    this.holdTimer = { 'player-1': 0, 'player-2': 0, 'player-3': 0, 'player-4': 0 };
+    this.state = this.createInitialState(rematch && rematch.length >= 2 ? rematch : null);
+  }
+
+  /** Jeda / lanjut: engine berhenti memperbarui selama PAUSED. */
+  pause(): void {
+    const s = this.state;
+    if (s.phase !== 'PLAYING' && s.phase !== 'COUNTDOWN') return;
+    s.resumePhase = s.phase;
+    s.phase = 'PAUSED';
+  }
+
+  resume(): void {
+    const s = this.state;
+    if (s.phase !== 'PAUSED') return;
+    s.phase = s.resumePhase ?? 'PLAYING';
+    s.resumePhase = null;
+  }
+
+  getUiState(): LaneSwitchUiState {
+    return {
+      phase: this.state.phase,
+      countdown: this.state.countdown,
+      goFlash: this.state.goFlash,
+      players: this.state.players.map(p => ({
+        id: p.id,
+        name: p.name,
+        shortName: p.shortName,
+        color: p.color,
+        outline: p.outline,
+        deepColor: p.deepColor,
+        hp: p.hp,
+        maxHp: p.maxHp,
+        alive: p.alive,
+        distance: p.distance,
+        score: p.score,
+      })),
+      distance: Math.floor(this.state.maxDistance),
+      winnerId: this.state.winnerId,
+      rematch: this.state.rematch,
+    };
+  }
+
+  /** Update game state */
+  update(dt: number, input: MoveMap): GameEvent[] {
+    this.events = [];
+    const s = this.state;
+
+    if (s.phase === 'COUNTDOWN') {
+      this.updateCountdown(dt);
+    } else if (s.phase === 'PLAYING') {
+      this.updatePlaying(dt, input);
+    }
+
+    // Clean up culled entities
+    this.cullEntities();
+
+    return this.events;
+  }
+
+  private updateCountdown(dt: number): void {
+    const s = this.state;
+    s.countdown -= dt;
+    s.elapsed += dt;
+
+    const prevCount = Math.ceil(s.countdown + dt);
+    const currCount = Math.ceil(s.countdown);
+
+    if (currCount !== prevCount && currCount >= 1) {
+      this.events.push({ type: 'countdown', value: currCount });
+    }
+
+    if (s.countdown <= 0) {
+      s.phase = 'PLAYING';
+      s.goFlash = GO_FLASH_SECONDS;
+      this.events.push({ type: 'go' });
+      // Initialize spawn timer
+      this.spawnTimer.nextSpawnX = s.cameraX + SPAWN_AHEAD;
+      this.spawnTimer.nextSpawnDist = SPAWN_AHEAD;
+    }
+  }
+
+  private updatePlaying(dt: number, input: MoveMap): void {
+    const s = this.state;
+    s.elapsed += dt;
+    s.goFlash = Math.max(0, s.goFlash - dt);
+
+    // Update players
+    this.updatePlayers(dt, input);
+
+    // Update camera
+    this.updateCamera(dt);
+
+    // Spawn enemies
+    this.spawnEnemies();
+
+    // Update enemies
+    this.updateEnemies(dt);
+
+    // Check collisions
+    this.checkCollisions();
+
+    // Update particles
+    this.updateParticles(dt);
+
+    // Update max distance & score
+    this.updateDistanceAndScore();
+
+    // Check game over
+    this.checkGameOver();
+  }
+
+  private isLaneSwitchBlocked(player: Player, targetLane: number, dir: -1 | 1): boolean {
+    const targetY = laneCenterY(targetLane);
+    for (const other of this.state.players) {
+      if (other.id === player.id || !other.alive) continue;
+      if (Math.abs(other.distance - player.distance) >= PLAYER_COLLISION_LENGTH) continue;
+
+      // Block if another car already targets/claims the destination lane.
+      if (other.targetLane === targetLane) return true;
+      // Block if another car physically overlaps the destination lane or swept path.
+      if (Math.abs(other.y - targetY) < PLAYER_COLLISION_WIDTH) return true;
+      if (dir > 0 && other.y > player.y && other.y - PLAYER_COLLISION_WIDTH < targetY) return true;
+      if (dir < 0 && other.y < player.y && other.y + PLAYER_COLLISION_WIDTH > targetY) return true;
+    }
+    return false;
+  }
+
+  private updatePlayers(dt: number, input: MoveMap): void {
+    const s = this.state;
+    const alive = s.players.filter((p) => p.alive);
+    const minDist = Math.max(0, s.cameraX - 1.8);
+    const maxDist = s.cameraX + 5.6;
+
+    // 1. Longitudinal movement (forward/backward) with solid bumper-to-bumper blocking.
+    const prevDist = new Map<PlayerId, number>();
+    const desiredDist = new Map<PlayerId, number>();
+    for (const player of alive) {
+      const move = input[player.id];
+      let forward = PLAYER_SPEED;
+      if (move) {
+        if (move.y < -ANALOG_THRESHOLD) forward = PLAYER_SPEED * 1.8;
+        else if (move.y > ANALOG_THRESHOLD) forward = -PLAYER_SPEED * 0.75;
+      }
+      prevDist.set(player.id, player.distance);
+      desiredDist.set(player.id, clamp(player.distance + forward * dt, minDist, maxDist));
+    }
+
+    // Order cars back-to-front so chains of cars stack cleanly against road bounds.
+    const ordered = [...alive].sort((a, b) => {
+      const da = prevDist.get(a.id)!;
+      const db = prevDist.get(b.id)!;
+      if (da !== db) return da - db;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    });
+
+    const lowerBound = new Map<PlayerId, number>();
+    const upperBound = new Map<PlayerId, number>();
+    for (const p of ordered) {
+      lowerBound.set(p.id, minDist);
+      upperBound.set(p.id, maxDist);
+    }
+
+    for (let i = 0; i < ordered.length; i++) {
+      const behind = ordered[i];
+      for (let j = i + 1; j < ordered.length; j++) {
+        const front = ordered[j];
+        if (Math.abs(behind.y - front.y) >= PLAYER_COLLISION_WIDTH) continue;
+        lowerBound.set(front.id, Math.max(lowerBound.get(front.id)!, lowerBound.get(behind.id)! + PLAYER_COLLISION_LENGTH));
+      }
+    }
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const front = ordered[i];
+      for (let j = i - 1; j >= 0; j--) {
+        const behind = ordered[j];
+        if (Math.abs(behind.y - front.y) >= PLAYER_COLLISION_WIDTH) continue;
+        upperBound.set(behind.id, Math.min(upperBound.get(behind.id)!, upperBound.get(front.id)! - PLAYER_COLLISION_LENGTH));
+      }
+    }
+    for (const p of ordered) {
+      desiredDist.set(p.id, clamp(desiredDist.get(p.id)!, lowerBound.get(p.id)!, upperBound.get(p.id)!));
+    }
+
+    const cruise = PLAYER_SPEED * dt;
+    for (let iter = 0; iter < ordered.length; iter++) {
+      let changed = false;
+      for (let i = 0; i < ordered.length; i++) {
+        for (let j = i + 1; j < ordered.length; j++) {
+          const behind = ordered[i];
+          const front = ordered[j];
+          if (Math.abs(behind.y - front.y) >= PLAYER_COLLISION_WIDTH) continue;
+
+          const bDist = desiredDist.get(behind.id)!;
+          const fDist = desiredDist.get(front.id)!;
+          const overlap = PLAYER_COLLISION_LENGTH - (fDist - bDist);
+          if (overlap <= 1e-6) continue;
+
+          const bLow = lowerBound.get(behind.id)!;
+          const bHigh = upperBound.get(behind.id)!;
+          const fLow = lowerBound.get(front.id)!;
+          const fHigh = upperBound.get(front.id)!;
+
+          // Attribute closing motion relative to cruising speed so a faster/reversing car
+          // stops at the other car's bumper instead of passing through or shoving it.
+          const bClose = Math.max(0, (bDist - prevDist.get(behind.id)!) - cruise);
+          const fClose = Math.max(0, cruise - (fDist - prevDist.get(front.id)!));
+          const totalClose = bClose + fClose;
+          const bShare = totalClose > 1e-6 ? bClose / totalClose : 0.5;
+          const fShare = 1 - bShare;
+
+          let nextB = bDist - overlap * bShare;
+          let nextF = fDist + overlap * fShare;
+
+          if (nextB < bLow) {
+            nextF += bLow - nextB;
+            nextB = bLow;
+          }
+          if (nextF > fHigh) {
+            nextB -= nextF - fHigh;
+            nextF = fHigh;
+          }
+          nextB = clamp(nextB, bLow, bHigh);
+          nextF = clamp(nextF, fLow, fHigh);
+
+          if (Math.abs(nextB - bDist) > 1e-6 || Math.abs(nextF - fDist) > 1e-6) {
+            desiredDist.set(behind.id, nextB);
+            desiredDist.set(front.id, nextF);
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+
+    for (const player of alive) {
+      player.distance = desiredDist.get(player.id)!;
+    }
+
+    // 2. Lane switch input (blocked if another car occupies the destination lane/path).
+    for (const player of alive) {
+      const move = input[player.id];
+      const desired = (move && move.x > ANALOG_THRESHOLD ? 1 : move && move.x < -ANALOG_THRESHOLD ? -1 : 0) as -1 | 0 | 1;
+
+      this.moveCooldown[player.id] = Math.max(0, this.moveCooldown[player.id] - dt);
+
+      // Step one lane per trigger; holding steps repeatedly with cooldown (no multi-lane jump).
+      const prev = this.lastPress[player.id];
+      const risingEdge = desired !== 0 && prev !== desired;
+      const holdStep = desired !== 0 && prev === desired;
+      // Tekan baru: langsung pindah satu jalur. Ditahan: lanjut satu jalur lagi tiap jeda lebih panjang.
+      const holdReady = holdStep && this.holdTimer[player.id] <= 0;
+      this.holdTimer[player.id] = desired === 0 || risingEdge ? LANE_HOLD_COOLDOWN : Math.max(0, this.holdTimer[player.id] - dt);
+      if ((risingEdge || holdReady) && this.moveCooldown[player.id] <= 0) {
+        if (holdReady) this.holdTimer[player.id] = LANE_HOLD_COOLDOWN;
+        const newTarget = clamp(player.targetLane + desired, 0, LANES - 1);
+        if (newTarget !== player.targetLane) {
+          if (this.isLaneSwitchBlocked(player, newTarget, desired as -1 | 1)) {
+            player.tilt = desired * MAX_TILT * 0.3;
+            this.moveCooldown[player.id] = LANE_STEP_COOLDOWN;
+          } else {
+            player.targetLane = newTarget;
+            player.tilt = desired * MAX_TILT;
+            this.moveCooldown[player.id] = LANE_STEP_COOLDOWN;
+            this.events.push({ type: 'lane-change', id: player.id, lane: newTarget });
+          }
+        } else if (risingEdge) {
+          this.moveCooldown[player.id] = LANE_STEP_COOLDOWN;
+        }
+      }
+      this.lastPress[player.id] = desired;
+    }
+
+    // 3. Smooth lateral movement with solid blocking so cars cannot cross through each other.
+    for (const player of alive) {
+      const targetY = laneCenterY(player.targetLane);
+      const dy = targetY - player.y;
+
+      if (Math.abs(dy) > 0.01) {
+        const step = Math.sign(dy) * Math.min(Math.abs(dy), LANE_SWITCH_SPEED * dt);
+        let nextY = player.y + step;
+        let blocker: Player | null = null;
+
+        for (const other of alive) {
+          if (other.id === player.id) continue;
+          if (Math.abs(other.distance - player.distance) >= PLAYER_COLLISION_LENGTH) continue;
+
+          if (step > 0 && (other.y > player.y || (other.y === player.y && other.id > player.id))) {
+            const limit = other.y - PLAYER_COLLISION_WIDTH;
+            if (nextY > limit) {
+              nextY = Math.max(player.y, limit);
+              blocker = other;
+            }
+          } else if (step < 0 && (other.y < player.y || (other.y === player.y && other.id < player.id))) {
+            const limit = other.y + PLAYER_COLLISION_WIDTH;
+            if (nextY < limit) {
+              nextY = Math.min(player.y, limit);
+              blocker = other;
+            }
+          }
+        }
+
+        nextY = clamp(nextY, laneCenterY(0), laneCenterY(LANES - 1));
+        player.vy = dt > 0 ? (nextY - player.y) / dt : 0;
+        player.y = nextY;
+
+        if (blocker) {
+          const dir = step > 0 ? 1 : -1;
+          const blockerMovingAway =
+            dir > 0 ? blocker.targetLane > player.targetLane : blocker.targetLane < player.targetLane;
+          if (!blockerMovingAway) {
+            // Return cleanly to the previous lane instead of staying pinned between lanes.
+            player.targetLane = clamp(player.targetLane - dir, 0, LANES - 1);
+          }
+        }
+      } else {
+        player.y = targetY;
+        player.vy = 0;
+      }
+
+      // Return tilt to 0
+      if (Math.abs(player.tilt) > 0.01) {
+        player.tilt = lerp(player.tilt, 0, TILT_RETURN_SPEED * dt);
+      } else {
+        player.tilt = 0;
+      }
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    const s = this.state;
+    // Constant auto-scroll; players control their own position on screen.
+    const targetX = s.cameraX + PLAYER_SPEED * dt;
+
+    const dx = targetX - s.cameraX;
+    const maxMove = CAMERA_MAX_SPEED * dt;
+    if (Math.abs(dx) > maxMove) {
+      s.cameraX += Math.sign(dx) * maxMove;
+    } else {
+      s.cameraX = targetX;
+    }
+  }
+
+  private spawnEnemies(): void {
+    const s = this.state;
+    const camX = s.cameraX;
+
+    while (this.spawnTimer.nextSpawnX <= camX + SPAWN_MAX_AHEAD) {
+      this.spawnEnemy(this.spawnTimer.nextSpawnX);
+      
+      // Next spawn distance increases with difficulty
+      const difficulty = 1 + s.maxDistance * DIFFICULTY_INCREASE_PER_METER;
+      const interval = Math.max(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_BASE / difficulty);
+      const distance = interval * SPAWN_CLOSING_REF; // jarak antar-musuh = selang waktu kedatangan x kecepatan mendekat
+      
+      this.spawnTimer.nextSpawnX += distance * (0.7 + this.rng() * 0.6); // Variance
+    }
+  }
+
+  private spawnEnemy(atX: number): void {
+    const s = this.state;
+    
+    // Pick random lane
+    const lane = Math.floor(this.rng() * LANES);
+    
+    // Only cars come from the opposite direction
+    const type = 'car' as const;
+    const typeData = ENEMY_TYPES[type];
+    
+    // Speed based on difficulty
+    const difficulty = 1 + s.maxDistance * DIFFICULTY_INCREASE_PER_METER;
+    const baseSpeed = lerp(ENEMY_BASE_SPEED, ENEMY_MAX_SPEED, Math.min(1, difficulty * 0.3));
+    const speed = baseSpeed + (this.rng() - 0.5) * 2 * ENEMY_SPEED_VARIANCE;
+    
+    const enemy: Enemy = {
+      id: this.nextEnemyId++,
+      lane,
+      x: atX,
+      y: laneCenterY(lane),
+      speed,
+      width: typeData.width,
+      height: typeData.height,
+      type,
+      color: randomEnemyColor(this.rng, typeData.color),
+    };
+    
+    s.enemies.push(enemy);
+    this.events.push({ type: 'spawn-enemy', enemyId: enemy.id, lane });
+  }
+
+  private updateEnemies(dt: number): void {
+    const s = this.state;
+
+    // Move enemies per lane from front to back so faster traffic cannot pass through slower cars ahead.
+    for (let lane = 0; lane < LANES; lane++) {
+      const inLane = s.enemies
+        .filter((e) => e.lane === lane && e.x > -9000)
+        .sort((a, b) => b.x - a.x);
+
+      let ahead: Enemy | null = null;
+      for (const enemy of inLane) {
+        enemy.x += enemy.speed * dt;
+        enemy.y = laneCenterY(enemy.lane); // Keep centered in lane
+
+        if (ahead) {
+          const minGap = (ahead.width + enemy.width) / 2 + 0.2;
+          if (enemy.x > ahead.x - minGap) {
+            enemy.x = ahead.x - minGap;
+            enemy.speed = Math.min(enemy.speed, ahead.speed);
+          }
+        }
+        ahead = enemy;
+      }
+    }
+  }
+
+  private checkCollisions(): void {
+    const s = this.state;
+
+    for (const player of s.players) {
+      if (!player.alive) continue;
+
+      for (const enemy of s.enemies) {
+        const dx = Math.abs(enemy.x - player.distance);
+        const dy = Math.abs(enemy.y - player.y);
+
+        // Use actual positions so mid-lane-switch collisions are detected.
+        if (dx < (enemy.width / 2 + 0.38 + COLLISION_MARGIN_X) &&
+            dy < (enemy.height / 2 + 0.28 + COLLISION_MARGIN_Y)) {
+          this.handleCrash(player, enemy);
+          continue;
+        }
+
+        if (dx < NEAR_MISS_THRESHOLD &&
+            dy < LANE_WIDTH * 0.55 &&
+            !this.nearMissTracked.has(enemy.id) &&
+            enemy.x < player.distance) {
+          this.nearMissTracked.add(enemy.id);
+          player.score += SCORE_NEAR_MISS;
+          this.events.push({ type: 'overtake', id: player.id, value: SCORE_NEAR_MISS });
+        }
+      }
+    }
+  }
+
+  private handleCrash(player: Player, enemy: Enemy): void {
+    player.hp = Math.max(0, player.hp - 1);
+    this.spawnCrashParticles(player.distance, player.y, player.color);
+
+    this.events.push({
+      type: 'crash',
+      id: player.id,
+      value: player.hp,
+      enemyId: enemy.id,
+    });
+
+    // Remove enemy and give brief invulnerability by nudging player back without passing through cars behind.
+    enemy.x = -9999;
+    const minDist = Math.max(0, this.state.cameraX - 1.8);
+    let knockbackDist = Math.max(minDist, player.distance - 2.5);
+    for (const other of this.state.players) {
+      if (other.id === player.id || !other.alive) continue;
+      if (Math.abs(other.y - player.y) < PLAYER_COLLISION_WIDTH && other.distance <= player.distance) {
+        knockbackDist = Math.max(knockbackDist, other.distance + PLAYER_COLLISION_LENGTH);
+      }
+    }
+    player.distance = knockbackDist;
+
+    if (player.hp <= 0) {
+      player.alive = false;
+      this.events.push({ type: 'eliminate', id: player.id });
+    }
+  }
+
+  private spawnCrashParticles(x: number, y: number, color: string): void {
+    const s = this.state;
+    for (let i = 0; i < PARTICLE_COUNT_CRASH; i++) {
+      const angle = this.rng() * Math.PI * 2;
+      // Satuan dunia per detik (1 jalur = 1 satuan); sebelumnya dalam "piksel" sehingga percikan lenyap seketika.
+      const speed = 1.4 + this.rng() * 3.2;
+      s.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: PARTICLE_LIFE,
+        maxLife: PARTICLE_LIFE,
+        color,
+        size: 2 + this.rng() * 4,
+      });
+    }
+  }
+
+  private updateParticles(dt: number): void {
+    const s = this.state;
+    for (const p of s.particles) {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 1 - Math.min(1, 2.2 * dt);
+      p.vy *= 1 - Math.min(1, 2.2 * dt);
+      p.life -= dt;
+    }
+    // Remove dead particles
+    s.particles = s.particles.filter(p => p.life > 0);
+  }
+
+  private updateDistanceAndScore(): void {
+    const s = this.state;
+    let maxDist = 0;
+    
+    for (const player of s.players) {
+      if (player.alive) {
+        maxDist = Math.max(maxDist, player.distance);
+        // Score per meter
+        // Just track distance for score
+      }
+    }
+    
+    if (maxDist > this.lastMaxDistance) {
+      const gain = Math.floor(maxDist - this.lastMaxDistance);
+      for (const player of s.players) {
+        if (player.alive) {
+          player.score += gain * SCORE_PER_METER;
+        }
+      }
+      this.lastMaxDistance = maxDist;
+    }
+    s.maxDistance = maxDist;
+  }
+
+  private checkGameOver(): void {
+    const s = this.state;
+    const alivePlayers = s.players.filter((p) => p.alive);
+    if (alivePlayers.length > 1) return;
+
+    s.phase = 'GAME_OVER';
+    s.rematch = null;
+    if (alivePlayers.length === 1) {
+      // Pemain terakhir yang bertahan menang, berapa pun skornya.
+      s.winnerId = alivePlayers[0].id;
+      this.events.push({ type: 'victory', id: s.winnerId });
+      return;
+    }
+
+    // Semua gugur bersamaan: skor tertinggi menang, lalu jarak terjauh. Seri sungguhan -> rematch pemain yang seri.
+    const ranked = [...s.players].sort((a, b) => b.score - a.score || b.distance - a.distance);
+    const best = ranked[0];
+    const tied = ranked.filter((p) => p.score === best.score && Math.abs(p.distance - best.distance) < 0.05);
+    if (tied.length > 1) {
+      s.winnerId = null;
+      s.rematch = tied.map((p) => p.id);
+    } else {
+      s.winnerId = best.id;
+      this.events.push({ type: 'victory', id: best.id });
+    }
+  }
+
+  private cullEntities(): void {
+    const s = this.state;
+    const camX = s.cameraX;
+    
+    // Cull enemies behind camera
+    s.enemies = s.enemies.filter(e => e.x > camX - CULL_BEHIND);
+    
+    // Cull particles
+    s.particles = s.particles.filter(p => 
+      p.x > camX - CULL_BEHIND && p.x < camX + CULL_AHEAD
+    );
+  }
+
+  /** Get game state for bot */
+  getState(): GameState {
+    return this.state;
+  }
+}
+
+export { createDefaultInput };
+
+
+
+===== \minigame\minigame-16-lane-switch\format.ts =====
+export const formatSeconds = (ms: number): string => `${(ms / 1000).toFixed(2)} dtk`;
+
+export const formatPercent = (value: number): string => `${Math.round(value * 100)}%`;
+
+/** 83500 -> "1:23.5" */
+export const formatDuration = (ms: number): string => {
+  const total = Math.max(0, ms) / 1000;
+  const m = Math.floor(total / 60);
+  const s = total - m * 60;
+  return `${m}:${s.toFixed(1).padStart(4, '0')}`;
+};
+
+/** 83.2 detik tersisa -> "1:24" */
+export const formatClock = (seconds: number): string => {
+  const total = Math.ceil(Math.max(0, seconds));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+};
+
+
+
+
+===== \minigame\minigame-16-lane-switch\Hud.tsx =====
+import { Heart, Pause, Route, Star } from 'lucide-react';
+import type { PlayerHudInfo } from './types';
+
+interface HudProps {
+  top: number;
+  disabled: boolean;
+  distance: number;
+  players: PlayerHudInfo[];
+  onPause: () => void;
+}
+
+/** Tombol jeda bundar di tengah atas (sama dengan minigame lain) + jarak tempuh + skor dan nyawa tiap pemain. */
+export function Hud({ top, disabled, distance, players, onPause }: HudProps) {
+  return (
+    <div className="pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5" style={{ top }}>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onPause}
+          disabled={disabled}
+          aria-label="Jeda permainan"
+          className="pointer-events-auto flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950 text-ash-200 transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:text-ash-400 sm:h-11 sm:w-11"
+        >
+          <Pause size={18} />
+        </button>
+        <div className="flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] bg-lava-950 px-3.5 font-display text-lg font-extrabold tabular-nums text-ash-100 sm:h-11">
+          <Route size={15} />
+          {Math.floor(distance)} m
+        </div>
+      </div>
+      <div className="flex items-center gap-1.5">
+        {players.map((p) => (
+          <div
+            key={p.id}
+            className="flex h-7 items-center gap-1.5 rounded-full border-2 bg-lava-950 px-2.5 text-[12px] font-bold tabular-nums"
+            style={{ borderColor: p.alive ? p.color : '#5b524b', color: p.alive ? p.outline : '#8a7f76' }}
+          >
+            <span className="font-display text-[11px]" style={{ color: p.alive ? p.color : '#8a7f76' }}>
+              {p.shortName}
+            </span>
+            <span className="flex items-center gap-0.5">
+              {Array.from({ length: p.maxHp }, (_, i) => (
+                <Heart key={i} size={10} fill={i < p.hp ? 'currentColor' : 'none'} />
+              ))}
+            </span>
+            <Star size={11} fill="currentColor" />
+            {p.score}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+===== \minigame\minigame-16-lane-switch\LaneSwitchGame.tsx =====
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { BOT } from '../../src/bot/bridge';
+import { useBotDriver } from '../../src/bot/useBot';
+import type { MiniGameProps } from '../../src/types';
+import { drawCinematic } from '../cinematic';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
+import { KeyHints } from '../KeyHints';
+import { RematchBanner } from '../RematchBanner';
+import { createQualityGovernor } from '../renderQuality';
+import { StartCountdown, StartHint } from '../StartCountdown';
+import { controlsActive } from '../startSequence';
+import { LaneSwitchAudio } from './audio';
+import { MUSIC_STORAGE_KEY, VOLUME_STORAGE_KEY, clamp } from './config';
+import { createDefaultInput, LaneSwitchEngine } from './engine';
+import { Hud } from './Hud';
+import { PauseMenu } from './PauseMenu';
+import { LaneSwitchRenderer } from './render';
+import type { GameEvent, LaneSwitchUiState, MoveMap, PlayerId, Vec2 } from './types';
+import { VirtualJoystick } from './VirtualJoystick';
+import { computeLayout, controlPosition } from './viewport';
+import { WinBoard } from './WinBoard';
+
+/** Jeda singkat menampilkan "Seri!" sebelum rematch otomatis (hanya pemain yang seri). */
+const REMATCH_DELAY_MS = 1600;
+
+const readVolume = (): number => {
+  try {
+    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+    const parsed = raw === null ? 0.72 : Number.parseFloat(raw);
+    return Number.isFinite(parsed) ? clamp(parsed, 0, 1) : 0.72;
+  } catch {
+    return 0.72;
+  }
+};
+
+const readMusic = (): boolean => {
+  try {
+    return window.localStorage.getItem(MUSIC_STORAGE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+};
+
+/**
+ * Lane Switch: balapan 4 jalur. Jalan bergulir terus; pindah jalur untuk menghindari mobil lain,
+ * gas / rem untuk mengatur posisi. Tiap pemain punya 3 nyawa; pemain terakhir yang bertahan menang.
+ *
+ * Kontrol (analog sentuh DAN keyboard, bergabung lewat usePlayerInput):
+ *   kiri / kanan = pindah satu jalur, atas = gas, bawah = rem.
+ */
+export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) {
+  const navigate = useNavigate();
+  const [engine] = useState(() => new LaneSwitchEngine(playerCount, BOT.on ? BOT.seed : undefined));
+  const [renderer] = useState(() => new LaneSwitchRenderer());
+  const [ui, setUi] = useState<LaneSwitchUiState>(() => engine.getUiState());
+  const [layout, setLayout] = useState(computeLayout);
+  const [volume, setVolume] = useState(readVolume);
+  const [musicOn, setMusicOn] = useState(readMusic);
+  const [runKey, setRunKey] = useState(0);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioRef = useRef<LaneSwitchAudio | null>(null);
+  const inputRef = useRef<PlayerInputController | null>(null);
+  const movesRef = useRef<MoveMap>(createDefaultInput());
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const musicRef = useRef(musicOn);
+  musicRef.current = musicOn;
+
+  // ------------------------------------------------------------- audio
+
+  const playEvents = useCallback((events: readonly GameEvent[]) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    for (const event of events) {
+      switch (event.type) {
+        case 'countdown':
+          audio.playCountdown(event.value ?? 0);
+          break;
+        case 'go':
+          audio.playGo();
+          break;
+        case 'lane-change':
+          audio.playLaneSwitch();
+          break;
+        case 'crash':
+          audio.playCrash();
+          break;
+        case 'overtake':
+          audio.playOvertake();
+          break;
+        case 'victory':
+          audio.playVictory();
+          break;
+        default:
+          break;
+      }
+    }
+  }, []);
+
+  const unlockAudio = useCallback(() => {
+    void audioRef.current?.unlock();
+  }, []);
+
+  useEffect(() => {
+    const audio = new LaneSwitchAudio(volumeRef.current, musicRef.current);
+    audioRef.current = audio;
+    return () => {
+      audio.dispose();
+      if (audioRef.current === audio) audioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    audioRef.current?.setVolume(volume);
+    try {
+      window.localStorage.setItem(VOLUME_STORAGE_KEY, volume.toFixed(3));
+    } catch {
+      // Penyimpanan bisa tidak tersedia.
+    }
+  }, [volume]);
+
+  useEffect(() => {
+    audioRef.current?.setMusicEnabled(musicOn);
+    try {
+      window.localStorage.setItem(MUSIC_STORAGE_KEY, musicOn ? 'on' : 'off');
+    } catch {
+      // Penyimpanan bisa tidak tersedia.
+    }
+  }, [musicOn]);
+
+  const reducedMotionRef = useRef(false);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => {
+      reducedMotionRef.current = media.matches;
+    };
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  // ------------------------------------------------------------- input
+
+  const input = usePlayerInput({
+    enabled: controlsActive(ui.phase) && !layout.portrait,
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  inputRef.current = input;
+
+  const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
+    const make = (id: PlayerId) => (vector: Vec2) => {
+      inputRef.current?.setAnalog(id, vector);
+    };
+    return {
+      'player-1': make('player-1'),
+      'player-2': make('player-2'),
+      'player-3': make('player-3'),
+      'player-4': make('player-4'),
+    };
+  }, []);
+
+  const resetInput = useCallback(() => {
+    inputRef.current?.reset();
+    movesRef.current = createDefaultInput();
+  }, []);
+
+  // ------------------------------------------------------- jeda / ulang
+
+  const handlePause = useCallback(() => {
+    const phase = engine.state.phase;
+    if (phase !== 'PLAYING' && phase !== 'COUNTDOWN') return;
+    audioRef.current?.playUiClick();
+    engine.pause();
+    resetInput();
+    setUi(engine.getUiState());
+  }, [engine, resetInput]);
+
+  const handleResume = useCallback(() => {
+    unlockAudio();
+    audioRef.current?.playUiClick();
+    engine.resume();
+    setUi(engine.getUiState());
+  }, [engine, unlockAudio]);
+
+  const handleRestart = useCallback(() => {
+    unlockAudio();
+    audioRef.current?.playUiClick();
+    engine.restart();
+    resetInput();
+    setRunKey((key) => key + 1);
+    setUi(engine.getUiState());
+  }, [engine, resetInput, unlockAudio]);
+
+  const handleMenu = useCallback(() => navigate('/games'), [navigate]);
+
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) handlePause();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Escape') return;
+      event.preventDefault();
+      if (engine.state.phase === 'PAUSED') handleResume();
+      else handlePause();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [engine, handlePause, handleResume]);
+
+  useEffect(() => {
+    const update = () => setLayout(computeLayout());
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
+    return () => {
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
+    };
+  }, []);
+
+  // Seri: hanya pemain yang seri main ulang (otomatis setelah banner singkat).
+  useEffect(() => {
+    if (ui.phase !== 'GAME_OVER' || !ui.rematch) return undefined;
+    const timer = window.setTimeout(() => {
+      const tied = engine.state.rematch;
+      if (!tied) return;
+      engine.restart(tied);
+      resetInput();
+      setRunKey((key) => key + 1);
+      setUi(engine.getUiState());
+    }, REMATCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [ui.phase, ui.rematch, engine, resetInput]);
+
+  // ------------------------------------------------------------ main loop
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return undefined;
+
+    const quality = createQualityGovernor();
+    let frame = 0;
+    let previous = performance.now();
+    let lastUi = previous;
+    let lastPhase = engine.state.phase;
+
+    const loop = (now: number) => {
+      quality.tick(now);
+      const dt = clamp((now - previous) / 1000, 0, 0.05);
+      previous = now;
+      const activeLayout = layoutRef.current;
+
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
+      if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+      }
+
+      if (!activeLayout.portrait && engine.state.phase !== 'PAUSED') {
+        botRef.current?.(engine.state, movesRef.current, dt);
+        playEvents(engine.update(dt, movesRef.current));
+      }
+
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderer.draw(context, engine.state, {
+        width,
+        height,
+        time: now / 1000,
+        insets: activeLayout.boardInsets,
+        reducedMotion: reducedMotionRef.current,
+      });
+      if (quality.level === 0) drawCinematic(context, canvas);
+
+      const phase = engine.state.phase;
+      const live = phase === 'PLAYING' || phase === 'COUNTDOWN';
+      if (phase !== lastPhase || (live && now - lastUi >= 80)) {
+        setUi(engine.getUiState());
+        lastUi = now;
+        lastPhase = phase;
+      }
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [engine, renderer, playEvents, botRef]);
+
+  // ------------------------------------------------------------- render
+
+  const canPause = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
+  const rematchNames = ui.rematch ? ui.rematch.map((id) => ui.players.find((p) => p.id === id)?.name ?? id) : null;
+
+  return (
+    <main
+      className="lane-switch fixed inset-0 z-50 select-none overflow-hidden bg-lava-950 font-sans text-ash-100"
+      onPointerDownCapture={unlockAudio}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="Jalan raya 4 jalur" />
+
+      <Hud top={layout.safe.top + 8} disabled={!canPause} distance={ui.distance} players={ui.players} onPause={handlePause} />
+
+      {ui.players.map((player) => (
+        <div
+          key={`${player.id}-${runKey}`}
+          className="absolute z-20"
+          style={controlPosition(player.id, layout, playerCount)}
+        >
+          <VirtualJoystick
+            onChange={padHandlers[player.id]}
+            color={player.color}
+            accent={player.deepColor}
+            outline={player.outline}
+            size={layout.stickSize}
+            disabled={!controlsActive(ui.phase) || !player.alive}
+            ariaLabel={`Analog mobil ${player.name}`}
+            slot={player.id}
+          />
+        </div>
+      ))}
+
+      {ui.phase === 'COUNTDOWN' && rematchNames ? <RematchBanner names={rematchNames} /> : null}
+      {ui.phase === 'GAME_OVER' && rematchNames ? <RematchBanner names={rematchNames} /> : null}
+
+      <StartCountdown
+        phase={ui.phase}
+        countdown={ui.countdown}
+        goFlash={ui.goFlash}
+        hint={
+          <div className="flex flex-col items-center gap-1.5">
+            <StartHint>Kiri / kanan pindah jalur · atas gas · bawah rem</StartHint>
+            <StartHint>Hindari mobil lain, pemain terakhir yang bertahan menang</StartHint>
+          </div>
+        }
+      />
+
+      {ui.phase === 'PAUSED' ? (
+        <PauseMenu
+          volume={volume}
+          onResume={handleResume}
+          onMenu={handleMenu}
+          onRestart={handleRestart}
+          onVolumeChange={(next) => {
+            setVolume(clamp(next, 0, 1));
+            unlockAudio();
+          }}
+          music={musicOn}
+          onToggleMusic={() => setMusicOn((on) => !on)}
+        />
+      ) : null}
+
+      {ui.phase === 'GAME_OVER' && !ui.rematch ? (
+        <WinBoard players={ui.players} winnerId={ui.winnerId} onRestart={handleRestart} onMenu={handleMenu} />
+      ) : null}
+
+      <KeyHints playerCount={playerCount} inset={layout.safe} />
+
+      {layout.portrait ? (
+        <div className="absolute inset-0 z-[70] flex items-center justify-center bg-lava-950 p-6 text-center font-display text-2xl font-extrabold uppercase">
+          <div className="flex flex-col items-center gap-4">
+            Lebarkan jendela agar landscape
+            <button type="button" onClick={handleMenu} className="border border-white/20 px-5 py-2 text-sm">
+              Menu
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}
+
+
+===== \minigame\minigame-16-lane-switch\PauseMenu.tsx =====
+import { Menu as MenuIcon, Music, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { formatPercent } from './format';
+
+interface PauseMenuProps {
+  volume: number;
+  onResume: () => void;
+  onMenu: () => void;
+  onRestart: () => void;
+  onVolumeChange: (volume: number) => void;
+  music: boolean;
+  onToggleMusic: () => void;
+}
+
+const SECONDARY =
+  'flex w-full items-center justify-center gap-2 border border-white/[0.12] bg-white/[0.04] px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-ash-200 transition-colors hover:border-white/[0.28] hover:bg-white/[0.07]';
+
+export function PauseMenu({ volume, onResume, onMenu, onRestart, onVolumeChange, music, onToggleMusic }: PauseMenuProps) {
+  const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
+  return (
+    <div className="absolute inset-0 z-40 flex overflow-y-auto bg-black/65 px-4 py-3 backdrop-blur-sm">
+      <div className="m-auto w-full max-w-xs border border-white/[0.12] bg-[linear-gradient(160deg,rgba(44,25,21,0.98),rgba(15,8,7,0.99))] px-5 py-3 shadow-[0_28px_80px_rgba(0,0,0,0.7)]">
+        <h2 className="text-center font-display text-3xl font-extrabold uppercase tracking-[-0.03em] text-ash-100">
+          Jeda
+        </h2>
+        <div className="mt-3 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onResume}
+            autoFocus
+            className="flex w-full items-center justify-center gap-2 bg-ember-500 px-4 py-3 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-lava-950 transition-colors hover:bg-ember-400"
+          >
+            <Play size={14} fill="currentColor" />
+            Lanjut
+          </button>
+          <button type="button" onClick={onMenu} className={SECONDARY}>
+            <MenuIcon size={14} />
+            Menu
+          </button>
+          <button type="button" onClick={onRestart} className={SECONDARY}>
+            <RotateCcw size={14} />
+            Main lagi
+          </button>
+          <button type="button" onClick={onToggleMusic} aria-pressed={music} className={SECONDARY}>
+            <Music size={14} />
+            Musik latar: {music ? 'Nyala' : 'Mati'}
+          </button>
+        </div>
+        <div className="mt-3 border-t border-white/[0.08] pt-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-ash-300/70">
+              <VolumeIcon size={14} className="text-ember-400" />
+              Volume
+            </span>
+            <span className="font-display text-sm font-bold tabular-nums text-ash-100">
+              {formatPercent(volume)}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            value={Math.round(volume * 100)}
+            onChange={(event) => onVolumeChange(Number(event.currentTarget.value) / 100)}
+            aria-label="Volume"
+            className="mt-2 h-2 w-full cursor-pointer appearance-none rounded-full bg-white/[0.12] accent-ember-500"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+===== \minigame\minigame-16-lane-switch\render.ts =====
+import { fx } from '../renderQuality';
+import { CONFIG } from './config';
+import type { Enemy, GameState, Particle, Player, PlayerId } from './types';
+import { LANES } from './types';
+import type { SafeInsets } from './viewport';
+
+/**
+ * Renderer Lane Switch (pandangan dari atas, mobil menghadap ke kanan, jalan bergulir ke kanan).
+ *
+ * Dunia: sumbu x = jarak tempuh (meter), sumbu y = 0..4 (4 jalur setinggi 1 satuan).
+ * Posisi mobil pemain di layar = x0 + (distance - cameraX) * s, jadi mobil yang tertinggal tampil di kiri
+ * dan yang tancap gas tampil di kanan, persis seperti batas yang dipakai engine.
+ */
+
+export interface LaneSwitchFrameOptions {
+  width: number;
+  height: number;
+  time: number;
+  insets: SafeInsets;
+  reducedMotion: boolean;
+}
+
+interface Metrics {
+  /** Piksel per satuan dunia. */
+  s: number;
+  /** Posisi layar (x) untuk world x == cameraX. */
+  x0: number;
+  roadTop: number;
+  roadBottom: number;
+  width: number;
+  height: number;
+}
+
+const TAU = Math.PI * 2;
+
+/** Jarak vertikal yang disisihkan untuk HUD (tombol jeda, jarak, nyawa) di tengah atas. */
+const HUD_SPACE = 88;
+/** Lebar dunia yang terlihat (satuan dunia) pada layar landscape umum. */
+const VIEW_UNITS = 13.5;
+
+const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
+
+const hash = (n: number): number => {
+  const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+const rgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+/** Mengalikan kecerahan warna #rrggbb. */
+const shade = (hex: string, f: number): string => {
+  const [r, g, b] = rgb(hex);
+  const c = (v: number): number => clamp(Math.round(v * f), 0, 255);
+  return `rgb(${c(r)},${c(g)},${c(b)})`;
+};
+
+/** Warna mobil lalu lintas (sengaja tidak memakai oranye/tosca/kuning/ungu milik pemain). */
+const TRAFFIC = ['#e11d48', '#94a3b8', '#2563eb', '#e5e7eb', '#15803d', '#7f1d1d'] as const;
+const trafficColor = (id: number): string => TRAFFIC[Math.floor(hash(id * 3.17) * TRAFFIC.length) % TRAFFIC.length] as string;
+
+const computeMetrics = (width: number, height: number, insets: SafeInsets): Metrics => {
+  const availW = Math.max(160, width - insets.left - insets.right);
+  const areaTop = insets.top + HUD_SPACE;
+  const areaBottom = height - insets.bottom - 8;
+  const areaH = Math.max(120, areaBottom - areaTop);
+  const s = Math.max(24, Math.min(areaH / LANES, availW / VIEW_UNITS));
+  const roadH = s * LANES;
+  const roadTop = areaTop + (areaH - roadH) / 2;
+  return { s, x0: insets.left + availW * 0.26, roadTop, roadBottom: roadTop + roadH, width, height };
+};
+
+interface CarStyle {
+  body: string;
+  edge: string;
+  stripe: boolean;
+  glow: boolean;
+}
+
+/** Mobil sedan menghadap kanan, berpusat di (cx, cy). */
+const drawCar = (
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  len: number,
+  wid: number,
+  tilt: number,
+  style: CarStyle,
+): void => {
+  const hl = len / 2;
+  const hw = wid / 2;
+  const r = hw * 0.55;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (tilt) ctx.rotate(tilt);
+
+  // Bayangan.
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath();
+  ctx.roundRect(-hl + 2, -hw + hw * 0.22, len, wid, r);
+  ctx.fill();
+
+  // Bodi.
+  const body = ctx.createLinearGradient(0, -hw, 0, hw);
+  body.addColorStop(0, shade(style.body, 1.2));
+  body.addColorStop(0.5, style.body);
+  body.addColorStop(1, shade(style.body, 0.7));
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.roundRect(-hl, -hw, len, wid, r);
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, wid * 0.05);
+  ctx.strokeStyle = style.edge;
+  ctx.stroke();
+
+  // Garis balap.
+  if (style.stripe) {
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.fillRect(-hl + len * 0.05, -wid * 0.055, len * 0.9, wid * 0.11);
+  }
+
+  // Kaca depan/belakang dan atap (atap menutup kabin supaya tidak tampak seperti cincin).
+  ctx.fillStyle = '#0a1020';
+  ctx.beginPath();
+  ctx.roundRect(-len * 0.22, -hw * 0.74, len * 0.48, wid * 0.74, wid * 0.14);
+  ctx.fill();
+  ctx.fillStyle = shade(style.body, 1.08);
+  ctx.beginPath();
+  ctx.roundRect(-len * 0.11, -hw * 0.74, len * 0.25, wid * 0.74, wid * 0.08);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillRect(len * 0.2, -hw * 0.6, len * 0.025, wid * 0.6);
+
+  // Lampu depan dan belakang.
+  const headX = hl - len * 0.07;
+  const tailX = -hl + len * 0.05;
+  ctx.fillStyle = '#fffbe0';
+  for (const sign of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(headX, sign * hw * 0.6, len * 0.055, wid * 0.12, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ff2d2d';
+  for (const sign of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(tailX, sign * hw * 0.6, len * 0.04, wid * 0.12, 0, 0, TAU);
+    ctx.fill();
+  }
+  if (style.glow) {
+    const tail = ctx.createRadialGradient(tailX - 2, 0, 0, tailX - 2, 0, wid * 0.9);
+    tail.addColorStop(0, 'rgba(255,45,45,0.16)');
+    tail.addColorStop(1, 'rgba(255,45,45,0)');
+    ctx.fillStyle = tail;
+    ctx.fillRect(tailX - wid, -wid * 0.9, wid * 1.2, wid * 1.8);
+  }
+  ctx.restore();
+};
+
+/** Truk: bak panjang di belakang, kabin berwarna di depan. */
+const drawTruck = (ctx: CanvasRenderingContext2D, cx: number, cy: number, len: number, wid: number, color: string): void => {
+  const hl = len / 2;
+  const hw = wid / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath();
+  ctx.roundRect(-hl + 2, -hw + hw * 0.2, len, wid, 3);
+  ctx.fill();
+  const trailer = ctx.createLinearGradient(0, -hw, 0, hw);
+  trailer.addColorStop(0, '#e2e8f0');
+  trailer.addColorStop(1, '#94a3b8');
+  ctx.fillStyle = trailer;
+  ctx.beginPath();
+  ctx.roundRect(-hl, -hw, len * 0.66, wid, 3);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 5; i += 1) {
+    const x = -hl + (len * 0.66 * i) / 5;
+    ctx.beginPath();
+    ctx.moveTo(x, -hw + 1);
+    ctx.lineTo(x, hw - 1);
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(-hl + len * 0.68, -hw * 0.92, len * 0.32, wid * 0.92, wid * 0.18);
+  ctx.fill();
+  ctx.fillStyle = '#0a1020';
+  ctx.fillRect(hl - len * 0.14, -hw * 0.7, len * 0.09, wid * 0.7);
+  ctx.fillStyle = '#ff2d2d';
+  ctx.fillRect(-hl, -hw * 0.8, 2, wid * 0.3);
+  ctx.fillRect(-hl, hw * 0.5, 2, wid * 0.3);
+  ctx.restore();
+};
+
+/** Motor: badan ramping dengan pengendara. */
+const drawBike = (ctx: CanvasRenderingContext2D, cx: number, cy: number, len: number, wid: number, color: string): void => {
+  const hl = len / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath();
+  ctx.ellipse(1, wid * 0.18, hl, wid * 0.22, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.roundRect(-hl, -wid * 0.12, len, wid * 0.24, wid * 0.12);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(-len * 0.04, 0, len * 0.26, wid * 0.3, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.beginPath();
+  ctx.arc(len * 0.08, 0, wid * 0.2, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#fffbe0';
+  ctx.fillRect(hl - 2, -wid * 0.06, 3, wid * 0.12);
+  ctx.restore();
+};
+
+interface Popup {
+  id: PlayerId;
+  text: string;
+  born: number;
+}
+
+interface CrashFx {
+  id: PlayerId;
+  wx: number;
+  wy: number;
+  born: number;
+}
+
+export class LaneSwitchRenderer {
+  private prev = new Map<PlayerId, { hp: number; score: number }>();
+  private popups: Popup[] = [];
+  private crashes: CrashFx[] = [];
+  private lastElapsed = 0;
+
+  draw(ctx: CanvasRenderingContext2D, state: GameState, options: LaneSwitchFrameOptions): void {
+    const { width, height, time, insets, reducedMotion } = options;
+    if (width <= 0 || height <= 0) return;
+
+    const m = computeMetrics(width, height, insets);
+    this.track(state, time);
+
+    ctx.save();
+    const shakeAge = this.crashes.reduce((age, c) => Math.min(age, time - c.born), Infinity);
+    if (!reducedMotion && shakeAge < 0.18) {
+      const k = (1 - shakeAge / 0.18) * 3;
+      ctx.translate(Math.sin(time * 90) * k, Math.cos(time * 77) * k);
+    }
+
+    const cam = state.cameraX;
+    this.drawGround(ctx, m, cam);
+    this.drawScenery(ctx, m, cam, -1);
+    this.drawScenery(ctx, m, cam, 1);
+    this.drawRoad(ctx, m, cam, time);
+    this.drawTraffic(ctx, m, state);
+    this.drawPlayers(ctx, m, state, time, reducedMotion);
+    this.drawParticles(ctx, m, state.particles, cam);
+    this.drawEffects(ctx, m, state, time, reducedMotion);
+    ctx.restore();
+  }
+
+  /** Mendeteksi tabrakan (nyawa turun) dan poin dekat-celaka (skor naik sekaligus) dari perubahan state. */
+  private track(state: GameState, time: number): void {
+    if (state.elapsed < this.lastElapsed - 0.01) {
+      this.popups = [];
+      this.crashes = [];
+      this.prev.clear();
+    }
+    this.lastElapsed = state.elapsed;
+
+    const next = new Map<PlayerId, { hp: number; score: number }>();
+    for (const p of state.players) {
+      const before = this.prev.get(p.id);
+      if (before) {
+        if (p.hp < before.hp) {
+          this.crashes.push({ id: p.id, wx: p.distance + 2.2, wy: p.y, born: time });
+        } else if (p.alive && p.score - before.score >= CONFIG.SCORE_NEAR_MISS - 1) {
+          this.popups.push({ id: p.id, text: `+${CONFIG.SCORE_NEAR_MISS}`, born: time });
+        }
+      }
+      next.set(p.id, { hp: p.hp, score: p.score });
+    }
+    this.prev = next;
+    this.popups = this.popups.filter((p) => time - p.born < 1.1);
+    this.crashes = this.crashes.filter((c) => time - c.born < 0.6);
+  }
+
+  // ------------------------------------------------------------ latar
+
+  private drawGround(ctx: CanvasRenderingContext2D, m: Metrics, cam: number): void {
+    const { width, height, roadTop, roadBottom, s, x0 } = m;
+    ctx.fillStyle = '#0a1013';
+    ctx.fillRect(-8, -8, width + 16, height + 16);
+
+    const top = ctx.createLinearGradient(0, 0, 0, roadTop);
+    top.addColorStop(0, '#0a1013');
+    top.addColorStop(1, '#173023');
+    ctx.fillStyle = top;
+    ctx.fillRect(-8, -8, width + 16, roadTop + 8);
+
+    const bottom = ctx.createLinearGradient(0, roadBottom, 0, height);
+    bottom.addColorStop(0, '#173023');
+    bottom.addColorStop(1, '#0a1013');
+    ctx.fillStyle = bottom;
+    ctx.fillRect(-8, roadBottom, width + 16, height - roadBottom + 8);
+
+    // Garis rumput bergulir: petunjuk gerak.
+    const period = 3;
+    const first = Math.floor((cam - x0 / s) / period) - 1;
+    const last = Math.ceil((cam + (width - x0) / s) / period) + 1;
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let k = first; k <= last; k += 1) {
+      const sx = x0 + (k * period - cam) * s;
+      ctx.fillRect(sx, -8, period * 0.5 * s, roadTop + 8);
+      ctx.fillRect(sx, roadBottom, period * 0.5 * s, height - roadBottom + 8);
+    }
+  }
+
+  private drawScenery(ctx: CanvasRenderingContext2D, m: Metrics, cam: number, side: -1 | 1): void {
+    const { width, height, roadTop, roadBottom, s, x0 } = m;
+    const step = 1.4;
+    const yEdge = side < 0 ? roadTop - 0.22 * s : roadBottom + 0.22 * s;
+    const first = Math.floor((cam - x0 / s) / step) - 2;
+    const last = Math.ceil((cam + (width - x0) / s) / step) + 2;
+    const detailed = fx.level >= 1;
+
+    for (let i = first; i <= last; i += 1) {
+      const seed = i * 7.13 + side * 31.7;
+      const r1 = hash(seed);
+      const r2 = hash(seed + 5.5);
+      const r3 = hash(seed + 9.1);
+      const sx = x0 + (i * step + r1 * 0.8 - cam) * s;
+
+      // Tiang lampu jalan di sisi jalan.
+      if (((i % 4) + 4) % 4 === 0) {
+        const lx = x0 + (i * step - cam) * s;
+        const poleY = yEdge + side * 0.3 * s;
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = Math.max(2, s * 0.05);
+        ctx.beginPath();
+        ctx.moveTo(lx, poleY);
+        ctx.lineTo(lx, yEdge - side * 0.05 * s);
+        ctx.stroke();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(lx, poleY, s * 0.09, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(lx, yEdge - side * 0.05 * s, s * 0.07, 0, TAU);
+        ctx.fill();
+        continue;
+      }
+
+      const dist = (0.55 + r3 * 0.95) * s;
+      const cy = yEdge + side * dist;
+      if (r2 < 0.6) {
+        const radius = (0.34 + r1 * 0.26) * s;
+        if (cy + radius < 0 || cy - radius > height) continue;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath();
+        ctx.arc(sx + 4, cy + 5, radius, 0, TAU);
+        ctx.fill();
+        if (detailed) {
+          const canopy = ctx.createRadialGradient(sx - radius * 0.3, cy - radius * 0.3, radius * 0.1, sx, cy, radius);
+          canopy.addColorStop(0, '#3b9255');
+          canopy.addColorStop(1, '#14532d');
+          ctx.fillStyle = canopy;
+        } else {
+          ctx.fillStyle = '#1f7040';
+        }
+        ctx.beginPath();
+        ctx.arc(sx, cy, radius, 0, TAU);
+        ctx.fill();
+      } else if (r2 < 0.84) {
+        const radius = (0.2 + r1 * 0.14) * s;
+        if (cy + radius < 0 || cy - radius > height) continue;
+        ctx.fillStyle = '#1b6137';
+        ctx.beginPath();
+        ctx.arc(sx, cy, radius, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(134,239,172,0.2)';
+        ctx.beginPath();
+        ctx.arc(sx - radius * 0.3, cy - radius * 0.3, radius * 0.45, 0, TAU);
+        ctx.fill();
+      } else if (r2 > 0.965) {
+        // Papan reklame bercahaya.
+        const bw = 1.3 * s;
+        const bh = 0.46 * s;
+        if (cy + bh < 0 || cy - bh > height) continue;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx - bw * 0.35, cy - bh * 0.1, s * 0.06, bh * 1.1);
+        ctx.fillRect(sx + bw * 0.3, cy - bh * 0.1, s * 0.06, bh * 1.1);
+        const panel = ctx.createLinearGradient(sx - bw / 2, 0, sx + bw / 2, 0);
+        panel.addColorStop(0, '#ec4899');
+        panel.addColorStop(1, '#ff6b35');
+        ctx.fillStyle = panel;
+        ctx.beginPath();
+        ctx.roundRect(sx - bw / 2, cy - bh / 2, bw, bh, 4);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillRect(sx - bw * 0.36, cy - bh * 0.12, bw * 0.72, bh * 0.1);
+        ctx.fillRect(sx - bw * 0.36, cy + bh * 0.1, bw * 0.46, bh * 0.1);
+      }
+    }
+  }
+
+  private drawRoad(ctx: CanvasRenderingContext2D, m: Metrics, cam: number, time: number): void {
+    const { width, roadTop, roadBottom, s, x0 } = m;
+    const roadH = roadBottom - roadTop;
+    const first = Math.floor((cam - x0 / s) / 1) - 2;
+    const last = Math.ceil((cam + (width - x0) / s) / 1) + 2;
+
+    // Aspal.
+    const asphalt = ctx.createLinearGradient(0, roadTop, 0, roadBottom);
+    asphalt.addColorStop(0, '#272433');
+    asphalt.addColorStop(0.5, '#2e2a3c');
+    asphalt.addColorStop(1, '#232030');
+    ctx.fillStyle = asphalt;
+    ctx.fillRect(-8, roadTop, width + 16, roadH);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-8, roadTop, width + 16, roadH);
+    ctx.clip();
+
+    // Bercak aspal.
+    if (fx.level >= 1) {
+      for (let i = first; i <= last; i += 1) {
+        const r = hash(i * 4.31);
+        if (r < 0.55) continue;
+        const lane = Math.floor(hash(i * 1.77) * LANES);
+        const sx = x0 + (i + hash(i * 9.3) - cam) * s;
+        ctx.fillStyle = r > 0.85 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.03)';
+        ctx.beginPath();
+        ctx.ellipse(sx, roadTop + (lane + 0.2 + hash(i * 6.1) * 0.6) * s, s * (0.2 + r * 0.35), s * 0.07, 0, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // Kolam cahaya lampu jalan di aspal.
+    if (fx.level >= 1) {
+      const step = 1.4;
+      const f = Math.floor((cam - x0 / s) / step) - 2;
+      const l = Math.ceil((cam + (width - x0) / s) / step) + 2;
+      for (let i = f; i <= l; i += 1) {
+        if (((i % 4) + 4) % 4 !== 0) continue;
+        const lx = x0 + (i * step - cam) * s;
+        for (const side of [-1, 1]) {
+          const cy = side < 0 ? roadTop + 0.5 * s : roadBottom - 0.5 * s;
+          const pool = ctx.createRadialGradient(lx, cy, 0, lx, cy, s * 2.2);
+          pool.addColorStop(0, 'rgba(253,224,138,0.17)');
+          pool.addColorStop(1, 'rgba(253,224,138,0)');
+          ctx.fillStyle = pool;
+          ctx.fillRect(lx - s * 2.2, roadTop, s * 4.4, roadH);
+        }
+      }
+    }
+
+    // Garis pembatas jalur (putus-putus, tengah kuning).
+    const period = 2;
+    const dashFirst = Math.floor((cam - x0 / s) / period) - 1;
+    const dashLast = Math.ceil((cam + (width - x0) / s) / period) + 1;
+    const lineH = Math.max(2, s * 0.05);
+    for (let b = 1; b < LANES; b += 1) {
+      ctx.fillStyle = b === LANES / 2 ? 'rgba(251,191,36,0.75)' : 'rgba(255,255,255,0.5)';
+      const y = roadTop + b * s - lineH / 2;
+      for (let k = dashFirst; k <= dashLast; k += 1) {
+        ctx.fillRect(x0 + (k * period - cam) * s, y, s * 0.95, lineH);
+      }
+    }
+
+    // Garis start/finish di awal balapan.
+    if (cam < 30) {
+      const sx = x0 + (1.3 - cam) * s;
+      const cell = s * 0.22;
+      for (let row = 0; row < LANES * 4; row += 1) {
+        for (let col = 0; col < 2; col += 1) {
+          ctx.fillStyle = (row + col) % 2 === 0 ? 'rgba(255,255,255,0.88)' : 'rgba(10,10,20,0.88)';
+          ctx.fillRect(sx + col * cell, roadTop + row * cell, cell, cell);
+        }
+      }
+    }
+    ctx.restore();
+
+    // Garis tepi jalan.
+    const edgeH = Math.max(2, s * 0.07);
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fillRect(-8, roadTop + s * 0.04, width + 16, edgeH);
+    ctx.fillRect(-8, roadBottom - s * 0.04 - edgeH, width + 16, edgeH);
+
+    // Pagar pengaman + lampu pantul.
+    const railH = Math.max(4, s * 0.11);
+    for (const side of [-1, 1]) {
+      const yRail = side < 0 ? roadTop - railH - s * 0.04 : roadBottom + s * 0.04;
+      const rail = ctx.createLinearGradient(0, yRail, 0, yRail + railH);
+      rail.addColorStop(0, '#e2e8f0');
+      rail.addColorStop(1, '#64748b');
+      ctx.fillStyle = rail;
+      ctx.fillRect(-8, yRail, width + 16, railH);
+      const postStep = 1.2;
+      const pf = Math.floor((cam - x0 / s) / postStep) - 1;
+      const pl = Math.ceil((cam + (width - x0) / s) / postStep) + 1;
+      for (let k = pf; k <= pl; k += 1) {
+        const px = x0 + (k * postStep - cam) * s;
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(px - s * 0.03, yRail - (side > 0 ? 0 : s * 0.02), s * 0.06, railH + s * 0.02);
+        if (k % 2 === 0) {
+          ctx.fillStyle = '#ff8a3d';
+          ctx.fillRect(px - s * 0.05, yRail + railH * 0.25, s * 0.1, railH * 0.5);
+        }
+      }
+    }
+
+    // Cahaya neon oranye tipis di tepi jalan.
+    if (fx.level >= 1) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2);
+      ctx.fillStyle = `rgba(255,107,53,${0.07 + pulse * 0.03})`;
+      ctx.fillRect(-8, roadTop - s * 0.4, width + 16, s * 0.4);
+      ctx.fillRect(-8, roadBottom, width + 16, s * 0.4);
+    }
+  }
+
+  // ------------------------------------------------------------ kendaraan
+
+  private drawTraffic(ctx: CanvasRenderingContext2D, m: Metrics, state: GameState): void {
+    const { s, x0, roadTop, width } = m;
+    const glow = fx.level >= 1;
+    for (const enemy of state.enemies) {
+      if (enemy.x < -9000) continue;
+      const sx = x0 + (enemy.x - state.cameraX) * s;
+      if (sx < -s * 2 || sx > width + s * 2) continue;
+      this.drawEnemy(ctx, enemy, sx, roadTop + enemy.y * s, s, glow);
+    }
+  }
+
+  private drawEnemy(ctx: CanvasRenderingContext2D, enemy: Enemy, sx: number, sy: number, s: number, glow: boolean): void {
+    const len = enemy.width * s;
+    const wid = enemy.height * s;
+    if (enemy.type === 'truck') {
+      drawTruck(ctx, sx, sy, len, wid, enemy.color);
+    } else if (enemy.type === 'motorcycle') {
+      drawBike(ctx, sx, sy, len, wid, enemy.color);
+    } else {
+      const body = trafficColor(enemy.id);
+      drawCar(ctx, sx, sy, len, wid, 0, { body, edge: shade(body, 0.4), stripe: false, glow });
+    }
+  }
+
+  private drawPlayers(
+    ctx: CanvasRenderingContext2D,
+    m: Metrics,
+    state: GameState,
+    time: number,
+    reducedMotion: boolean,
+  ): void {
+    const { s, x0, roadTop, roadBottom } = m;
+    const glow = fx.level >= 1;
+    const alive = state.players.filter((p) => p.alive).sort((a, b) => a.y - b.y);
+    const len = s * 0.78;
+    const wid = s * 0.56;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-8, roadTop - s, m.width + 16, roadBottom - roadTop + s * 2);
+    ctx.clip();
+
+    // Sorot lampu depan di bawah mobil.
+    if (glow) {
+      for (const p of alive) {
+        const cx = x0 + (p.distance - state.cameraX) * s;
+        const cy = roadTop + p.y * s;
+        const front = cx + len / 2;
+        const beam = ctx.createLinearGradient(front, 0, front + s * 3.2, 0);
+        beam.addColorStop(0, 'rgba(255,244,190,0.24)');
+        beam.addColorStop(1, 'rgba(255,244,190,0)');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(front, cy - wid * 0.28);
+        ctx.lineTo(front + s * 3.2, cy - s * 0.46);
+        ctx.lineTo(front + s * 3.2, cy + s * 0.46);
+        ctx.lineTo(front, cy + wid * 0.28);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    for (const p of alive) {
+      const cx = x0 + (p.distance - state.cameraX) * s;
+      const cy = roadTop + p.y * s;
+      this.drawPlayerCar(ctx, p, cx, cy, len, wid, glow, time, state.phase === 'PLAYING' && !reducedMotion);
+    }
+    ctx.restore();
+
+    // Label pemain di atas mobil (di luar clip supaya tidak terpotong).
+    ctx.font = `800 ${Math.max(9, Math.round(s * 0.17))}px "Space Grotesk", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const p of alive) {
+      const cx = x0 + (p.distance - state.cameraX) * s;
+      const cy = roadTop + p.y * s;
+      const tagW = s * 0.42;
+      const tagH = s * 0.22;
+      const ty = cy - wid / 2 - tagH * 0.9;
+      ctx.fillStyle = 'rgba(8,6,14,0.78)';
+      ctx.beginPath();
+      ctx.roundRect(cx - tagW / 2 - 1, ty - tagH / 2 - 1, tagW + 2, tagH + 2, tagH / 2 + 1);
+      ctx.fill();
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.roundRect(cx - tagW / 2, ty - tagH / 2, tagW, tagH, tagH / 2);
+      ctx.fill();
+      ctx.fillStyle = '#120a06';
+      ctx.fillText(p.shortName, cx, ty + 0.5);
+    }
+  }
+
+  private drawPlayerCar(
+    ctx: CanvasRenderingContext2D,
+    p: Player,
+    cx: number,
+    cy: number,
+    len: number,
+    wid: number,
+    glow: boolean,
+    time: number,
+    animate: boolean,
+  ): void {
+    // Asap knalpot di belakang mobil.
+    if (glow && animate) {
+      for (let k = 0; k < 3; k += 1) {
+        const phase = (time * 3 + k / 3) % 1;
+        ctx.fillStyle = `rgba(226,232,240,${0.16 * (1 - phase)})`;
+        ctx.beginPath();
+        ctx.arc(cx - len / 2 - phase * len * 0.7, cy + Math.sin(time * 9 + k) * wid * 0.06, wid * (0.08 + phase * 0.12), 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    // Cincin warna pemain di bawah mobil agar mudah dikenali.
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = 0.22;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, len * 0.68, wid * 0.82, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    drawCar(ctx, cx, cy, len, wid, p.tilt, { body: p.color, edge: p.outline, stripe: true, glow });
+  }
+
+  // ------------------------------------------------------------ efek
+
+  private drawParticles(ctx: CanvasRenderingContext2D, m: Metrics, particles: readonly Particle[], cam: number): void {
+    const { s, x0, roadTop } = m;
+    for (const p of particles) {
+      const life = clamp(p.life / p.maxLife, 0, 1);
+      const x = x0 + (p.x - cam) * s;
+      const y = roadTop + p.y * s;
+      const size = p.size * (0.6 + life * 0.6);
+      ctx.globalAlpha = life;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(x - size / 2, y - size / 2, size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawEffects(
+    ctx: CanvasRenderingContext2D,
+    m: Metrics,
+    state: GameState,
+    time: number,
+    reducedMotion: boolean,
+  ): void {
+    const { s, x0, roadTop } = m;
+
+    // Gelombang kejut tabrakan.
+    for (const c of this.crashes) {
+      const t = clamp((time - c.born) / 0.5, 0, 1);
+      const x = x0 + (c.wx - state.cameraX) * s;
+      const y = roadTop + c.wy * s;
+      ctx.strokeStyle = `rgba(255,214,140,${0.8 * (1 - t)})`;
+      ctx.lineWidth = Math.max(2, s * 0.08 * (1 - t));
+      ctx.beginPath();
+      ctx.arc(x, y, s * (0.25 + t * 0.9), 0, TAU);
+      ctx.stroke();
+    }
+
+    // Poin dekat-celaka melayang di atas mobil.
+    ctx.font = `800 ${Math.max(11, Math.round(s * 0.24))}px "Bricolage Grotesque", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const pop of this.popups) {
+      const player = state.players.find((p) => p.id === pop.id);
+      if (!player || !player.alive) continue;
+      const t = clamp((time - pop.born) / 1.1, 0, 1);
+      const rise = reducedMotion ? 0 : t * s * 0.7;
+      const x = x0 + (player.distance - state.cameraX) * s;
+      const y = roadTop + player.y * s - s * 0.62 - rise;
+      ctx.globalAlpha = 1 - t * t;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(8,6,14,0.85)';
+      ctx.strokeText(pop.text, x, y);
+      ctx.fillStyle = player.color;
+      ctx.fillText(pop.text, x, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+
+===== \minigame\minigame-16-lane-switch\theme.css =====
+.lane-switch {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.lane-switch button { cursor: pointer; }
+.lane-switch input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+.lane-switch input[type='range']::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+
+
+===== \minigame\minigame-16-lane-switch\types.ts =====
+/** Player ID type */
+export type PlayerId = 'player-1' | 'player-2' | 'player-3' | 'player-4';
+
+/** 4 jalur tetap */
+export const LANES = 4;
+export const LANE_WIDTH = 1; // satuan dunia: 1 unit per jalur
+export const WORLD_H = LANES * LANE_WIDTH; // 4
+
+/** Posisi Y tengah jalur (0-index dari atas) */
+export const laneCenterY = (lane: number): number => (lane + 0.5) * LANE_WIDTH;
+
+/** Posisi Y batas atas/bawah jalan */
+export const ROAD_TOP = 0;
+export const ROAD_BOTTOM = WORLD_H;
+
+export interface Vec2 {
+  x: number;
+  y: number;
+}
+
+export interface Player {
+  id: PlayerId;
+  name: string;
+  color: string;
+  outline: string;
+  deepColor: string;
+  shortName: string;
+  /** Jalur target (0-3) */
+  targetLane: number;
+  /** Posisi Y aktual (interpolasi saat animasi) */
+  y: number;
+  /** Velositas Y untuk animasi smooth */
+  vy: number;
+  /** Kemiringan visual (radian) */
+  tilt: number;
+  /** Nyawa tersisa */
+  hp: number;
+  maxHp: number;
+  /** Apakah masih hidup */
+  alive: boolean;
+  /** Jarak tempuh (meter) */
+  distance: number;
+  /** Score */
+  score: number;
+}
+
+export interface Enemy {
+  id: number;
+  /** Jalur (0-3) */
+  lane: number;
+  /** Posisi X (world) */
+  x: number;
+  /** Posisi Y (world) - tengah jalur */
+  y: number;
+  /** Kecepatan (world units per second) */
+  speed: number;
+  /** Lebar mobil musuh */
+  width: number;
+  /** Tinggi mobil musuh */
+  height: number;
+  /** Tipe musuh: 'car', 'truck', 'motorcycle' */
+  type: 'car' | 'truck' | 'motorcycle';
+  /** Warna */
+  color: string;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  size: number;
+}
+
+export type GamePhase = 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
+
+export interface GameState {
+  phase: GamePhase;
+  countdown: number;
+  goFlash: number;
+  players: Player[];
+  enemies: Enemy[];
+  particles: Particle[];
+  cameraX: number;
+  /** Jarak terjauh (meter) */
+  maxDistance: number;
+  /** Waktu permainan */
+  elapsed: number;
+  /** Winner ID */
+  winnerId: PlayerId | null;
+  /** Rematch players */
+  rematch: PlayerId[] | null;
+  /** Fase sebelum jeda. */
+  resumePhase: 'COUNTDOWN' | 'PLAYING' | null;
+}
+
+export interface UiState {
+  phase: GamePhase;
+  countdown: number;
+  goFlash: number;
+  players: Player[];
+  distance: number;
+  winnerId: PlayerId | null;
+  rematch: PlayerId[] | null;
+}
+
+/** Vektor arah tiap pemain (analog sentuh atau keyboard, sudah digabung): x = pindah jalur, y = gas / rem. */
+export type MoveMap = Record<PlayerId, Vec2>;
+
+export interface GameEvent {
+  type: 'countdown' | 'go' | 'lane-change' | 'crash' | 'overtake' | 'victory' | 'spawn-enemy' | 'eliminate';
+  value?: number;
+  id?: PlayerId;
+  lane?: number;
+  enemyId?: number;
+}
+
+/** Player info untuk HUD */
+export interface PlayerHudInfo {
+  id: PlayerId;
+  name: string;
+  shortName: string;
+  color: string;
+  outline: string;
+  deepColor: string;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  distance: number;
+  score: number;
+}
+
+/** UI State dengan PlayerHudInfo */
+export interface LaneSwitchUiState {
+  phase: GamePhase;
+  countdown: number;
+  goFlash: number;
+  players: PlayerHudInfo[];
+  distance: number;
+  winnerId: PlayerId | null;
+  rematch: PlayerId[] | null;
+}
+
+
+
+===== \minigame\minigame-16-lane-switch\viewport.ts =====
+import type { CSSProperties } from 'react';
+import type { PlayerId } from './types';
+import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
+
+export interface SafeInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+export interface ViewportLayout {
+  stickSize: number;
+  /** Jarak analog dari pojok (px), ke samping dan ke atas/bawah. */
+  cornerX: number;
+  cornerY: number;
+  safe: SafeInsets;
+  /** Area gambar dunia: seluruh layar (analog transparan menumpang di atasnya). */
+  boardInsets: SafeInsets;
+  /** Hanya terjadi di komputer dengan jendela yang tinggi. */
+  portrait: boolean;
+}
+
+const readSafeArea = (): SafeInsets => {
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;visibility:hidden;pointer-events:none;' +
+    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
+  document.body.appendChild(probe);
+  const style = window.getComputedStyle(probe);
+  const safe = {
+    top: parseFloat(style.paddingTop) || 0,
+    right: parseFloat(style.paddingRight) || 0,
+    bottom: parseFloat(style.paddingBottom) || 0,
+    left: parseFloat(style.paddingLeft) || 0,
+  };
+  probe.remove();
+  return safe;
+};
+
+/** Ukuran dan posisi analog memakai standar yang sama dengan semua minigame (joystickLayout). */
+export const computeLayout = (): ViewportLayout => {
+  const { width, height } = getStageSize();
+  const safe = toStageInsets(readSafeArea());
+  const stickSize = stickSizeFor(width, height);
+  const corner = stickCornerOffset(width, height, stickSize);
+  return {
+    stickSize,
+    cornerX: corner.x,
+    cornerY: corner.y,
+    safe,
+    portrait: height > width,
+    // Jalan tampil sepanjang layar; analog transparan menumpang di pojok (tidak menutupi 4 jalur).
+    boardInsets: { top: safe.top, right: safe.right, bottom: safe.bottom, left: safe.left },
+  };
+};
+
+/** P1 kiri atas, P2 kanan atas (kanan bawah bila berdua), P3 kiri bawah, P4 kanan bawah. */
+export const controlPosition = (
+  playerId: PlayerId,
+  { safe, cornerX, cornerY }: ViewportLayout,
+  playerCount: number,
+): CSSProperties => {
+  const left = playerId === 'player-1' || playerId === 'player-3';
+  const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
+  return {
+    ...(left ? { left: safe.left + cornerX } : { right: safe.right + cornerX }),
+    ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
+  };
+};
+
+
+===== \minigame\minigame-16-lane-switch\VirtualJoystick.tsx =====
+import { Move } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { Vec2 } from './types';
+import { KEY_LEGEND } from '../keyboardControls';
+import type { PlayerSlot } from '../keyboardControls';
+import { toStageVector } from '../../src/utils/orientation';
+import { STICK_BASE_OPACITY, STICK_KNOB_OPACITY } from '../../src/utils/joystickLayout';
+
+
+interface VirtualJoystickProps {
+  onChange: (vector: Vec2) => void;
+  color: string;
+  accent: string;
+  outline: string;
+  size: number;
+  disabled?: boolean;
+  className?: string;
+  ariaLabel: string;
+  /** Slot pemain ('player-1'..'player-4'): menentukan label tombol keyboard yang ditampilkan. */
+  slot?: string;
+  /** Tambahkan nama tombol aksi (Spasi / Enter) pada keterangan. */
+  withAction?: boolean;
+}
+
+const ZERO: Vec2 = { x: 0, y: 0 };
+
+export function VirtualJoystick({
+  onChange,
+  color,
+  accent,
+  outline,
+  size,
+  disabled = false,
+  className = '',
+  ariaLabel,
+  slot,
+  withAction = false,
+}: VirtualJoystickProps) {
+  const baseRef = useRef<HTMLDivElement | null>(null);
+  const activePointer = useRef<number | null>(null);
+  const onChangeRef = useRef(onChange);
+  const [knob, setKnob] = useState<Vec2>(ZERO);
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  const release = useCallback((pointerId?: number) => {
+    if (pointerId !== undefined && activePointer.current !== pointerId) return;
+    activePointer.current = null;
+    setKnob(ZERO);
+    setActive(false);
+    onChangeRef.current(ZERO);
+  }, []);
+
+  useEffect(() => {
+    if (!disabled) return;
+    release();
+  }, [disabled, release]);
+
+  useEffect(
+    () => () => {
+      onChangeRef.current(ZERO);
+    },
+    [],
+  );
+
+  const updateFromPointer = useCallback((clientX: number, clientY: number) => {
+    const base = baseRef.current;
+    if (!base) return;
+    const rect = base.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const maxDistance = rect.width * 0.27;
+    let { x: dx, y: dy } = toStageVector(clientX - centerX, clientY - centerY);
+    const distance = Math.hypot(dx, dy);
+    if (distance > maxDistance) {
+      dx = (dx / distance) * maxDistance;
+      dy = (dy / distance) * maxDistance;
+    }
+    setKnob({ x: dx, y: dy });
+    const magnitude = Math.hypot(dx, dy) / maxDistance;
+    if (magnitude < 0.14) {
+      onChangeRef.current(ZERO);
+      return;
+    }
+    onChangeRef.current({ x: dx / maxDistance, y: dy / maxDistance });
+  }, []);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    activePointer.current = event.pointerId;
+    setActive(true);
+    updateFromPointer(event.clientX, event.clientY);
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointer.current !== event.pointerId) return;
+    event.preventDefault();
+    updateFromPointer(event.clientX, event.clientY);
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (activePointer.current !== event.pointerId) return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    release(event.pointerId);
+  };
+
+  const thumbSize = Math.round(size * 0.43);
+
+  const baseStyle: CSSProperties = {
+    width: size,
+    height: size,
+    borderColor: `${accent}66`,
+    background: `radial-gradient(circle at 34% 26%, ${accent}24, rgba(21,11,10,0.7) 55%, rgba(8,4,4,0.9))`,
+    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -10px 22px rgba(0,0,0,0.42), 0 12px 30px rgba(0,0,0,0.42), 0 0 24px ${color}22`,
+  };
+
+  const legend = slot ? KEY_LEGEND[slot as PlayerSlot] : undefined;
+  const keys = legend?.move ?? ['↑', '←', '↓', '→'];
+  const keyFont = Math.max(11, Math.round(size * 0.15));
+  const caption = [keys[0] === '↑' ? 'Panah' : keys.join('')].concat(withAction && legend ? [legend.action] : []).join(' · ');
+
+  return (
+    <div
+      className={`vjoy shrink-0 ${className}`}
+      style={{
+        width: size,
+        height: size,
+      }}
+    >
+      <div
+        ref={baseRef}
+        role="group"
+        aria-label={ariaLabel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onLostPointerCapture={handlePointerUp}
+        onContextMenu={(event) => event.preventDefault()}
+        className={[
+          'relative h-full w-full touch-none rounded-full transition-transform duration-150',
+          disabled ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing',
+          active ? 'scale-[0.985]' : '',
+        ].join(' ')}
+      >
+        {/* Lapisan dasar analog: transparan. Knob di tengah ada DI LUAR lapisan ini (opacity penuh). */}
+        <div
+          className="pointer-events-none absolute inset-0 rounded-full border"
+          style={{ ...baseStyle, opacity: STICK_BASE_OPACITY }}
+          aria-hidden="true"
+        >
+        <div
+          className="pointer-events-none absolute inset-[12%] rounded-full border border-dashed"
+          style={{ borderColor: `${accent}33` }}
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-[25%] rounded-full border"
+          style={{ borderColor: `${accent}24` }}
+          aria-hidden="true"
+        />
+
+        <span
+          className="pointer-events-none absolute left-1/2 top-1.5 -translate-x-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
+          aria-hidden="true"
+        >
+          {keys[0]}
+        </span>
+        <span
+          className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
+          aria-hidden="true"
+        >
+          {keys[2]}
+        </span>
+        <span
+          className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
+          aria-hidden="true"
+        >
+          {keys[1]}
+        </span>
+        <span
+          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
+          style={{ fontSize: keyFont, color: accent }}
+          aria-hidden="true"
+        >
+          {keys[3]}
+        </span>
+
+        <span
+          className="pointer-events-none absolute inset-x-0 bottom-[19%] select-none text-center font-display font-extrabold uppercase leading-none tracking-wider"
+          style={{ fontSize: Math.max(8, Math.round(size * 0.085)), color: accent, opacity: 0.75 }}
+          aria-hidden="true"
+        >
+          {caption}
+        </span>
+        </div>
+
+        <div
+          className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border"
+          style={{
+            width: thumbSize,
+            height: thumbSize,
+            transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
+            opacity: STICK_KNOB_OPACITY,
+            borderColor: `${outline}AA`,
+            background: `radial-gradient(circle at 32% 27%, ${outline}, ${color} 58%, ${color})`,
+            boxShadow: active
+              ? `0 2px 0 ${accent}AA, 0 0 24px ${color}99, inset 0 1px 2px rgba(255,255,255,0.55)`
+              : `0 3px 0 ${accent}88, 0 8px 16px rgba(0,0,0,0.42), inset 0 1px 2px rgba(255,255,255,0.45)`,
+          }}
+          aria-hidden="true"
+        >
+          <Move
+            size={Math.max(11, Math.round(size * 0.16))}
+            strokeWidth={2.3}
+            className="text-white/80 mix-blend-luminosity"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+
+
+===== \minigame\minigame-16-lane-switch\WinBoard.tsx =====
+import { Menu as MenuIcon, RotateCcw, Skull, Star, Trophy } from 'lucide-react';
+import { useMemo } from 'react';
+import { Confetti } from './Confetti';
+import type { PlayerHudInfo } from './types';
+
+interface WinBoardProps {
+  players: PlayerHudInfo[];
+  winnerId: string | null;
+  onRestart: () => void;
+  onMenu: () => void;
+}
+
+export function WinBoard({ players, winnerId, onRestart, onMenu }: WinBoardProps) {
+  const winner = players.find((p) => p.id === winnerId) ?? null;
+  const color = winner?.color ?? '#FFB13D';
+  const ranking = useMemo(
+    () =>
+      [...players].sort(
+        (a, b) => Number(b.id === winnerId) - Number(a.id === winnerId) || b.score - a.score || b.distance - a.distance,
+      ),
+    [players, winnerId],
+  );
+  const confetti = useMemo(() => ['#FFD36E', '#FFF3C4', color], [color]);
+
+  return (
+    <div className="absolute inset-0 z-40 flex overflow-y-auto bg-black/70 px-4 py-3 backdrop-blur-sm">
+      <Confetti colors={confetti} pieces={64} />
+      <div className="relative m-auto w-full max-w-md">
+        <div
+          className="animate-banner-in border-y-[3px] bg-[linear-gradient(140deg,rgba(56,31,25,0.99),rgba(15,8,8,0.99))] px-5 py-3 text-center shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
+          style={{ borderColor: color }}
+        >
+          <Trophy size={22} className="mx-auto" style={{ color }} />
+          <h2 className="mt-1 font-display text-[clamp(1.7rem,6vw,2.8rem)] font-extrabold uppercase leading-none tracking-[-0.045em] text-ash-100">
+            <span style={{ color }}>{winner?.name ?? 'Seri'}</span> {winner ? 'Winner!' : '!'}
+          </h2>
+        </div>
+        <ol className="mt-3 flex flex-col gap-1.5">
+          {ranking.map((row, index) => (
+            <li
+              key={row.id}
+              className="flex items-center gap-3 border border-white/[0.12] bg-lava-950/90 px-3 py-1.5"
+              style={row.id === winnerId ? { borderColor: row.color } : undefined}
+            >
+              <span className="w-5 text-center font-display text-sm font-extrabold tabular-nums text-ash-300">{index + 1}</span>
+              <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: row.color }} />
+              <span className="flex-1 font-display text-sm font-extrabold uppercase tracking-[0.04em] text-ash-100">{row.name}</span>
+              {row.id === winnerId ? (
+                <Trophy size={14} style={{ color: row.outline }} />
+              ) : !row.alive ? (
+                <Skull size={14} className="text-ash-300" />
+              ) : null}
+              <span className="flex items-center gap-1 font-display text-sm font-bold tabular-nums text-ash-100">
+                <Star size={12} fill="currentColor" />
+                {row.score}
+              </span>
+              <span className="w-14 text-right text-[11px] font-semibold tabular-nums text-ash-300">{Math.floor(row.distance)} m</span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-3 flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onRestart}
+            autoFocus
+            className="flex w-full items-center justify-center gap-2 bg-ember-500 px-5 py-3 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-lava-950 transition-colors hover:bg-ember-400"
+          >
+            <RotateCcw size={15} />
+            Main lagi
+          </button>
+          <button
+            type="button"
+            onClick={onMenu}
+            className="flex w-full items-center justify-center gap-2 border border-white/[0.12] bg-white/[0.04] px-5 py-3 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-ash-200 transition-colors hover:border-white/[0.28] hover:bg-white/[0.07]"
+          >
+            <MenuIcon size={15} />
+            Menu
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
 ===== \minigame\RematchBanner.tsx =====
 /** Pengumuman seri, dipakai bersama oleh semua minigame. */
 export function RematchBanner({ names }: { names: string[] }) {
@@ -65689,9 +68176,9 @@ Popup memutar sampai **3 klip** berurutan (tab Klip 1-3), otomatis lanjut ke kli
 tanpa suara (muted). Tiap klip 30 detik, jadi total 90 detik. Klip yang hilang dilewati;
 bila hanya ada satu klip, klip itu diulang. Nama lama `<slug>.mp4` masih dipakai bila klip bernomor belum ada.
 
-Slug (15 game): `trap-arena`, `fruit-memory`, `petak-retak`, `snowball-arena`, `tank-battle`,
+Slug (16 game): `trap-arena`, `fruit-memory`, `petak-retak`, `snowball-arena`, `tank-battle`,
 `ruang-kuis`, `fish-frenzy`, `cannon-island`, `coin-collector`, `ice-drift`, `neon-territory`,
-`lari-maut`, `prison-escape`, `hungry-hippos`, `gangsing-arena`.
+`lari-maut`, `prison-escape`, `hungry-hippos`, `gangsing-arena`, `lane-switch`.
 
 ## Membuat klip otomatis (bot)
 
@@ -65707,6 +68194,8 @@ Bot hanya aktif lewat `?bot=<seed>&skill=<0-1>` (lihat `src/bot/bridge.ts`).
 
 Saran: klip rasio 16:9 (640x360, 20 fps) dan di bawah ~5 MB per klip. Bila terlalu besar, pakai tautan YouTube
 atau file di folder `public/`, lalu isi field `video` di `src/data/miniGames.ts` (dianggap satu klip).
+
+
 
 
 
@@ -65980,9 +68469,9 @@ import { LOBBY_TRACK, TRACKS } from './tracks';
 /**
  * PETA MUSIK (satu-satunya tempat yang menentukan musik mana diputar di mana)
  * ---------------------------------------------------------------------------
- * 16 musik, masing-masing punya satu tempat khusus:
+ * 17 musik, masing-masing punya satu tempat khusus:
  *  - musik "lobby"  : hanya di halaman lobby (pilih pemain "/" dan katalog "/games").
- *  - 15 musik game  : hanya di halaman minigame-nya sendiri ("/game/<slug>").
+ *  - 16 musik game  : hanya di halaman minigame-nya sendiri ("/game/<slug>").
  * Halaman lain (mis. 404, game tidak ditemukan) senyap. Tidak ada musik yang dipakai ulang,
  * dan tidak ada halaman yang jatuh kembali (fallback) ke musik halaman lain.
  */
@@ -66007,6 +68496,7 @@ export const GAME_TRACKS: Readonly<Record<string, string>> = {
   'prison-escape': 'prison-escape',
   'hungry-hippos': 'hungry-hippos',
   'gangsing-arena': 'gangsing-arena',
+  'lane-switch': 'lane-switch',
 };
 
 const normalize = (pathname: string): string => {
@@ -66029,7 +68519,7 @@ export function trackForPath(pathname: string, gameReady: (slug: string) => bool
   return GAME_TRACKS[slug] ?? null;
 }
 
-/** Memeriksa peta: 16 musik, masing-masing tepat satu tempat. Mengembalikan daftar masalah. */
+/** Memeriksa peta: 17 musik, masing-masing tepat satu tempat. Mengembalikan daftar masalah. */
 export function validateMusicMap(gameSlugs: readonly string[]): string[] {
   const problems: string[] = [];
   const used = new Map<string, string>();
@@ -66055,6 +68545,8 @@ export function validateMusicMap(gameSlugs: readonly string[]): string[] {
   }
   return problems;
 }
+
+
 
 
 
@@ -66546,7 +69038,18 @@ export const TRACKS: Record<string, TrackDef> = {
     arp: { wave: 'sawtooth', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.09 },
     pad: { wave: 'sawtooth', gain: 0.08, cutoff: 800 },
   },
+  // Balap Empat Jalur: ngebut, malam hari, mesin menderu.
+  'lane-switch': {
+    id: 'lane-switch', name: 'Balap Empat Jalur', bpm: 138, root: 45, scale: SCALES.minor, prog: [0, 5, 3, 4],
+    drums: { kick: 'x...x...x...x..x', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', kind: 'hard', hatKind: 'closed', gain: 0.9 },
+    bass: { wave: 'sawtooth', pattern: '0.0.0.00.0.0.0.5', cutoff: 700, gain: 0.45, decay: 0.14 },
+    lead: { voice: 'square', density: 0.46, octave: 1, seed: 211, gain: 0.2 },
+    arp: { wave: 'square', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.08 },
+    pad: { wave: 'sawtooth', gain: 0.07, cutoff: 900 },
+  },
 };
+
+
 
 
 
@@ -67402,7 +69905,27 @@ export const miniGames: MiniGame[] = [
     colors: ['#1e1b4b', '#a855f7'],
     component: lazy(() => import('../../minigame/minigame-15-gangsing-arena/GangsingArenaGame')),
   },
+  {
+    slug: 'lane-switch',
+    title: 'Balap Empat Jalur',
+    description: 'Geser antar empat jalur untuk menghindari mobil lain! Gas, rem, dan jadilah pembalap terakhir yang bertahan.',
+    howToPlay: [
+      'Geser analog di pojok layarmu: kiri atau kanan untuk pindah satu jalur, atas untuk gas, bawah untuk rem.',
+      'Jalan bergulir terus. Hindari mobil lain di jalurmu; tabrakan mengurangi satu dari tiga nyawa.',
+      'Lewati mobil dengan jarak tipis untuk mendapat poin tambahan.',
+      'Pemain terakhir yang masih punya nyawa menang. Jika semua gugur bersamaan, skor tertinggi menang.',
+      'Jika seri, hanya pemain yang seri main ulang.',
+    ],
+    keywords: ['lane', 'switch', 'balap', 'mobil', 'jalur', 'jalan', 'racing', 'hindari', 'tabrakan'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '🏎️',
+    colors: ['#1a1a2e', '#ff6b35'],
+    component: lazy(() => import('../../minigame/minigame-16-lane-switch/LaneSwitchGame')),
+  },
 ]
+
+
 
 
 
@@ -67769,7 +70292,7 @@ import QrCard from './QrCard'
 import { buildQrEntries, DEFAULT_QR_BASE_URL, normalizeBaseUrl } from './qrConfig'
 
 /**
- * HALAMAN SEMENTARA untuk tester/tim: 16 QR code (1 menu + 15 minigame).
+ * HALAMAN SEMENTARA untuk tester/tim: 17 QR code (1 menu + 16 minigame).
  * Hapus/pindahkan sebelum rilis final. Lihat README.md di folder ini.
  */
 export default function TempQrPage() {
@@ -67868,6 +70391,7 @@ export default function TempQrPage() {
 }
 
 
+
 ===== \src\hooks\usePlayers.tsx =====
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { readPlayers, writePlayers } from '../utils/storage'
@@ -67921,6 +70445,7 @@ export function usePlayers(): PlayersContextValue {
 @import "../minigame/minigame-13-prison-escape/theme.css";
 @import "../minigame/minigame-14-hungry-hippos/theme.css";
 @import "../minigame/minigame-15-gangsing-arena/theme.css";
+@import "../minigame/minigame-16-lane-switch/theme.css";
 @source "../minigame";
 
 @theme {
@@ -67970,6 +70495,8 @@ body {
 @media (min-height: 1081px) {
   html { font-size: calc(16px * min(100vh, 2400px) / 1080); }
 }
+
+
 
 
 
@@ -85238,8 +87765,10 @@ print('ok',f)
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "minigame"]
+  "include": ["src", "minigame"],
+  "exclude": ["minigame/minigame-08-cannon-island"]
 }
+
 
 
 ===== \tsconfig.json =====

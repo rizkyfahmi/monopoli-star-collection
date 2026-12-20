@@ -3,9 +3,9 @@ import { LOBBY_TRACK, TRACKS } from './tracks';
 /**
  * PETA MUSIK (satu-satunya tempat yang menentukan musik mana diputar di mana)
  * ---------------------------------------------------------------------------
- * 16 musik, masing-masing punya satu tempat khusus:
+ * 17 musik, masing-masing punya satu tempat khusus:
  *  - musik "lobby"  : hanya di halaman lobby (pilih pemain "/" dan katalog "/games").
- *  - 15 musik game  : hanya di halaman minigame-nya sendiri ("/game/<slug>").
+ *  - 16 musik game  : hanya di halaman minigame-nya sendiri ("/game/<slug>").
  * Halaman lain (mis. 404, game tidak ditemukan) senyap. Tidak ada musik yang dipakai ulang,
  * dan tidak ada halaman yang jatuh kembali (fallback) ke musik halaman lain.
  */
@@ -30,6 +30,7 @@ export const GAME_TRACKS: Readonly<Record<string, string>> = {
   'prison-escape': 'prison-escape',
   'hungry-hippos': 'hungry-hippos',
   'gangsing-arena': 'gangsing-arena',
+  'lane-switch': 'lane-switch',
 };
 
 const normalize = (pathname: string): string => {
@@ -52,7 +53,7 @@ export function trackForPath(pathname: string, gameReady: (slug: string) => bool
   return GAME_TRACKS[slug] ?? null;
 }
 
-/** Memeriksa peta: 16 musik, masing-masing tepat satu tempat. Mengembalikan daftar masalah. */
+/** Memeriksa peta: 17 musik, masing-masing tepat satu tempat. Mengembalikan daftar masalah. */
 export function validateMusicMap(gameSlugs: readonly string[]): string[] {
   const problems: string[] = [];
   const used = new Map<string, string>();
@@ -78,5 +79,7 @@ export function validateMusicMap(gameSlugs: readonly string[]): string[] {
   }
   return problems;
 }
+
+
 
 

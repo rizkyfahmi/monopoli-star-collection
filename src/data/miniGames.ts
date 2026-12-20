@@ -283,7 +283,27 @@ export const miniGames: MiniGame[] = [
     colors: ['#1e1b4b', '#a855f7'],
     component: lazy(() => import('../../minigame/minigame-15-gangsing-arena/GangsingArenaGame')),
   },
+  {
+    slug: 'lane-switch',
+    title: 'Balap Empat Jalur',
+    description: 'Geser antar empat jalur untuk menghindari mobil lain! Gas, rem, dan jadilah pembalap terakhir yang bertahan.',
+    howToPlay: [
+      'Geser analog di pojok layarmu: kiri atau kanan untuk pindah satu jalur, atas untuk gas, bawah untuk rem.',
+      'Jalan bergulir terus. Hindari mobil lain di jalurmu; tabrakan mengurangi satu dari tiga nyawa.',
+      'Lewati mobil dengan jarak tipis untuk mendapat poin tambahan.',
+      'Pemain terakhir yang masih punya nyawa menang. Jika semua gugur bersamaan, skor tertinggi menang.',
+      'Jika seri, hanya pemain yang seri main ulang.',
+    ],
+    keywords: ['lane', 'switch', 'balap', 'mobil', 'jalur', 'jalan', 'racing', 'hindari', 'tabrakan'],
+    minPlayers: 2,
+    maxPlayers: 4,
+    emoji: '🏎️',
+    colors: ['#1a1a2e', '#ff6b35'],
+    component: lazy(() => import('../../minigame/minigame-16-lane-switch/LaneSwitchGame')),
+  },
 ]
+
+
 
 
 

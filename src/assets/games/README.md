@@ -11,9 +11,9 @@ Popup memutar sampai **3 klip** berurutan (tab Klip 1-3), otomatis lanjut ke kli
 tanpa suara (muted). Tiap klip 30 detik, jadi total 90 detik. Klip yang hilang dilewati;
 bila hanya ada satu klip, klip itu diulang. Nama lama `<slug>.mp4` masih dipakai bila klip bernomor belum ada.
 
-Slug (15 game): `trap-arena`, `fruit-memory`, `petak-retak`, `snowball-arena`, `tank-battle`,
+Slug (16 game): `trap-arena`, `fruit-memory`, `petak-retak`, `snowball-arena`, `tank-battle`,
 `ruang-kuis`, `fish-frenzy`, `cannon-island`, `coin-collector`, `ice-drift`, `neon-territory`,
-`lari-maut`, `prison-escape`, `hungry-hippos`, `gangsing-arena`.
+`lari-maut`, `prison-escape`, `hungry-hippos`, `gangsing-arena`, `lane-switch`.
 
 ## Membuat klip otomatis (bot)
 
@@ -29,5 +29,7 @@ Bot hanya aktif lewat `?bot=<seed>&skill=<0-1>` (lihat `src/bot/bridge.ts`).
 
 Saran: klip rasio 16:9 (640x360, 20 fps) dan di bawah ~5 MB per klip. Bila terlalu besar, pakai tautan YouTube
 atau file di folder `public/`, lalu isi field `video` di `src/data/miniGames.ts` (dianggap satu klip).
+
+
 
 

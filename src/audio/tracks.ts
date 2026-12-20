@@ -183,6 +183,17 @@ export const TRACKS: Record<string, TrackDef> = {
     arp: { wave: 'sawtooth', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.09 },
     pad: { wave: 'sawtooth', gain: 0.08, cutoff: 800 },
   },
+  // Balap Empat Jalur: ngebut, malam hari, mesin menderu.
+  'lane-switch': {
+    id: 'lane-switch', name: 'Balap Empat Jalur', bpm: 138, root: 45, scale: SCALES.minor, prog: [0, 5, 3, 4],
+    drums: { kick: 'x...x...x...x..x', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', kind: 'hard', hatKind: 'closed', gain: 0.9 },
+    bass: { wave: 'sawtooth', pattern: '0.0.0.00.0.0.0.5', cutoff: 700, gain: 0.45, decay: 0.14 },
+    lead: { voice: 'square', density: 0.46, octave: 1, seed: 211, gain: 0.2 },
+    arp: { wave: 'square', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.08 },
+    pad: { wave: 'sawtooth', gain: 0.07, cutoff: 900 },
+  },
 };
+
+
 
 

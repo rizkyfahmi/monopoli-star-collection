@@ -18,5 +18,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "minigame"]
+  "include": ["src", "minigame"],
+  "exclude": ["minigame/minigame-08-cannon-island"]
 }
+

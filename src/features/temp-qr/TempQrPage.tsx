@@ -5,7 +5,7 @@ import QrCard from './QrCard'
 import { buildQrEntries, DEFAULT_QR_BASE_URL, normalizeBaseUrl } from './qrConfig'
 
 /**
- * HALAMAN SEMENTARA untuk tester/tim: 16 QR code (1 menu + 15 minigame).
+ * HALAMAN SEMENTARA untuk tester/tim: 17 QR code (1 menu + 16 minigame).
  * Hapus/pindahkan sebelum rilis final. Lihat README.md di folder ini.
  */
 export default function TempQrPage() {
@@ -102,3 +102,4 @@ export default function TempQrPage() {
     </div>
   )
 }
+
