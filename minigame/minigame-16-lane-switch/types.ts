@@ -1,15 +1,8 @@
 /** Player ID type */
 export type PlayerId = 'player-1' | 'player-2' | 'player-3' | 'player-4';
 
-/** 4 jalur tetap */
-export const LANES = 4;
-export const LANE_WIDTH = 1; // satuan dunia: 1 unit per jalur
-export const WORLD_H = LANES * LANE_WIDTH; // 4
-
-/** Posisi Y tengah jalur (0-index dari atas) */
-export const laneCenterY = (lane: number): number => (lane + 0.5) * LANE_WIDTH;
-
-/** Posisi Y batas atas/bawah jalan */
+/** Tinggi jalan (satuan dunia). Mobil bergerak bebas di dalamnya; tidak ada jalur terkunci. */
+export const WORLD_H = 4;
 export const ROAD_TOP = 0;
 export const ROAD_BOTTOM = WORLD_H;
 
@@ -25,44 +18,62 @@ export interface Player {
   outline: string;
   deepColor: string;
   shortName: string;
-  /** Jalur target (0-3) */
-  targetLane: number;
-  /** Posisi Y aktual (interpolasi saat animasi) */
+  /** Posisi dunia (x = jarak tempuh searah jalan, y = lintang jalan). */
+  x: number;
   y: number;
-  /** Velositas Y untuk animasi smooth */
+  /** Kecepatan kendali relatif terhadap kamera (satuan/dtk), mengikuti vektor analog. */
+  vx: number;
   vy: number;
-  /** Kemiringan visual (radian) */
-  tilt: number;
+  /** Kecepatan dorongan (adu dorong / tabrakan rintangan); meluruh sendiri. */
+  kx: number;
+  ky: number;
+  /** Kemiringan badan mobil (radian). Mobil TIDAK berputar: hanya miring, dibatasi +-MAX_TILT (45 derajat). 0 = lurus ke kanan. */
+  angle: number;
+  /** Intensitas rem 0..1 (tombol A / analog ke kiri): lampu rem menyala. */
+  brake: number;
+  /** Laju kendali saat ini (|vx,vy|), untuk efek visual. */
+  speed: number;
+  /** Selisih arah hadap vs arah gerak (radian, 0..PI): dasar efek skid. */
+  slip: number;
+  /** Sisa waktu kebal setelah menabrak rintangan (detik). */
+  invuln: number;
+  /** Input analog terakhir yang sudah diolah (arah satuan, besar 0..1). */
+  ix: number;
+  iy: number;
+  mag: number;
   /** Nyawa tersisa */
   hp: number;
   maxHp: number;
   /** Apakah masih hidup */
   alive: boolean;
-  /** Jarak tempuh (meter) */
+  /** Jarak tempuh (meter) = x */
   distance: number;
   /** Score */
   score: number;
 }
 
+export type EnemyType = 'car' | 'truck' | 'motorcycle';
+
 export interface Enemy {
   id: number;
-  /** Jalur (0-3) */
-  lane: number;
-  /** Posisi X (world) */
+  /** Posisi tengah (dunia). */
   x: number;
-  /** Posisi Y (world) - tengah jalur */
   y: number;
-  /** Kecepatan (world units per second) */
+  /** Kecepatan lalu lintas saat ini (satuan/dtk, searah jalan). */
   speed: number;
-  /** Lebar mobil musuh */
+  /** Panjang (searah x) dan lebar (searah y). */
   width: number;
-  /** Tinggi mobil musuh */
   height: number;
-  /** Tipe musuh: 'car', 'truck', 'motorcycle' */
-  type: 'car' | 'truck' | 'motorcycle';
-  /** Warna */
+  type: EnemyType;
   color: string;
+  /** Bitmask per pemain: sempat lewat sangat dekat / sudah dihitung poin. */
+  closeMask: number;
+  doneMask: number;
+  /** Sudah tertabrak / dihapus. */
+  dead: boolean;
 }
+
+export type ParticleKind = 'spark' | 'skid' | 'spray';
 
 export interface Particle {
   x: number;
@@ -73,6 +84,9 @@ export interface Particle {
   maxLife: number;
   color: string;
   size: number;
+  kind: ParticleKind;
+  /** Arah goresan (skid). */
+  rot: number;
 }
 
 export type GamePhase = 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'GAME_OVER';
@@ -85,6 +99,10 @@ export interface GameState {
   enemies: Enemy[];
   particles: Particle[];
   cameraX: number;
+  /** Kecepatan gulir jalan saat ini (satuan/dtk). */
+  scrollSpeed: number;
+  /** Tingkat eskalasi 0..1 (kurva halus). */
+  pressure: number;
   /** Jarak terjauh (meter) */
   maxDistance: number;
   /** Waktu permainan */
@@ -97,24 +115,13 @@ export interface GameState {
   resumePhase: 'COUNTDOWN' | 'PLAYING' | null;
 }
 
-export interface UiState {
-  phase: GamePhase;
-  countdown: number;
-  goFlash: number;
-  players: Player[];
-  distance: number;
-  winnerId: PlayerId | null;
-  rematch: PlayerId[] | null;
-}
-
-/** Vektor arah tiap pemain (analog sentuh atau keyboard, sudah digabung): x = pindah jalur, y = gas / rem. */
+/** Vektor analog tiap pemain (analog sentuh atau keyboard, sudah digabung): arah & besar = arah & tenaga gerak. */
 export type MoveMap = Record<PlayerId, Vec2>;
 
 export interface GameEvent {
-  type: 'countdown' | 'go' | 'lane-change' | 'crash' | 'overtake' | 'victory' | 'spawn-enemy' | 'eliminate';
+  type: 'countdown' | 'go' | 'bump' | 'crash' | 'overtake' | 'victory' | 'eliminate';
   value?: number;
   id?: PlayerId;
-  lane?: number;
   enemyId?: number;
 }
 

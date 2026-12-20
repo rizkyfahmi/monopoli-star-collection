@@ -40,20 +40,26 @@ export function VirtualJoystick({
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointer = useRef<number | null>(null);
   const onChangeRef = useRef(onChange);
-  const [knob, setKnob] = useState<Vec2>(ZERO);
+  // Knob digeser langsung lewat DOM (tanpa re-render React per gerakan jari) supaya analog tetap mulus.
+  const knobRef = useRef<HTMLDivElement | null>(null);
   const [active, setActive] = useState(false);
 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
 
+  const moveKnob = useCallback((x: number, y: number) => {
+    const el = knobRef.current;
+    if (el) el.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+  }, []);
+
   const release = useCallback((pointerId?: number) => {
     if (pointerId !== undefined && activePointer.current !== pointerId) return;
     activePointer.current = null;
-    setKnob(ZERO);
+    moveKnob(0, 0);
     setActive(false);
     onChangeRef.current(ZERO);
-  }, []);
+  }, [moveKnob]);
 
   useEffect(() => {
     if (!disabled) return;
@@ -80,14 +86,15 @@ export function VirtualJoystick({
       dx = (dx / distance) * maxDistance;
       dy = (dy / distance) * maxDistance;
     }
-    setKnob({ x: dx, y: dy });
+    moveKnob(dx, dy);
     const magnitude = Math.hypot(dx, dy) / maxDistance;
     if (magnitude < 0.14) {
       onChangeRef.current(ZERO);
       return;
     }
+    // Vektor kontinu (arah + besar): mobil bergerak bebas 360 derajat mengikuti analog ini.
     onChangeRef.current({ x: dx / maxDistance, y: dy / maxDistance });
-  }, []);
+  }, [moveKnob]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (disabled) return;
@@ -207,11 +214,12 @@ export function VirtualJoystick({
         </div>
 
         <div
+          ref={knobRef}
           className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border"
           style={{
             width: thumbSize,
             height: thumbSize,
-            transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
+            transform: 'translate(-50%, -50%)',
             opacity: STICK_KNOB_OPACITY,
             borderColor: `${outline}AA`,
             background: `radial-gradient(circle at 32% 27%, ${outline}, ${color} 58%, ${color})`,
@@ -231,6 +239,3 @@ export function VirtualJoystick({
     </div>
   );
 }
-
-
-
