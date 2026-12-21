@@ -59,6 +59,16 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-5-ruang-kuis/RuangKuisGame')),
   },
   {
+    slug: 'desert-arena',
+    title: 'Desert Bomb Arena',
+    description: 'Oper-operan bom di arena gurun. Pelempar bom yang tersisa sebagai pemenang terakhir!',
+    keywords: ['desert', 'gurun', 'arena', 'bom', 'oper', 'ledakan', 'timer', 'bot', 'ai'],
+    minPlayers: 1,
+    maxPlayers: 4,
+    emoji: '💣',
+    component: lazy(() => import('../../minigame/minigame-6-desert-arena/DesertArenaGame')),
+  },
+  {
     slug: 'ice-drift',
     title: 'Ice Drift Race',
     description: 'Balapan adu cepat di sirkuit es super licin! Pembalap pertama yang menyelesaikan 4 putaran menang.',
@@ -77,5 +87,15 @@ export const miniGames: MiniGame[] = [
     maxPlayers: 4,
     emoji: '🏎️',
     component: lazy(() => import('../../minigame/neon-territory')),
+  },
+  {
+    slug: 'boat-racer',
+    title: 'Boat Racer',
+    description: 'Balapan kayak di sungai berkelok. Tap berulang untuk mendayung lebih cepat sampai garis finish.',
+    keywords: ['perahu', 'boat', 'kayak', 'balapan', 'race', 'dayung', 'tap'],
+    minPlayers: 1,
+    maxPlayers: 4,
+    emoji: '🛶',
+    component: lazy(() => import('../../minigame/minigame-boatracer/BoatRacerGame')),
   },
 ]

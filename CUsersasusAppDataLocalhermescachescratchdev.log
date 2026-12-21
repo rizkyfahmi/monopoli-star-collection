@@ -1,0 +1,17 @@
+
+> star-collection@1.0.0 dev
+> vite --host --host
+
+[31merror when starting dev server:
+  Plugin: [35mvite:command-lock[31m
+  Error: Found another Vite dev process for this project at http://localhost:5173/ (PID 14832).
+  Pass --bypass-lock to bypass this check.
+      at scanCommandLocks (file:///C:/Users/asus/monopoli-star-collection-main/node_modules/vite/dist/node/cli.js:741:9)
+      at async Object.publish (file:///C:/Users/asus/monopoli-star-collection-main/node_modules/vite/dist/node/cli.js:808:4)
+      at async BasicMinimalPluginContext.configureServer (file:///C:/Users/asus/monopoli-star-collection-main/node_modules/vite/dist/node/cli.js:852:3)
+      at async applyMiddlewares (file:///C:/Users/asus/monopoli-star-collection-main/node_modules/vite/dist/node/chunks/node.js:26114:84)
+      at async _createServer (file:///C:/Users/asus/monopoli-star-collection-main/node_modules/vite/dist/node/chunks/node.js:26026:3)
+      at async CAC.<anonymous> (file:///C:/Users/asus/monopoli-star-collection-main/node_modules/vite/dist/node/cli.js:965:18) {
+    plugin: 'vite:command-lock',
+    hook: 'configureServer'
+  }[39m

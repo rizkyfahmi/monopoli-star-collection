@@ -1,0 +1,332 @@
+/** Boat Racer — Game component styles */
+
+.boat-racer-game {
+  position: absolute;
+  inset: 0;
+  background: #064e5b;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  touch-action: none;
+  user-select: none;
+}
+
+.game-canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+}
+
+.countdown-number {
+  font-size: clamp(80px, 18vw, 180px);
+  font-weight: 800;
+  color: #ffd600;
+  text-shadow: 0 0 30px rgba(255, 214, 0, 0.8), 0 4px 20px rgba(0, 0, 0, 0.5);
+  animation: countdown-pop 0.8s ease-out;
+}
+
+@keyframes countdown-pop {
+  0% {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.1);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.finish-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  background: rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(8px);
+  gap: 16px;
+  padding: 24px;
+}
+
+.finish-overlay h2 {
+  font-size: clamp(48px, 12vw, 80px);
+  font-weight: 800;
+  margin: 0;
+  text-shadow: 0 0 40px currentColor;
+}
+
+.finish-overlay h2:first-child {
+  color: #4ade80;
+  animation: victory-glow 1.5s ease-in-out infinite alternate;
+}
+
+.finish-overlay h2:not(:first-child) {
+  color: #f87171;
+}
+
+@keyframes victory-glow {
+  0% {
+    text-shadow: 0 0 20px #4ade80, 0 0 40px #4ade80;
+  }
+  100% {
+    text-shadow: 0 0 40px #4ade80, 0 0 80px #22c55e, 0 0 120px #16a34a;
+  }
+}
+
+.finish-overlay p {
+  font-size: clamp(18px, 4vw, 28px);
+  color: #e5e7eb;
+  margin: 0;
+}
+
+.btn-replay,
+.btn-menu {
+  padding: 14px 32px;
+  font-size: clamp(16px, 3vw, 20px);
+  font-weight: 600;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.2s ease;
+}
+
+.btn-replay {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: white;
+  box-shadow: 0 4px 20px rgba(59, 130, 246, 0.4);
+}
+
+.btn-replay:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 28px rgba(59, 130, 246, 0.5);
+}
+
+.btn-replay:active {
+  transform: translateY(0);
+}
+
+.btn-menu {
+  background: linear-gradient(135deg, #6b7280, #4b5563);
+  color: white;
+  box-shadow: 0 4px 20px rgba(107, 114, 128, 0.4);
+}
+
+.btn-menu:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 28px rgba(107, 114, 128, 0.5);
+}
+
+.btn-menu:active {
+  transform: translateY(0);
+}
+
+.hud-controls {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.btn-small {
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.tap-zone {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 214, 0, 0.3), transparent 70%),
+    radial-gradient(circle at center, rgba(59, 130, 246, 0.15), transparent);
+  border: 3px solid rgba(255, 214, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  z-index: 20;
+  transition: transform 0.05s ease, box-shadow 0.1s ease;
+  box-shadow: 0 0 20px rgba(255, 214, 0, 0.2), inset 0 0 30px rgba(255, 214, 0, 0.1);
+}
+
+.tap-zone:active {
+  transform: scale(0.92);
+  box-shadow: 0 0 30px rgba(255, 214, 0, 0.5), inset 0 0 40px rgba(255, 214, 0, 0.3);
+  border-color: #ffd600;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 214, 0, 0.5), transparent 70%),
+    radial-gradient(circle at center, rgba(59, 130, 246, 0.25), transparent);
+}
+
+.tap-label {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd600;
+  text-shadow: 0 0 10px rgba(255, 214, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.standings {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 10px;
+  min-width: 180px;
+}
+
+.standings li {
+  display: grid;
+  grid-template-columns: 16px 1fr 72px;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.standing-bar {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.standing-bar span {
+  display: block;
+  height: 100%;
+}
+
+.results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: clamp(16px, 3vw, 22px);
+  font-weight: 700;
+}
+
+.finish-overlay h2.is-win { color: #4ade80; animation: victory-glow 1.5s ease-in-out infinite alternate; }
+.finish-overlay h2.is-lose { color: #f87171; }
+
+.portrait-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #07080f;
+  color: #f8fafc;
+  font-size: 24px;
+  font-weight: 800;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+.progress-bar {
+  width: 80%;
+  max-width: 400px;
+  height: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 5px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  position: relative;
+}
+
+.racer-progress {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  transition: left 0.1s linear;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.mute-toggle {
+  font-size: 28px;
+  cursor: pointer;
+  pointer-events: auto;
+  padding: 8px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  transition: transform 0.1s ease, background 0.2s ease;
+}
+
+.mute-toggle:hover {
+  transform: scale(1.1);
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.mute-toggle:active {
+  transform: scale(0.95);
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+  .tap-zone {
+    width: 100px;
+    height: 100px;
+  }
+
+  .tap-label {
+    font-size: 16px;
+  }
+
+  .hud {
+    bottom: 12px;
+  }
+}
+
+/* Safe area handling for notched devices */
+@supports (padding: max(0px)) {
+  .boat-racer-game {
+    padding-left: max(0px, env(safe-area-inset-left));
+    padding-right: max(0px, env(safe-area-inset-right));
+    padding-top: max(0px, env(safe-area-inset-top));
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+}
