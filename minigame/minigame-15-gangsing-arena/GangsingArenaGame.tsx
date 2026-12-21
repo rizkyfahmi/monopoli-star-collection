@@ -14,6 +14,7 @@ import type { MiniGameProps } from '../../src/types';
 import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { drawCinematic } from '../cinematic';
 import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
@@ -493,7 +494,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
   const winner = ui.winnerId
     ? ui.players.find((p) => p.id === ui.winnerId) ?? null
     : null;
-  const winnerColor = winner?.color ?? '#22C55E';
+  const winnerLabel = resolvePlayerColorLabel(winner?.color, winner?.name);
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -737,57 +738,9 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         </div>
       ) : null}
 
-      {/* Finished / Winner Overlay (Iconic Tilted Winner Stamp from Reference Image 3 + Action Controls!) */}
+      {/* Finished / Winner Overlay */}
       {ui.phase === 'FINISHED' ? (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-[#080520]/62 px-4 backdrop-blur-[1.5px]">
-          {/* Angled Neon Arcade Winner Stamp ("PEMAIN X" / "Pemenang") */}
-          <div className="animate-winner-stamp pointer-events-none flex flex-col items-center select-none">
-            <h2
-              className="text-center text-[clamp(2.3rem,9vmin,4.4rem)] font-black uppercase leading-none tracking-tight text-white"
-              style={{
-                WebkitTextStroke: `2.5px ${winnerColor}`,
-                textShadow: `0 0 24px ${winnerColor}, 0 6px 0 rgba(0,0,0,0.65)`,
-              }}
-            >
-              {(winner?.name ?? 'PEMAIN 1').toUpperCase()}
-            </h2>
-            <div
-              className="mt-1.5 rounded-md border-2 border-slate-950 px-7 py-1 shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
-              style={{
-                backgroundColor: winnerColor,
-                boxShadow: `0 0 26px ${winnerColor}99, 0 6px 18px rgba(0,0,0,0.65)`,
-              }}
-            >
-              <span className="text-[clamp(1.1rem,4vmin,1.75rem)] font-black tracking-wide text-white [text-shadow:0_2px_0_rgba(0,0,0,0.75)]">
-                Pemenang
-              </span>
-            </div>
-          </div>
-
-          {/* Replay & Menu Action Bar anchored cleanly at bottom */}
-          <div
-            className="animate-gangsing-pop absolute flex items-center gap-2.5"
-            style={{ bottom: layout.safe.bottom + 20 }}
-          >
-            <button
-              type="button"
-              onClick={handleRestart}
-              autoFocus
-              className="flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 shadow-lg shadow-amber-400/30 transition hover:bg-amber-300 active:scale-95 sm:px-6 sm:py-3 sm:text-sm"
-            >
-              <RotateCcw size={15} />
-              Main Lagi
-            </button>
-            <button
-              type="button"
-              onClick={handleMenu}
-              className="flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-slate-950/80 px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white shadow-lg backdrop-blur-md transition hover:bg-slate-900 active:scale-95 sm:px-6 sm:py-3 sm:text-sm"
-            >
-              <MenuIcon size={15} />
-              Menu
-            </button>
-          </div>
-        </div>
+        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>

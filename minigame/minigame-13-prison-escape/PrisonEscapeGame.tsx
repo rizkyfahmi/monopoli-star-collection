@@ -1,10 +1,8 @@
 import {
-  KeyRound,
   Menu as MenuIcon,
   Pause,
   Play,
   RotateCcw,
-  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -15,6 +13,7 @@ import type { MiniGameProps } from '../../src/types';
 import { stickCornerOffset, scaleStick, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { drawCinematic } from '../cinematic';
 import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
@@ -512,8 +511,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
   const winner = ui.winnerId
     ? ui.players.find((player) => player.id === ui.winnerId) ?? null
     : null;
-  const winnerColor = winner?.color ?? '#FACC15';
-  const winnerOutline = winner?.outline ?? '#FEF08A';
+  const winnerLabel = resolvePlayerColorLabel(winner?.color, winner?.name);
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -646,88 +644,7 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
 
       {/* Finished / Escape Winner Overlay */}
       {ui.phase === 'FINISHED' ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/78 px-4 py-3 backdrop-blur-sm sm:py-6">
-          <div className="w-full max-w-md">
-            <div
-              className="animate-banner-in -rotate-2 rounded-2xl border-y-[3px] bg-[linear-gradient(145deg,rgba(26,46,38,0.98),rgba(9,19,16,0.99))] px-4 py-4 text-center shadow-[0_30px_80px_rgba(0,0,0,0.75)] sm:px-8 sm:py-7"
-              style={{
-                borderColor: winnerColor,
-                boxShadow: `inset 0 0 0 1px ${winnerColor}40, 0 30px 80px rgba(0,0,0,0.68), 0 0 60px ${winnerColor}28`,
-              }}
-            >
-              <div
-                className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 sm:h-12 sm:w-12"
-                style={{
-                  borderColor: `${winnerOutline}80`,
-                  background: `radial-gradient(circle at 35% 25%, ${winnerColor}55, rgba(8,14,26,0.8))`,
-                }}
-              >
-                <Trophy size={20} style={{ color: winnerOutline }} />
-              </div>
-
-              <h2 className="mt-2 font-display text-[clamp(1.6rem,7vmin,3.1rem)] font-extrabold uppercase leading-[0.95] tracking-[-0.04em] text-white [text-shadow:0_5px_0_rgba(0,0,0,0.35)] sm:mt-3">
-                <span style={{ color: winnerColor }}>
-                  {winner?.name ?? 'Pemain 1'}
-                </span>
-                <br />
-                Menang!
-              </h2>
-
-              <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-300">
-                Berhasil membuka gerbang 2 kunci &amp; kabur keluar!
-              </p>
-
-              {/* Match Summary Standings */}
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:mt-4 sm:gap-2">
-                {ui.standings.map((row) => (
-                  <div
-                    key={row.id}
-                    className="flex items-center gap-1.5 rounded-lg border bg-white/[0.05] px-2 py-1 text-[11px] font-semibold sm:px-2.5 sm:text-xs"
-                    style={{
-                      borderColor: row.isWinner ? row.color : 'rgba(255,255,255,0.14)',
-                    }}
-                  >
-                    <span
-                      className="inline-block size-2.5 rounded-full"
-                      style={{ backgroundColor: row.color }}
-                    />
-                    <span className="text-slate-100">{row.name}</span>
-                    {row.isWinner ? (
-                      <span className="inline-flex items-center gap-0.5 font-display font-extrabold text-amber-300">
-                        <KeyRound size={11} />
-                        {row.keysDelivered}/{row.requiredKeys} · Lolos
-                      </span>
-                    ) : (
-                      <span className="text-slate-400">
-                        {row.keysDelivered}/{row.requiredKeys} kunci · {row.caughtCount}x tertangkap
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-row gap-2 sm:mt-4">
-              <button
-                type="button"
-                onClick={handleRestart}
-                autoFocus
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-slate-950 transition-colors hover:bg-amber-300 sm:py-3.5"
-              >
-                <RotateCcw size={15} />
-                Main lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-slate-100 transition-colors hover:border-white/30 hover:bg-white/[0.1] sm:py-3.5"
-              >
-                <MenuIcon size={15} />
-                Menu
-              </button>
-            </div>
-          </div>
-        </div>
+        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>

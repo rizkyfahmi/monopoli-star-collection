@@ -6,7 +6,6 @@ import {
   RotateCcw,
   Skull,
   Snowflake,
-  Trophy,
   Volume2,
   VolumeX,
   Zap,
@@ -15,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
 import { NeonTerritoryAudio } from './audio';
@@ -530,8 +530,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
   const winner = ui.winnerId
     ? ui.players.find((player) => player.id === ui.winnerId) ?? null
     : null;
-  const winnerColor = winner?.color ?? '#FF2E88';
-  const winnerOutline = winner?.outline ?? '#FCE7F3';
+  const winnerLabel = resolvePlayerColorLabel(winner?.color, winner?.name);
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   const topLeftPlayer = ui.players.find(
@@ -683,79 +682,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
 
       {/* Finished / Winner Banner */}
       {ui.phase === 'FINISHED' && winner ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-slate-950/75 px-4 py-8 backdrop-blur-sm">
-          <div className="w-full max-w-md">
-            <div
-              className="animate-banner-in -rotate-2 rounded-2xl border-y-[3px] bg-[linear-gradient(145deg,rgba(36,18,82,0.98),rgba(10,5,28,0.99))] px-5 py-6 text-center shadow-[0_30px_80px_rgba(0,0,0,0.75)] sm:px-8 sm:py-8"
-              style={{
-                borderColor: winnerColor,
-                boxShadow: `inset 0 0 0 1px ${winnerColor}40, 0 30px 80px rgba(0,0,0,0.7), 0 0 60px ${winnerColor}30`,
-              }}
-            >
-              <div
-                className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border-2"
-                style={{
-                  borderColor: `${winnerOutline}80`,
-                  background: `radial-gradient(circle at 35% 25%, ${winnerColor}55, rgba(10,5,28,0.8))`,
-                }}
-              >
-                <Trophy size={22} style={{ color: winnerOutline }} />
-              </div>
-
-              <h2 className="mt-3 font-display text-[clamp(2rem,8.5vw,3.4rem)] font-extrabold uppercase leading-[0.94] tracking-[-0.04em] text-white [text-shadow:0_5px_0_rgba(0,0,0,0.35)]">
-                <span style={{ color: winnerColor }}>{winner.name}</span>
-                <br />
-                Winner!
-              </h2>
-
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                {ui.standings.map((row) => (
-                  <div
-                    key={row.id}
-                    className={`flex items-center gap-1.5 rounded-lg border bg-white/[0.06] px-2.5 py-1 text-xs font-semibold ${
-                      row.eliminated ? 'opacity-65' : ''
-                    }`}
-                    style={{
-                      borderColor: row.isWinner ? row.color : 'rgba(255,255,255,0.14)',
-                    }}
-                  >
-                    <span className="text-[10px] font-bold text-slate-400">
-                      #{row.rank}
-                    </span>
-                    <span
-                      className="inline-block size-2.5 rounded-full"
-                      style={{ backgroundColor: row.color }}
-                    />
-                    <span className="text-pink-100">{row.shortName}</span>
-                    <span className="font-display font-extrabold tabular-nums text-white">
-                      {row.eliminated ? 'ELIMINASI' : formatAreaPercent(row.percentage)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={handleRestart}
-                autoFocus
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-pink-500 px-5 py-3.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-white transition-colors hover:bg-pink-400"
-              >
-                <RotateCcw size={15} />
-                Main lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-5 py-3.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-pink-100 transition-colors hover:border-white/30 hover:bg-white/[0.1]"
-              >
-                <MenuIcon size={15} />
-                Menu
-              </button>
-            </div>
-          </div>
-        </div>
+        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>

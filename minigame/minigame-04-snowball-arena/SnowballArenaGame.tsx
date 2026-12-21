@@ -3,7 +3,6 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -12,6 +11,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { drawCinematic } from '../cinematic';
 import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
@@ -444,9 +444,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
   const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
   const alivePlayers = ui.players.filter((player) => player.alive);
   const winner = ui.winnerId ? ui.players.find((player) => player.id === ui.winnerId) ?? null : null;
-  const winnerColor = winner?.color ?? '#FFB13D';
-  const winnerOutline = winner?.outline ?? '#FFE8C2';
-  const winnerAccent = winner ? joystickAccent(winner) : '#FFB13D';
+  const winnerLabel = resolvePlayerColorLabel(winner?.color, winner?.name);
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -558,52 +556,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
       ) : null}
 
       {ui.phase === 'GAME_OVER' ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/70 px-4 py-10 backdrop-blur-sm">
-          <div className="w-full max-w-md">
-            <div
-              className="animate-banner-in -rotate-3 border-y-[3px] bg-[linear-gradient(140deg,rgba(56,31,25,0.99),rgba(15,8,8,0.99))] px-5 py-7 text-center shadow-[0_30px_80px_rgba(0,0,0,0.7)] sm:px-8 sm:py-9"
-              style={{
-                borderColor: winnerColor,
-                boxShadow: `inset 0 0 0 1px ${winnerColor}35, 0 30px 80px rgba(0,0,0,0.65), 0 0 60px ${winnerColor}22`,
-              }}
-            >
-              <div
-                className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border-2"
-                style={{
-                  borderColor: `${winnerOutline}66`,
-                  background: `radial-gradient(circle at 35% 25%, ${winnerAccent}44, rgba(10,5,5,0.6))`,
-                }}
-              >
-                <Trophy size={23} style={{ color: winnerOutline }} />
-              </div>
-              <h2 className="mt-3 font-display text-[clamp(2.2rem,9vw,3.6rem)] font-extrabold uppercase leading-[0.9] tracking-[-0.045em] text-ash-100 [text-shadow:0_5px_0_rgba(0,0,0,0.28)]">
-                <span style={{ color: winnerColor }}>{winner?.name ?? 'Player'}</span>
-                <br />
-                Winner!
-              </h2>
-            </div>
-
-            <div className="mt-6 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={beginRound}
-                autoFocus
-                className="flex w-full items-center justify-center gap-2 bg-ember-500 px-5 py-3.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-lava-950 transition-colors hover:bg-ember-400"
-              >
-                <RotateCcw size={15} />
-                Main lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex w-full items-center justify-center gap-2 border border-white/[0.12] bg-white/[0.04] px-5 py-3.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-ash-200 transition-colors hover:border-white/[0.28] hover:bg-white/[0.07]"
-              >
-                <MenuIcon size={15} />
-                Menu
-              </button>
-            </div>
-          </div>
-        </div>
+        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>

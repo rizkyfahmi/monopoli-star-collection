@@ -1,22 +1,21 @@
 import {
   BatteryLow,
-  Crown,
   Flame,
   Menu as MenuIcon,
   Pause,
   Play,
   RotateCcw,
   Snowflake,
-  Trophy,
   Utensils,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { HungryHipposAudio } from './audio';
@@ -501,16 +500,8 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
   const secondsLeft = Math.max(0, Math.ceil(ui.timeLeft));
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
-  // Order podium visually as [2nd, 1st] (2P) or [2nd, 1st, 3rd] (3-4P) for classic podium display!
-  const podiumTop3 = useMemo(() => {
-    const s = ui.standings;
-    if (s.length === 2) return [s[1], s[0]];
-    if (s.length < 3) return s;
-    return [s[1], s[0], s[2]];
-  }, [ui.standings]);
-
-  const fourthPlace = ui.standings[3] ?? null;
   const topWinner = ui.standings[0] ?? null;
+  const winnerLabel = resolvePlayerColorLabel(topWinner?.color, topWinner?.name);
 
   return (
     <main
@@ -730,104 +721,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
 
       {/* End-of-Round Winner Podium Screen */}
       {ui.phase === 'FINISHED' ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-slate-950/82 px-3 py-2.5 backdrop-blur-sm sm:px-6 sm:py-5">
-          <div className="animate-hippo-pop w-full max-w-lg rounded-3xl border-2 border-amber-400/50 bg-[linear-gradient(155deg,rgba(15,48,66,0.98),rgba(6,19,30,0.99))] p-3.5 text-center shadow-[0_30px_90px_rgba(0,0,0,0.8)] sm:p-6">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 border-amber-300/80 bg-amber-400/20 sm:h-12 sm:w-12">
-              <Trophy size={22} className="text-amber-300" />
-            </div>
-
-            <h2 className="mt-1.5 text-2xl font-black uppercase leading-tight tracking-tight text-white sm:mt-2 sm:text-3xl">
-              <span style={{ color: topWinner?.color ?? '#FACC15' }}>
-                {topWinner?.name ?? 'Pemain 1'}
-              </span>{' '}
-              Menang!
-            </h2>
-            {ui.suddenDeath ? (
-              <p className="mt-0.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
-                ⚡ Menang penentuan Sudden Death!
-              </p>
-            ) : null}
-
-            {/* 3-Step Visual Winner Podium */}
-            <div className="mt-3 flex items-end justify-center gap-2 sm:mt-4 sm:gap-3">
-              {podiumTop3.map((entry) => {
-                const isFirst = entry.rank === 1;
-                const isSecond = entry.rank === 2;
-                const stepHeight = isFirst
-                  ? 'h-24 sm:h-28'
-                  : isSecond
-                    ? 'h-18 sm:h-22'
-                    : 'h-14 sm:h-18';
-                const medalLabel = isFirst ? '🥇 #1' : isSecond ? '🥈 #2' : '🥉 #3';
-
-                return (
-                  <div key={entry.id} className="flex flex-1 max-w-[9.5rem] flex-col items-center">
-                    <div className="mb-1 flex flex-col items-center">
-                      {isFirst ? <Crown size={16} className="text-amber-300" /> : null}
-                      <span className="truncate max-w-[7.5rem] text-xs font-extrabold text-white sm:text-sm">
-                        {entry.name}
-                      </span>
-                      <span className="text-[10px] font-semibold text-cyan-200/80">
-                        🌟{entry.goldenEaten} · 💣{entry.bombsEaten}
-                      </span>
-                    </div>
-
-                    <div
-                      className={`flex w-full flex-col items-center justify-between rounded-t-2xl border-x-2 border-t-2 px-2 py-2 ${stepHeight}`}
-                      style={{
-                        borderColor: entry.color,
-                        background: `linear-gradient(180deg, ${entry.color}44, ${entry.deepColor}88)`,
-                      }}
-                    >
-                      <span className="rounded-full bg-black/35 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                        {medalLabel}
-                      </span>
-                      <span className="text-lg font-black tabular-nums text-white sm:text-2xl">
-                        {entry.score}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* 4th Place Compact Row */}
-            {fourthPlace ? (
-              <div className="mt-2 inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.05] px-3 py-1 text-xs font-semibold text-slate-200">
-                <span
-                  className="inline-block size-2.5 rounded-full"
-                  style={{ backgroundColor: fourthPlace.color }}
-                />
-                <span>#4 {fourthPlace.name}</span>
-                <span className="font-black text-white">{fourthPlace.score} poin</span>
-                <span className="text-[10px] text-slate-400">
-                  (🌟{fourthPlace.goldenEaten} · 💣{fourthPlace.bombsEaten})
-                </span>
-              </div>
-            ) : null}
-
-            {/* Action Buttons: Main Lagi & Kembali ke Menu */}
-            <div className="mt-3.5 flex flex-row gap-2 sm:mt-5">
-              <button
-                type="button"
-                onClick={handleRestart}
-                autoFocus
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 transition hover:bg-amber-300 sm:py-3"
-              >
-                <RotateCcw size={15} />
-                Main Lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-100 transition hover:bg-white/[0.14] sm:py-3"
-              >
-                <MenuIcon size={15} />
-                Kembali ke Menu
-              </button>
-            </div>
-          </div>
-        </div>
+        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
     </main>
   );

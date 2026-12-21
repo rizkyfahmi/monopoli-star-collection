@@ -4,7 +4,6 @@ import {
   Play,
   RotateCcw,
   Smartphone,
-  Trophy,
   Volume2,
   VolumeX,
   Waves,
@@ -14,6 +13,7 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { drawCinematic } from '../cinematic';
 import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
@@ -532,9 +532,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     ui.result?.standings.find((row) => row.isWinner) ??
     ui.players.find((player) => player.id === ui.winnerId) ??
     null;
-  const winnerColor = winner?.color ?? '#ffb13d';
-  const winnerOutline = winner?.outline ?? '#ffe8c2';
-  const winnerAccent = winner?.color ?? '#ffb13d';
+  const winnerLabel = winner ? resolvePlayerColorLabel(winner.color, winner.name) : '';
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
@@ -564,24 +562,25 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
         </button>
       </div>
 
-      {alivePlayers.map((player) => (
-        <div
-          key={`${player.id}-${runKey}`}
-          className="pointer-events-auto absolute z-20"
-          style={controlPosition(player.id, layout, ui.players.length)}
-        >
-          <VirtualJoystick
-            onChange={padHandlers[player.id]}
-            color={player.color}
-            accent={joystickAccent(player)}
-            outline={player.outline}
-            size={layout.stickSize}
-            disabled={paused}
-            ariaLabel={`Kontrol gerak ${player.name}`}
-            slot={player.id}
-          />
-        </div>
-      ))}
+      {ui.phase !== 'FINISHED' &&
+        alivePlayers.map((player) => (
+          <div
+            key={`${player.id}-${runKey}`}
+            className="pointer-events-auto absolute z-20"
+            style={controlPosition(player.id, layout, ui.players.length)}
+          >
+            <VirtualJoystick
+              onChange={padHandlers[player.id]}
+              color={player.color}
+              accent={joystickAccent(player)}
+              outline={player.outline}
+              size={layout.stickSize}
+              disabled={paused}
+              ariaLabel={`Kontrol gerak ${player.name}`}
+              slot={player.id}
+            />
+          </div>
+        ))}
 
       {ui.phase === 'ROUND_INTRO' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
@@ -647,51 +646,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       ) : null}
 
       {ui.phase === 'FINISHED' && winner ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/70 px-4 py-10 backdrop-blur-sm">
-          <div className="w-full max-w-md">
-            <div className="animate-banner-in -rotate-3 border-y-[3px] bg-[linear-gradient(140deg,rgba(56,31,25,0.99),rgba(15,8,8,0.99))] px-5 py-7 text-center shadow-[0_30px_80px_rgba(0,0,0,0.7)] sm:px-8 sm:py-9"
-              style={{
-                borderColor: winnerColor,
-                boxShadow: `inset 0 0 0 1px ${winnerColor}35, 0 30px 80px rgba(0,0,0,0.65), 0 0 60px ${winnerColor}22`,
-              }}
-            >
-              <div
-                className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border-2"
-                style={{
-                  borderColor: `${winnerOutline}66`,
-                  background: `radial-gradient(circle at 35% 25%, ${winnerAccent}44, rgba(10,5,5,0.6))`,
-                }}
-              >
-                <Trophy size={23} style={{ color: winnerOutline }} />
-              </div>
-              <h2 className="mt-3 font-display text-[clamp(2.2rem,9vw,3.6rem)] font-extrabold uppercase leading-[0.9] tracking-[-0.045em] text-ash-100 [text-shadow:0_5px_0_rgba(0,0,0,0.28)]">
-                <span style={{ color: winnerColor }}>{winner.name}</span>
-                <br />
-                Winner!
-              </h2>
-            </div>
-
-            <div className="mt-6 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={restart}
-                autoFocus
-                className="flex w-full items-center justify-center gap-2 bg-ember-500 px-5 py-3.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-lava-950 transition-colors hover:bg-ember-400"
-              >
-                <RotateCcw size={15} />
-                Main lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenMenu}
-                className="flex w-full items-center justify-center gap-2 border border-white/[0.12] bg-white/[0.04] px-5 py-3.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-ash-200 transition-colors hover:border-white/[0.28] hover:bg-white/[0.07]"
-              >
-                <MenuIcon size={15} />
-                Menu
-              </button>
-            </div>
-          </div>
-        </div>
+        <WinPopup winnerName={winnerLabel} onContinue={handleOpenMenu} />
       ) : null}
       {layout.portrait && (
         <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-lava-950 p-6 text-center text-ash-100">
