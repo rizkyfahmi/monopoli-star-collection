@@ -29,7 +29,7 @@ export const CASTLE_Y = 770;
 export const CASTLE_HALF = 76;
 export const CASTLE_HP = 3;
 
-export const MATCH_SECONDS = 150;
+export const MATCH_SECONDS = 60;
 export const COUNTDOWN_SECONDS = 3;
 /** Jeda singkat setelah waktu habis / semua benteng hancur sebelum papan pemenang. */
 export const FINISH_DELAY = 1.7;
@@ -57,8 +57,8 @@ export const NORMAL_MAX_ACTIVE = 16;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
-/** Jeda antar monster biasa (detik) menyempit seiring waktu. */
-export const normalInterval = (t: number): number => lerp(3.0, 1.35, clamp01(t / 110));
-export const normalSpeed = (t: number): number => lerp(46, 80, clamp01(t / 130));
+/** Jeda antar monster biasa (detik) menyempit seiring waktu (disesuaikan untuk ronde 1 menit). */
+export const normalInterval = (t: number): number => lerp(2.2, 0.95, clamp01(t / 44));
+export const normalSpeed = (t: number): number => lerp(52, 86, clamp01(t / 52));
 
 

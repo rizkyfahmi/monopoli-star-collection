@@ -147,7 +147,7 @@ export const miniGames: MiniGame[] = [
       'Lepas analog untuk menembak. Ada jeda singkat antartembakan, jadi bidik dengan tenang.',
       'Monster biasa (3 HP) keluar dari hutan atas dan menabrak benteng: HP benteng berkurang satu (3, 2, 1, lalu hancur).',
       'Monster raksasa (12 HP) berjalan dari hutan kiri atau kanan ke seberang. Yang menghancurkannya mendapat +5 poin.',
-      'Permainan selesai setelah 2:30 atau saat semua benteng hancur. Skor tertinggi menang. Jika skor sama, yang bertahan lebih lama menang, lalu HP benteng terbanyak.',
+      'Permainan selesai setelah 1:00 dengan poin terbanyak sebagai pemenang, atau langsung dimenangkan oleh 1 pemain terakhir yang bertahan jika semua benteng lain hancur sebelum waktu habis.',
     ],
     keywords: ['benteng', 'meriam', 'cannon', 'castle', 'monster', 'raksasa', 'tembak', 'bidik', 'pertahanan'],
     minPlayers: 2,

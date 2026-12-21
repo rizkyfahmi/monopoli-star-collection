@@ -95,8 +95,8 @@ const createState = (playerCount: number): GameState => ({
   monsters: [],
   balls: [],
   particles: [],
-  normalTimer: 1.2,
-  specialTimer: 9,
+  normalTimer: 0.8,
+  specialTimer: 6,
   specialSide: Math.random() < 0.5 ? 1 : -1,
   targetBag: [],
   nextId: 1,
@@ -240,8 +240,13 @@ export class BentengMeriamEngine {
     this.updateRuinSmoke(dt);
     this.updateParticles(dt);
 
-    if (!s.finishing && s.castles.every((castle) => !castle.alive)) {
-      this.beginFinish('wipe', events);
+    if (!s.finishing) {
+      const aliveCount = s.castles.reduce((sum, castle) => sum + (castle.alive ? 1 : 0), 0);
+      if (aliveCount === 1) {
+        this.beginFinish('survivor', events);
+      } else if (aliveCount === 0) {
+        this.beginFinish('wipe', events);
+      }
     }
     return events;
   }
@@ -405,7 +410,7 @@ export class BentengMeriamEngine {
     if (s.specialTimer <= 0) {
       const count = s.monsters.filter((m) => m.kind === 'special').length;
       if (count < SPECIAL_MAX_ACTIVE) this.spawnSpecial();
-      s.specialTimer = rand(11, 15);
+      s.specialTimer = rand(8, 11);
     }
   }
 
@@ -845,6 +850,27 @@ export class BentengMeriamEngine {
         isWinner: false,
       };
     });
+    if (reason === 'survivor') {
+      rows.sort(
+        (a, b) =>
+          Number(b.alive) - Number(a.alive) ||
+          b.score - a.score ||
+          b.survivedMs - a.survivedMs ||
+          b.hp - a.hp ||
+          a.index - b.index,
+      );
+      const survivor = rows[0];
+      survivor.isWinner = true;
+      return {
+        standings: rows,
+        winners: [survivor],
+        draw: false,
+        reason,
+        decidedBy: 'last-standing',
+        durationMs,
+      };
+    }
+
     const compare = (a: Standing, b: Standing): number =>
       b.score - a.score || b.survivedMs - a.survivedMs || b.hp - a.hp || a.index - b.index;
     rows.sort(compare);

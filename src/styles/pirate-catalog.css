@@ -1,0 +1,186 @@
+/* Pirate Adventure Catalog Theme (/games) */
+
+.pirate-dropdown-panel {
+  background: linear-gradient(180deg, #fff8de 0%, #fce3a6 55%, #f5cb77 100%);
+  border: 3px solid #2c1002;
+  box-shadow:
+    0 0 0 2.5px #f59e0b,
+    0 0 0 4.5px #2c1002,
+    0 14px 28px rgba(3, 12, 30, 0.54),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 6px rgba(180, 83, 9, 0.28);
+}
+
+.pirate-dropdown-option-active {
+  background:
+    radial-gradient(ellipse at 50% 10%, rgba(255, 255, 255, 0.65) 0%, transparent 56%),
+    linear-gradient(180deg, #fef08a 0%, #fbbf24 55%, #f59e0b 100%);
+  border: 2.5px solid #2c1002;
+  color: #1c0b02;
+  box-shadow:
+    0 3px 8px rgba(69, 26, 3, 0.3),
+    inset 0 2px 2px rgba(255, 255, 255, 0.85);
+}
+
+.pirate-dropdown-option {
+  background: linear-gradient(180deg, #fffef8 0%, #fae8c0 100%);
+  border: 2px solid #78350f;
+  color: #2b1404;
+  box-shadow:
+    0 2px 5px rgba(69, 26, 3, 0.18),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9);
+}
+
+.pirate-parchment-search {
+  background: linear-gradient(180deg, #fffef9 0%, #f9ebd0 65%, #eed5aa 100%);
+  border: 3px solid #3b1503;
+  box-shadow:
+    0 0 0 3px #e39e48,
+    0 0 0 5px #3b1503,
+    0 12px 24px rgba(3, 14, 34, 0.48),
+    inset 0 3px 4px rgba(255, 255, 255, 0.9),
+    inset 0 -3px 5px rgba(146, 64, 14, 0.25);
+}
+
+.pirate-search-orb {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 55%, #92400e 100%);
+  border: 2.5px solid #3b1503;
+  box-shadow:
+    0 3px 8px rgba(45, 16, 2, 0.45),
+    inset 0 2px 2px rgba(254, 243, 199, 0.72);
+}
+
+.pirate-parchment-panel {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(180, 83, 9, 0.04) 0px,
+      rgba(180, 83, 9, 0.04) 2px,
+      transparent 2px,
+      transparent 26px
+    ),
+    linear-gradient(180deg, #fffaf0 0%, #f6e4c1 100%);
+  border: 3px solid #3b1503;
+  box-shadow:
+    0 0 0 2.5px #f59e0b,
+    0 0 0 4.5px #3b1503,
+    0 14px 28px rgba(3, 14, 34, 0.55);
+}
+
+/* Efek animasi logo Monopoli Star Collection */
+@keyframes pirateLogoFloat {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-0.45deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(0.55deg);
+  }
+}
+
+@keyframes pirateLogoAura {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes pirateLogoSheen {
+  0%,
+  58% {
+    transform: translateX(-160%) skewX(-24deg);
+    opacity: 0;
+  }
+  64% {
+    opacity: 0.82;
+  }
+  84% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0.75;
+  }
+  90%,
+  100% {
+    transform: translateX(260%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes pirateSparkleTwinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.45) rotate(0deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.18) rotate(24deg);
+  }
+  70% {
+    opacity: 0.45;
+    transform: scale(0.72) rotate(45deg);
+  }
+}
+
+.pirate-logo-float {
+  animation: pirateLogoFloat 4.4s ease-in-out infinite;
+  filter: drop-shadow(0 8px 16px rgba(3, 12, 28, 0.58)) drop-shadow(0 0 12px rgba(250, 204, 21, 0.28));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
+}
+
+.group:hover .pirate-logo-float {
+  filter: drop-shadow(0 12px 22px rgba(3, 12, 28, 0.64)) drop-shadow(0 0 22px rgba(253, 224, 71, 0.65));
+}
+
+.pirate-logo-aura {
+  animation: pirateLogoAura 3.8s ease-in-out infinite;
+}
+
+.pirate-logo-sheen-beam {
+  animation: pirateLogoSheen 4.8s ease-in-out infinite;
+}
+
+.pirate-sparkle {
+  animation: pirateSparkleTwinkle 2.6s ease-in-out infinite;
+}
+
+@keyframes pirateSearchFloat {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-0.25deg);
+    filter: drop-shadow(0 10px 18px rgba(3, 12, 30, 0.48));
+  }
+  50% {
+    transform: translateY(-5px) rotate(0.3deg);
+    filter: drop-shadow(0 16px 26px rgba(3, 12, 30, 0.58)) drop-shadow(0 0 10px rgba(254, 240, 138, 0.25));
+  }
+}
+
+.pirate-search-float {
+  animation: pirateSearchFloat 4.2s ease-in-out infinite;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), filter 240ms ease;
+}
+
+.pirate-search-float:hover {
+  filter: drop-shadow(0 16px 28px rgba(3, 12, 30, 0.62)) drop-shadow(0 0 14px rgba(253, 224, 71, 0.42));
+}
+
+.pirate-search-float:focus-within {
+  animation-play-state: paused;
+  transform: translateY(-3px) scale(1.015);
+  filter: drop-shadow(0 16px 28px rgba(3, 12, 30, 0.65)) drop-shadow(0 0 16px rgba(253, 224, 71, 0.55));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pirate-logo-float,
+  .pirate-logo-aura,
+  .pirate-logo-sheen-beam,
+  .pirate-sparkle,
+  .pirate-search-float {
+    animation: none;
+  }
+}

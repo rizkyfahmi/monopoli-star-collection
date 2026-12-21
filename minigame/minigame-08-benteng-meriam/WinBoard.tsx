@@ -19,6 +19,8 @@ const reasonText = (result: MatchResult): string => {
       const gap = (first.survivedMs - second.survivedMs) / 1000;
       return `Skor sama ${first.score} · menang karena bertahan ${gap.toFixed(1)} dtk lebih lama`;
     }
+    case 'last-standing':
+      return 'Benteng terakhir yang bertahan sebelum waktu habis';
     case 'castle':
       return `Skor dan waktu sama · menang karena HP benteng lebih banyak (${first.hp})`;
     default: {
@@ -62,7 +64,12 @@ export function WinBoard({ result, onRestart, onMenu }: WinBoardProps) {
           </h2>
           <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-ash-300">{reasonText(result)}</p>
           <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ash-400">
-            {result.reason === 'time' ? 'Waktu habis' : 'Semua benteng hancur'} · {formatDuration(result.durationMs)}
+            {result.reason === 'time'
+              ? 'Waktu habis'
+              : result.reason === 'survivor'
+                ? 'Bertahan terakhir'
+                : 'Semua benteng hancur'}{' '}
+            · {formatDuration(result.durationMs)}
           </p>
         </div>
 

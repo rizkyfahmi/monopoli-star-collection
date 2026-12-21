@@ -6,7 +6,7 @@ export interface Vec2 {
 }
 
 export type Phase = 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
-export type FinishReason = 'time' | 'wipe';
+export type FinishReason = 'time' | 'survivor' | 'wipe';
 export type MonsterKind = 'normal' | 'special';
 
 export interface PlayerDef {
@@ -150,7 +150,7 @@ export interface MatchResult {
   draw: boolean;
   reason: FinishReason;
   /** Kriteria yang menentukan pemenang. */
-  decidedBy: 'score' | 'survival' | 'castle' | 'draw';
+  decidedBy: 'score' | 'survival' | 'castle' | 'last-standing' | 'draw';
   durationMs: number;
 }
 

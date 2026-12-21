@@ -399,7 +399,11 @@ export default function BentengMeriamGame({ players: playerCount }: MiniGameProp
       {ui.phase === 'PLAYING' && ui.finishing ? (
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
           <span className="animate-toast-in border-y-[3px] border-ember-500 bg-lava-950 px-8 py-2 font-display text-[clamp(1.4rem,6vw,2.6rem)] font-extrabold uppercase tracking-[-0.02em] text-ash-100">
-            {ui.finishing === 'time' ? 'Waktu habis!' : 'Semua benteng hancur!'}
+            {ui.finishing === 'time'
+              ? 'Waktu habis!'
+              : ui.finishing === 'survivor'
+                ? 'Benteng terakhir bertahan!'
+                : 'Semua benteng hancur!'}
           </span>
         </div>
       ) : null}
