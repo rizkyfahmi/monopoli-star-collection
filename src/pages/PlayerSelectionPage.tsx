@@ -1,4 +1,3 @@
-import { Navigate } from 'react-router-dom'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, Gamepad2 } from 'lucide-react'
@@ -13,7 +12,6 @@ import {
 import { GAME_QUERY_KEY, MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { usePlayers } from '../hooks/usePlayers'
 import { findGame, supportsPlayers } from '../utils/games'
-import { needsColorPick } from '../utils/playerColors'
 
 const options = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
 
@@ -45,26 +43,19 @@ function SelectionSparkle({ className, delay }: { className: string; delay: stri
 }
 
 export default function PlayerSelectionPage() {
-  const { players, setPlayers, setPlayerColors } = usePlayers()
+  const { players, setPlayers } = usePlayers()
   const [selected, setSelected] = useState<number | null>(players)
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  // /?game=<slug> (tautan QR lama) dialihkan ke lobi game itu.
+  // /?game=<slug> (mis. dari QR): setelah memilih pemain langsung masuk ke game itu, bukan ke katalog.
   // Slug yang tidak dikenal diabaikan, jadi tidak bisa dipakai untuk mengalihkan ke alamat sembarang.
   const target = findGame(searchParams.get(GAME_QUERY_KEY) ?? undefined)
 
   const proceed = () => {
     if (selected === null) return
     setPlayers(selected)
-    if (needsColorPick(selected)) {
-      navigate('/warna')
-    } else {
-      setPlayerColors(null) // 4 pemain memakai warna bawaan
-      navigate('/games')
-    }
+    navigate(target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games')
   }
-
-  if (target && supportsPlayers(target, target.minPlayers ?? 2)) return <Navigate to={`/lobi/${target.slug}`} replace />
 
   return (
     <div className="pirate-selection-page relative flex min-h-dvh w-full flex-col items-center justify-center overflow-x-hidden overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(0.65rem,env(safe-area-inset-left))] pr-[max(0.65rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6">

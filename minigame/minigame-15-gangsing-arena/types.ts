@@ -177,4 +177,3 @@ export interface ArenaViewport {
   height: number;
 }
 
-

@@ -8,4 +8,3 @@ export type {
   PlayerSlot,
   UsePlayerInputOptions,
 } from './types';
-

@@ -52,9 +52,9 @@ const readMusic = (): boolean => {
  * Kontrol (analog sentuh DAN keyboard, bergabung lewat usePlayerInput):
  *   P1 WASD, P2 panah, P3 TFGH, P4 IJKL; arah analog = arah hadap + arah gerak mobil.
  */
-export default function LaneSwitchGame({ players: playerCount, colors }: MiniGameProps) {
+export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new LaneSwitchEngine(playerCount, BOT.on ? BOT.seed : undefined, colors));
+  const [engine] = useState(() => new LaneSwitchEngine(playerCount, BOT.on ? BOT.seed : undefined));
   const [renderer] = useState(() => new LaneSwitchRenderer());
   const [ui, setUi] = useState<LaneSwitchUiState>(() => engine.getUiState());
   const [layout, setLayout] = useState(computeLayout);
@@ -378,20 +378,7 @@ export default function LaneSwitchGame({ players: playerCount, colors }: MiniGam
         <WinBoard players={ui.players} winnerId={ui.winnerId} onRestart={handleRestart} onMenu={handleMenu} />
       ) : null}
 
-      <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
-
-      {layout.portrait ? (
-        <div className="absolute inset-0 z-[70] flex items-center justify-center bg-lava-950 p-6 text-center font-display text-2xl font-extrabold uppercase">
-          <div className="flex flex-col items-center gap-4">
-            Lebarkan jendela agar landscape
-            <button type="button" onClick={handleMenu} className="border border-white/20 px-5 py-2 text-sm">
-              Menu
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-

@@ -63,4 +63,3 @@ export function usePlayerInput(options: UsePlayerInputOptions): PlayerInputContr
 }
 
 export type { PlayerSlot };
-

@@ -1,5 +1,3 @@
-import { paintSlot } from '../slotColors';
-import type { SlotColors } from '../slotColors';
 import { fx } from '../renderQuality';
 import {
   CONFIG,
@@ -49,8 +47,6 @@ export class LaneSwitchEngine {
   /** RNG efek visual terpisah: pola lalu lintas tidak ikut berubah oleh efek. */
   private fxRng: () => number;
   private playerCount: number;
-  /** Warna per slot dari lobi; undefined = warna bawaan game (kuning, biru, merah, hijau). */
-  private readonly colors: SlotColors;
   private seed: number;
   private nextEnemyId = 1;
   private nextWaveX = 0;
@@ -61,10 +57,8 @@ export class LaneSwitchEngine {
   private credit: number[] = [0, 0, 0, 0];
   private skidTimer: number[] = [0, 0, 0, 0];
 
-  constructor(playerCount = 4, seed?: number, colors?: SlotColors) {
+  constructor(playerCount = 4, seed?: number) {
     this.playerCount = clamp(playerCount, 2, 4);
-    // Array warna yang lebih pendek dari jumlah pemain diabaikan seluruhnya agar tidak tercampur dengan warna bawaan.
-    this.colors = colors && colors.length >= this.playerCount ? colors : undefined;
     // Tiap pertandingan memakai pola lalu lintas berbeda; seed tetap hanya untuk bot perekam.
     this.seed = (seed ?? Math.random() * 0x7fffffff) >>> 0 || 1;
     this.rng = makeRng(this.seed);
@@ -85,12 +79,9 @@ export class LaneSwitchEngine {
   }
 
   private createInitialState(rematch: PlayerId[] | null): GameState {
-    // Warnai SEMUA slot berdasar indeks aslinya dulu, baru disaring: warna pemain N tidak bergeser
-    // saat rematch hanya mengikutsertakan pemain yang seri.
-    const painted = PLAYER_BLUEPRINTS.map((bp, index) => paintSlot(bp, this.colors, index));
     const roster = rematch
-      ? painted.filter((bp) => rematch.includes(bp.id))
-      : painted.slice(0, this.playerCount);
+      ? PLAYER_BLUEPRINTS.filter((bp) => rematch.includes(bp.id))
+      : PLAYER_BLUEPRINTS.slice(0, this.playerCount);
     const n = roster.length;
     const players: Player[] = roster.map((bp, index) => ({
       id: bp.id,
@@ -833,6 +824,4 @@ export class LaneSwitchEngine {
 }
 
 export { createDefaultInput };
-
-
 

@@ -45,4 +45,3 @@ export interface UsePlayerInputOptions {
   onActionPress?: (player: PlayerSlot) => void;
   onActivity?: () => void;
 }
-

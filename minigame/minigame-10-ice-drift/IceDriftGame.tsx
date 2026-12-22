@@ -196,9 +196,9 @@ const scoreBadgePosition = (corner: CornerSlot, layout: ViewportLayout): CSSProp
 
 const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
 
-export default function IceDriftGame({ players: playerCount, colors }: MiniGameProps) {
+export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new IceDriftEngine(playerCount, colors));
+  const [engine] = useState(() => new IceDriftEngine(playerCount));
   const [renderer] = useState(() => new IceDriftRenderer());
 
   const [ui, setUi] = useState<IceDriftUiState>(() => engine.getUiState());
@@ -697,12 +697,10 @@ export default function IceDriftGame({ players: playerCount, colors }: MiniGameP
       {ui.phase === 'FINISHED' ? (
         <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
-    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
 
 
 

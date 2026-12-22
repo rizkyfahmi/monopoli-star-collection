@@ -22,8 +22,6 @@ export interface PlayerDef {
 }
 
 export interface Castle {
-  /** Definisi pemain (warna lobi sudah diterapkan). */
-  def: PlayerDef;
   id: PlayerId;
   index: number;
   x: number;
@@ -206,7 +204,5 @@ export interface UiState {
   result: MatchResult | null;
   specialsActive: number;
 }
-
-
 
 

@@ -48,4 +48,3 @@ export function installInputMode(): () => void {
     delete root.dataset.input
   }
 }
-

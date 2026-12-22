@@ -1,5 +1,3 @@
-import { paintSlot } from '../slotColors';
-import type { SlotColors } from '../slotColors';
 import type {
   Ball,
   BallKind,
@@ -128,21 +126,10 @@ export const HIPPO_BLUEPRINTS: readonly HippoSlotBlueprint[] = [
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
-/**
- * Warna pilihan lobi untuk slot `index` (0 = pemain 1). Blueprint kuda nil memakai `lightColor`
- * sebagai warna terang, jadi dipetakan ke `outline` milik paintSlot lalu dikembalikan.
- */
-const paintHippo = <T extends HippoSlotBlueprint>(bp: T, colors: SlotColors, index: number): T => {
-  const painted = paintSlot({ ...bp, outline: bp.lightColor }, colors, index);
-  return { ...bp, color: painted.color, deepColor: painted.deepColor, lightColor: painted.outline };
-};
-
 export class HungryHipposEngine {
   state: GameState;
 
   private readonly playerCount: number;
-  /** Warna per slot; undefined = warna bawaan game (kuda nil terakota/oker/hijau/mawar). */
-  private readonly colors: SlotColors;
   private pendingEvents: GameEvent[] = [];
   private queuedTriggers: Set<HippoId> = new Set();
   private nextBallId = 1;
@@ -153,11 +140,8 @@ export class HungryHipposEngine {
   private lastCountdownNumber = COUNTDOWN_SECONDS + 1;
   private lastUrgentSecond = 6;
 
-  constructor(initialPlayers: number, colors?: SlotColors) {
+  constructor(initialPlayers: number) {
     this.playerCount = clamp(Math.round(initialPlayers) || 2, 2, 4);
-    // Array warna yang lebih pendek dari jumlah pemain diabaikan seluruhnya (bukan sebagian),
-    // agar tidak tercampur warna pilihan dan warna bawaan dengan kemungkinan kembar.
-    this.colors = colors && colors.length >= this.playerCount ? colors : undefined;
     // Tanpa layar awal / tombol mulai: langsung hitung mundur 3-2-1-GO (sama seperti semua minigame).
     this.state = this.createInitialState('COUNTDOWN');
   }
@@ -331,7 +315,7 @@ export class HungryHipposEngine {
             seatDirY: HIPPO_BLUEPRINTS[3].seatDirY,
           }
         : bp,
-    ).map((bp, idx) => paintHippo(bp, this.colors, idx));
+    );
 
     const hippos: HippoPlayer[] = activeBlueprints.map((bp) => ({
       id: bp.id,
@@ -880,10 +864,8 @@ export class HungryHipposEngine {
       isWinner: h.id === winnerId,
     }));
 
-    // Celebratory confetti burst from center of pond! Dengan warna pilihan lobi, pakai warna pemain.
-    const colors = this.colors
-      ? [...this.state.hippos.map((h) => h.color), '#FACC15']
-      : ['#FACC15', '#38BDF8', '#F97316', '#4ADE80', '#F472B6'];
+    // Celebratory confetti burst from center of pond!
+    const colors = ['#FACC15', '#38BDF8', '#F97316', '#4ADE80', '#F472B6'];
     for (let i = 0; i < 48; i += 1) {
       const ang = Math.random() * TAU;
       const spd = 1.5 + Math.random() * 4.5;
@@ -997,7 +979,5 @@ export class HungryHipposEngine {
     }
   }
 }
-
-
 
 

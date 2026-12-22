@@ -1,4 +1,4 @@
-import { AIM_LINE_LENGTH, MUZZLE_DIST } from './config';
+import { AIM_LINE_LENGTH, MUZZLE_DIST, PLAYERS } from './config';
 import type { Castle, Cannonball, Monster } from './types';
 
 type Ctx = CanvasRenderingContext2D;
@@ -32,7 +32,7 @@ const drawBarrelShape = (ctx: Ctx): void => {
 };
 
 export const drawCannon = (ctx: Ctx, castle: Castle, time: number): void => {
-  const def = castle.def;
+  const def = PLAYERS[castle.index];
   const sx = Math.sin(time * 60) * castle.shake * 2.5;
   const sy = Math.cos(time * 55) * castle.shake * 2.5;
   const cx = castle.x + sx;
@@ -256,7 +256,7 @@ export const drawCannon = (ctx: Ctx, castle: Castle, time: number): void => {
 };
 
 export const drawAimLine = (ctx: Ctx, castle: Castle, time: number): void => {
-  const def = castle.def;
+  const def = PLAYERS[castle.index];
   const a = castle.aimAngle;
   const dx = Math.cos(a);
   const dy = Math.sin(a);
@@ -864,7 +864,7 @@ const heart = (ctx: Ctx, x: number, y: number, s: number): void => {
 };
 
 export const drawCastleTag = (ctx: Ctx, castle: Castle, maxHp: number): void => {
-  const def = castle.def;
+  const def = PLAYERS[castle.index];
   const cx = castle.x;
   const cy = castle.y + 104;
   // lencana nama
@@ -897,7 +897,5 @@ export const drawCastleTag = (ctx: Ctx, castle: Castle, maxHp: number): void => 
   }
   ctx.restore();
 };
-
-
 
 

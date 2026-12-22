@@ -90,4 +90,3 @@ export const BOMB_FLASH_SECONDS = 0.7;
 export const VOLUME_STORAGE_KEY = 'coin-collector:volume';
 export const MUTE_STORAGE_KEY = 'coin-collector:muted';
 
-

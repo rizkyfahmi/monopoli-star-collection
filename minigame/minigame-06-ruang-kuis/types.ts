@@ -111,4 +111,3 @@ export type GameEvent =
   | { type: 'victory' };
 
 export type MoveMap = Record<PlayerId, Vec2>;
-

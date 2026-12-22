@@ -1,4 +1,4 @@
-import type { PlayerDef } from './types';
+import { PLAYERS } from './config';
 import { mulberry32 } from './scene';
 import { makeCanvas } from './env';
 
@@ -267,7 +267,8 @@ const drawBanner = (ctx: Ctx, color: string, deep: string, outline: string, torn
   ctx.restore();
 };
 
-const drawLiving = (ctx: Ctx, index: number, hp: number, def: PlayerDef): void => {
+const drawLiving = (ctx: Ctx, index: number, hp: number): void => {
+  const def = PLAYERS[index];
   const rng = mulberry32(7000 + index * 131 + hp * 17);
   const damage = 3 - hp; // 0,1,2
 
@@ -474,7 +475,8 @@ const drawLiving = (ctx: Ctx, index: number, hp: number, def: PlayerDef): void =
   ctx.fill();
 };
 
-const drawRuin = (ctx: Ctx, index: number, def: PlayerDef): void => {
+const drawRuin = (ctx: Ctx, index: number): void => {
+  const def = PLAYERS[index];
   const rng = mulberry32(9100 + index * 53);
   scorch(ctx, 0, 0, 110);
   ctx.fillStyle = 'rgba(8,14,8,0.28)';
@@ -586,9 +588,9 @@ export class CastleSprites {
   constructor(private readonly px: number) {}
 
   /** hp 3..0; 0 = reruntuhan. */
-  get(index: number, hp: number, def: PlayerDef): HTMLCanvasElement {
+  get(index: number, hp: number): HTMLCanvasElement {
     const state = Math.max(0, Math.min(3, hp));
-    const key = `${index}:${state}:${def.color}`;
+    const key = `${index}:${state}`;
     let canvas = this.cache.get(key);
     if (!canvas) {
       canvas = makeCanvas(SPRITE_HALF * 2 * this.px, SPRITE_HALF * 2 * this.px);
@@ -596,14 +598,12 @@ export class CastleSprites {
       if (!ctx) throw new Error('Canvas 2D tidak tersedia');
       ctx.scale(this.px, this.px);
       ctx.translate(SPRITE_HALF, SPRITE_HALF);
-      if (state === 0) drawRuin(ctx, index, def);
-      else drawLiving(ctx, index, state, def);
+      if (state === 0) drawRuin(ctx, index);
+      else drawLiving(ctx, index, state);
       this.cache.set(key, canvas);
     }
     return canvas;
   }
 }
-
-
 
 

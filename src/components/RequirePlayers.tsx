@@ -7,4 +7,3 @@ export default function RequirePlayers() {
   if (players === null) return <Navigate to="/" replace />
   return <Outlet />
 }
-

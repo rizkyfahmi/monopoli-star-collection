@@ -24,4 +24,3 @@ export function searchGames(games: MiniGame[], query: string): MiniGame[] {
 
   return scored.sort((a, b) => b.score - a.score).map((r) => r.game)
 }
-

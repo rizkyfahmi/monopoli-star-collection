@@ -296,4 +296,3 @@ export class TrackPlayer {
     if (note !== null && note !== undefined) this.leadNote(def, note, time);
   }
 }
-

@@ -219,4 +219,3 @@ export interface BoardGeometry {
   boardSize: number;
   tileSize: number;
 }
-

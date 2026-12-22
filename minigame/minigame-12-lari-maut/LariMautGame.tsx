@@ -53,9 +53,9 @@ const readMusic = (): boolean => {
 };
 
 /** Lari dari Raksasa: lari ke kanan, hindari rintangan, pemain terakhir yang bertahan menang. */
-export default function LariMautGame({ players: playerCount, colors }: MiniGameProps) {
+export default function LariMautGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new RunEngine(playerCount, Math.random, colors));
+  const [engine] = useState(() => new RunEngine(playerCount));
   const [renderer] = useState(() => new RunRenderer());
   const [ui, setUi] = useState<UiState>(() => engine.getUiState());
   const [layout, setLayout] = useState(computeLayout);
@@ -365,8 +365,6 @@ export default function LariMautGame({ players: playerCount, colors }: MiniGameP
     </main>
   );
 }
-
-
 
 
 

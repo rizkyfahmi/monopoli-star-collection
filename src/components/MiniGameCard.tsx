@@ -73,4 +73,3 @@ export default function MiniGameCard({ game, players, onOpen }: Props) {
     </button>
   )
 }
-

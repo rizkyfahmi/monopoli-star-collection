@@ -55,4 +55,3 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
 ];
 
 export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id);
-

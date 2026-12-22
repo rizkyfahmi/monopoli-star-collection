@@ -57,4 +57,3 @@ export const createBot = (seed: number, skill: number): BotDriver => {
     }
   };
 };
-

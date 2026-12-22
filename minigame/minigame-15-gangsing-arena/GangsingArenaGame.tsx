@@ -182,9 +182,9 @@ const heartPanelPosition = (slot: CornerSlot, safe: SafeInsets): CSSProperties =
 
 const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
 
-export default function GangsingArenaGame({ players: playerCount, colors }: MiniGameProps) {
+export default function GangsingArenaGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new GangsingArenaEngine(playerCount, colors));
+  const [engine] = useState(() => new GangsingArenaEngine(playerCount));
   const [renderer] = useState(() => new GangsingArenaRenderer());
 
   const [ui, setUi] = useState<GangsingArenaUiState>(() => engine.getUiState());
@@ -742,12 +742,10 @@ export default function GangsingArenaGame({ players: playerCount, colors }: Mini
       {ui.phase === 'FINISHED' ? (
         <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
-    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
 
 
 

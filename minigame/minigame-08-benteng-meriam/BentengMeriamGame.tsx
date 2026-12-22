@@ -50,9 +50,9 @@ const readMusic = (): boolean => {
  * Benteng Meriam: tiap pemain memegang satu benteng dengan meriam. Tahan dan geser analog untuk
  * membidik, lepas untuk menembak. Skor tertinggi saat waktu habis (atau semua benteng hancur) menang.
  */
-export default function BentengMeriamGame({ players: playerCount, colors }: MiniGameProps) {
+export default function BentengMeriamGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new BentengMeriamEngine(playerCount, colors));
+  const [engine] = useState(() => new BentengMeriamEngine(playerCount));
   const [renderer] = useState(() => new BentengMeriamRenderer());
   const [ui, setUi] = useState<UiState>(() => engine.getUiState());
   const [layout, setLayout] = useState(computeLayout);
@@ -429,5 +429,3 @@ export default function BentengMeriamGame({ players: playerCount, colors }: Mini
     </main>
   );
 }
-
-

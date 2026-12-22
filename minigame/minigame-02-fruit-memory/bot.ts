@@ -1,51 +1,72 @@
 import { makeRng, publishStatus, steer, type BotDriver, type Vec } from '../../src/bot/bridge';
-import { DROP, SHIPS } from './engine';
-import type { FruitKind, GameState } from './types';
+import type { GameState, GridTile } from './types';
 
 /**
- * Bot Buah di Lautan: mengingat buah yang terlihat saat intip, lalu mengantar box
- * ke zona drop. Bot yang kurang lihai lebih sering salah ingat.
+ * Bot Buah di Awan: menjelajah saat menghafal, lalu setelah TV mengumumkan buah aman
+ * berlari ke petak yang bergambar buah itu. Bot yang kurang lihai kadang salah ingat
+ * dan menuju petak yang keliru (lalu jatuh), jadi ronde tampil wajar.
  */
 export const createBot = (seed: number, skill: number): BotDriver => {
   const rng = makeRng(seed);
-  const memory = new Map<string, FruitKind>();
-  const still = new Set<string>();
+  const goal = new Map<string, Vec>();
+  const wait = new Map<string, number>();
+  const pick = new Map<string, { round: number; tile: number }>();
 
-  return (state, moves) => {
+  const centre = (t: GridTile): Vec => ({ x: t.col + 0.5, y: t.row + 0.5 });
+
+  return (state, moves, dt) => {
     const s = state as GameState;
-    publishStatus(s.phase, { round: s.round });
-    for (const b of s.boxes) if (b.peek && rng() < 0.01 + skill * 0.1) memory.set(`${s.round}:${b.id}`, b.fruit);
+    publishStatus(s.phase, { round: s.round, alive: s.players.filter((p) => p.alive).length });
+    const choosing = s.phase === 'ANNOUNCE' || s.phase === 'CHOOSE' || s.phase === 'REVEAL';
 
     for (const me of s.players) {
-      moves[me.id] = { x: 0, y: 0 };
-      if (s.phase !== 'CHOOSE') continue;
-      if (s.ships.some((ship) => ship.team === me.team && ship.out)) continue;
-      if (s.boxes.some((b) => b.team === me.team && b.dropped)) continue;
-      let goal: Vec;
-      if (me.carrying !== null) {
-        goal = { x: DROP.x, y: DROP.y };
-      } else {
-        const own = s.boxes.filter((b) => b.team === me.team);
-        const box = own.find((b) => memory.get(`${s.round}:${b.id}`) === s.targetFruit) ?? own[s.round % 10];
-        // Berdiri di lorong tengah tepat di samping box.
-        goal = { x: box.homeX, y: Math.sign(box.homeY) * 0.5 };
+      if (!me.alive || s.phase === 'COUNTDOWN' || s.phase === 'FINISHED') {
+        moves[me.id] = { x: 0, y: 0 };
+        continue;
       }
-      const next = Math.abs(me.x - goal.x) > 0.15 ? { x: goal.x, y: 0 } : goal;
-      const local = steer(me, next, 1, 0.1);
-      const c = Math.cos(SHIPS[me.team].angle);
-      const n = Math.sin(SHIPS[me.team].angle);
-      const v = { x: local.x * c - local.y * n, y: local.x * n + local.y * c };
-      // Diam satu frame = "lepas analog"; bila belum berhasil, gerak sedikit lalu lepas lagi.
-      if (v.x === 0 && v.y === 0 && next.x === goal.x && next.y === goal.y) {
-        if (still.has(me.id)) {
-          still.delete(me.id);
-          moves[me.id] = { x: 0.1, y: 0 };
-        } else still.add(me.id);
-      } else {
-        // Di titik antara jangan "melepas": beri dorongan kecil.
-        moves[me.id] = v.x === 0 && v.y === 0 ? { x: 0.1, y: 0.1 } : v;
+      if (choosing) {
+        const prev = pick.get(me.id);
+        if (!prev || prev.round !== s.round) {
+          const targets = s.tiles.filter((t) => t.isTarget);
+          const others = s.tiles.filter((t) => !t.isTarget);
+          const mistake = rng() > 0.55 + skill * 0.45 && others.length > 0;
+          const pool = mistake ? others : targets;
+          let best = pool[0];
+          let bestD = Infinity;
+          for (const t of pool) {
+            const c = centre(t);
+            const d = Math.hypot(c.x - me.x, c.y - me.y) + rng() * 1.2;
+            if (d < bestD) {
+              bestD = d;
+              best = t;
+            }
+          }
+          pick.set(me.id, { round: s.round, tile: best ? best.id : -1 });
+        }
+        const chosen = s.tiles[pick.get(me.id)?.tile ?? -1];
+        if (!chosen) {
+          moves[me.id] = { x: 0, y: 0 };
+          continue;
+        }
+        // Sebar sedikit di dalam petak agar pemain tidak bertumpuk.
+        const idx = s.players.indexOf(me);
+        const c = centre(chosen);
+        const spot = { x: c.x + ((idx % 2) - 0.5) * 0.3, y: c.y + (Math.floor(idx / 2) - 0.5) * 0.3 };
+        moves[me.id] = steer(me, spot, 1, 0.05);
+        continue;
       }
+      // Menghafal / intro: berkeliling santai.
+      const left = (wait.get(me.id) ?? 0) - dt;
+      let g = goal.get(me.id);
+      if (!g || left <= 0 || Math.hypot(g.x - me.x, g.y - me.y) < 0.15) {
+        g = { x: 0.8 + rng() * (s.gridSize - 1.6), y: 0.8 + rng() * (s.gridSize - 1.6) };
+        goal.set(me.id, g);
+        wait.set(me.id, 0.8 + rng() * 1.6);
+      } else {
+        wait.set(me.id, left);
+      }
+      const v = steer(me, g, 0.55 + 0.3 * skill, 0.1);
+      moves[me.id] = v;
     }
   };
 };
-

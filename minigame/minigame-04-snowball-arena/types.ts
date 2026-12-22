@@ -164,4 +164,3 @@ export type PlayerMoveMap = Record<PlayerId, Vec2>;
 export interface GameInput {
   moves: PlayerMoveMap;
 }
-

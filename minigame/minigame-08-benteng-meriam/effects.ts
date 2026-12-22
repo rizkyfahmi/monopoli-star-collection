@@ -193,4 +193,3 @@ export const drawAirParticles = (ctx: Ctx, list: Particle[]): void => {
 };
 
 
-

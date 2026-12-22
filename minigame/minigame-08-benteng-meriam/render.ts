@@ -87,7 +87,7 @@ export class BentengMeriamRenderer {
 
     // Benteng + meriam + prajurit.
     for (const castle of state.castles) {
-      const sprite = sprites.get(castle.index, castle.hp, castle.def);
+      const sprite = sprites.get(castle.index, castle.hp);
       const sx = castle.shake > 0 ? Math.sin(time * 60 + castle.index) * castle.shake * 3 : 0;
       const sy = castle.shake > 0 ? Math.cos(time * 53 + castle.index) * castle.shake * 3 : 0;
       ctx.drawImage(sprite, castle.x - SPRITE_HALF + sx, castle.y - SPRITE_HALF + sy, SPRITE_HALF * 2, SPRITE_HALF * 2);
@@ -121,7 +121,5 @@ export class BentengMeriamRenderer {
     ctx.drawImage(env.light, 0, 0);
   }
 }
-
-
 
 

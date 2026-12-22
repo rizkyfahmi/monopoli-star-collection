@@ -1295,4 +1295,3 @@ export class TrapArenaRenderer {
   }
 }
 
-

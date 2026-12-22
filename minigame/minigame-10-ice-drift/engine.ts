@@ -16,7 +16,6 @@ import type {
   Vec2,
 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
-import { paintSlot, type SlotColors } from '../slotColors';
 
 export const WORLD_WIDTH = 17.6;
 export const WORLD_HEIGHT = 10.8;
@@ -588,7 +587,7 @@ export class IceDriftEngine {
   private driftSoundCooldown = 0;
   private bumpSoundCooldown = 0;
 
-  constructor(playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4) {
     this.playerCount = clamp(Math.round(playerCount), 2, PLAYER_BLUEPRINTS.length);
     this.state = this.createInitialState();
   }
@@ -718,9 +717,7 @@ export class IceDriftEngine {
   }
 
   private createPlayers(): Player[] {
-    const blueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount).map((blueprint, index) =>
-      paintSlot(blueprint, this.colors, index),
-    );
+    const blueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount);
     const finishPt = TRACK_CENTERLINE[TRACK.finishIndex];
     const baseY = finishPt.y;
     const laneOffset = 0.28;
@@ -1339,6 +1336,4 @@ export class IceDriftEngine {
     }
   }
 }
-
-
 

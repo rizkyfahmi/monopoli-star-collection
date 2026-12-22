@@ -226,4 +226,3 @@ export interface BoardGeometry {
   boardY: number;
   cell: number;
 }
-

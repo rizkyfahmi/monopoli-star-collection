@@ -48,9 +48,9 @@ const readMusic = (): boolean => {
 };
 
 /** Ruang Kuis Maut: jawab soal dengan berdiri di petak yang benar. */
-export default function RuangKuisGame({ players: playerCount, colors }: MiniGameProps) {
+export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new QuizEngine(playerCount, colors));
+  const [engine] = useState(() => new QuizEngine(playerCount));
   const [renderer] = useState(() => new QuizRenderer());
   const [ui, setUi] = useState<UiState>(() => engine.getUiState());
   const [layout, setLayout] = useState(computeLayout);
@@ -305,23 +305,10 @@ export default function RuangKuisGame({ players: playerCount, colors }: MiniGame
       {overlay === 'none' && ui.phase === 'FINISHED' && ui.result ? (
         <WinBoard result={ui.result} onRestart={restart} onMenu={openMenu} />
       ) : null}
-
-      {layout.portrait ? (
-        <div className="absolute inset-0 z-[70] flex items-center justify-center bg-lava-950 p-6 text-center font-display text-2xl font-extrabold uppercase">
-          <div className="flex flex-col items-center gap-4">
-            Lebarkan jendela agar landscape
-            <button type="button" onClick={openMenu} className="border border-white/20 px-5 py-2 text-sm">
-              Menu
-            </button>
-          </div>
-        </div>
-      ) : null}
-    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
 
 
 

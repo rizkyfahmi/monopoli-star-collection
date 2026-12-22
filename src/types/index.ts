@@ -1,16 +1,9 @@
 import type { ComponentType, LazyExoticComponent } from 'react'
-import type { PlayerColorInfo } from '../utils/playerColors'
 
 /** Props yang diterima setiap mini game yang dibuat sebagai komponen React. */
 export interface MiniGameProps {
   /** Jumlah pemain yang dipilih pada awal sesi. */
   players: number
-  /**
-   * Warna pion per slot pemain (indeks 0 = pemain 1), panjang = `players`. Dari pilihan di lobi
-   * (2-3 pemain) atau urutan bawaan (kuning, biru, merah, hijau). Opsional: game yang belum memakainya
-   * cukup mengabaikan.
-   */
-  colors?: readonly PlayerColorInfo[]
 }
 
 /**
@@ -48,5 +41,3 @@ export interface MiniGame {
   component?: LazyExoticComponent<ComponentType<MiniGameProps>>
   url?: string
 }
-
-

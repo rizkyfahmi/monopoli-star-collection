@@ -2,4 +2,3 @@ export const formatSeconds = (ms: number): string => `${(ms / 1000).toFixed(2)} 
 
 export const formatPercent = (value: number): string => `${Math.round(value * 100)}%`;
 
-

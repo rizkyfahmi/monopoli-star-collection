@@ -225,4 +225,3 @@ export interface WorldViewport {
   height: number;
 }
 
-

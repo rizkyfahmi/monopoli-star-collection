@@ -93,4 +93,3 @@ export const makeQuestion = (
   const options = shuffle(random, [sum.answer, ...distractors(sum.answer, random)]);
   return { ...sum, options, correct: options.indexOf(sum.answer) };
 };
-

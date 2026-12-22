@@ -64,4 +64,3 @@ export default function SearchBar({ value, onChange }: Props) {
     </div>
   )
 }
-

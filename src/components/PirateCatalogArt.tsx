@@ -109,4 +109,3 @@ export function PirateHomeIcon({ className = 'size-5' }: { className?: string })
     </svg>
   )
 }
-

@@ -77,4 +77,3 @@ export const zoneCenter = (playerId: PlayerId, playerCount: number): { x: number
 };
 
 
-

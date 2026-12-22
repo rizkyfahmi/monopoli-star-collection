@@ -71,4 +71,3 @@ export const stickSizeFor = (width: number, height: number): number => {
 
 
 
-

@@ -77,4 +77,3 @@ export function gateMoves<M extends Record<string, Vec>>(phase: string, policy: 
 export function clampStartX(x: number, phase: string, policy: StartPolicy, maxX: number): number {
   return phase === 'COUNTDOWN' && policy === 'free-until-line' ? Math.min(x, maxX) : x;
 }
-

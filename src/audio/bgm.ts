@@ -226,4 +226,3 @@ class BgmManager {
 }
 
 export const bgm = new BgmManager();
-

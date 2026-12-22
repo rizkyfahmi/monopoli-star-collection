@@ -39,9 +39,9 @@ const readVolume = (): number => {
 };
 
 /** Ruang Kuis Maut: jawab soal dengan berdiri di petak yang benar. */
-export default function FishFrenzyGame({ players: playerCount, colors }: MiniGameProps) {
+export default function FishFrenzyGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new FishEngine(playerCount, Math.random, colors));
+  const [engine] = useState(() => new FishEngine(playerCount));
   const [renderer] = useState(() => new FishRenderer());
   const [ui, setUi] = useState<UiState>(() => engine.getUiState());
   const [layout, setLayout] = useState(computeLayout);
@@ -294,8 +294,6 @@ export default function FishFrenzyGame({ players: playerCount, colors }: MiniGam
     </main>
   );
 }
-
-
 
 
 

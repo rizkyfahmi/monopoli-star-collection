@@ -1,5 +1,3 @@
-import { paintSlot } from '../slotColors';
-import type { SlotColors } from '../slotColors';
 import type {
   CellZone,
   ExitGate,
@@ -397,22 +395,8 @@ export const hasLineOfSight = (
   return hit >= dist - 0.04;
 };
 
-/** Warna jaket dan tudung/bandana bawaan tiap kelas (dipakai bila lobi tidak mengirim `colors`). */
-const CLASS_LOOK: Record<ExplorerClass, { jacket: string; jacketDeep: string; accent: string }> = {
-  'yellow-explorer': { jacket: '#EAB308', jacketDeep: '#A16207', accent: '#EAB308' },
-  'blue-scout': { jacket: '#2563EB', jacketDeep: '#1E40AF', accent: '#2563EB' },
-  'red-ranger': { jacket: '#DC2626', jacketDeep: '#991B1B', accent: '#EF4444' },
-  'green-specialist': { jacket: '#4D7C0F', jacketDeep: '#365314', accent: '#4D7C0F' },
-};
-
-/**
- * Semua pemain di game ini adalah tahanan (penjaga selalu NPC), jadi warna pilihan hanya soal tampilan
- * per slot: sel, gerbang, jaket, tudung/bandana, joystick dan HUD. Kelas (bentuk/atribut sprite), posisi sel,
- * dan gerbang tetap terkunci pada slot sehingga pemain tetap mudah dikenali lewat bentuk.
- */
 export class PrisonEscapeEngine {
   readonly playerCount: number;
-  private readonly colors: SlotColors;
   state: GameState;
   private pendingEvents: GameEvent[] = [];
   private nextParticleId = 1;
@@ -430,10 +414,8 @@ export class PrisonEscapeEngine {
   private readonly navVisited = new Uint8Array(NAV_COUNT);
   private readonly validKeySpots: Vec2[] = [];
 
-  constructor(playerCount = 2, colors?: SlotColors) {
+  constructor(playerCount = 2) {
     this.playerCount = clamp(Math.round(playerCount), 2, 4);
-    // Array warna yang lebih pendek dari jumlah pemain diabaikan seluruhnya agar tidak tercampur dengan warna bawaan.
-    this.colors = colors && colors.length >= this.playerCount ? colors : undefined;
     this.precomputeStaticNavGrid();
     this.state = this.createInitialState(null);
   }
@@ -534,19 +516,8 @@ export class PrisonEscapeEngine {
     return this.pendingEvents;
   }
 
-  private lookFor(
-    bp: PlayerSlotBlueprint,
-    slot: number,
-  ): { jacket: string; jacketDeep: string; accent: string } {
-    if (!this.colors?.[slot]) return { ...CLASS_LOOK[bp.explorerClass] };
-    return { jacket: bp.color, jacketDeep: bp.deepColor, accent: bp.color };
-  }
-
   private createInitialState(rematch: string[] | null): GameState {
-    // Warnai berdasarkan indeks slot asli; tanpa `colors` blueprint apa adanya.
-    const activeBlueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount).map((bp, i) =>
-      paintSlot(bp, this.colors, i),
-    );
+    const activeBlueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount);
 
     const cells: CellZone[] = activeBlueprints.map((bp) => ({
       ownerId: bp.id,
@@ -575,7 +546,6 @@ export class PrisonEscapeEngine {
         color: bp.color,
         deepColor: bp.deepColor,
         outline: bp.outline,
-        ...this.lookFor(bp, idx),
         x: bp.cell.spawnX,
         y: bp.cell.spawnY,
         vx: 0,
@@ -2006,10 +1976,7 @@ export class PrisonEscapeEngine {
   }
 
   private spawnVictoryConfetti(x: number, y: number): void {
-    // Dengan warna pilihan lobi, konfeti memakai warna pemain yang ikut main.
-    const colors = this.colors
-      ? [...this.state.players.map((p) => p.color), '#FFFFFF']
-      : ['#EF4444', '#29B6F6', '#FACC15', '#22C55E', '#FFFFFF'];
+    const colors = ['#EF4444', '#29B6F6', '#FACC15', '#22C55E', '#FFFFFF'];
     for (let i = 0; i < 48; i += 1) {
       const angle = Math.random() * TAU;
       const speed = 1.5 + Math.random() * 5.2;
@@ -2026,6 +1993,4 @@ export class PrisonEscapeEngine {
     }
   }
 }
-
-
 

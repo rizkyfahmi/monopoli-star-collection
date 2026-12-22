@@ -64,4 +64,3 @@ export const publishStatus = (phase: string, extra: Record<string, unknown> = {}
   if (typeof window === 'undefined') return;
   window.__botStatus = { phase, t: performance.now(), ...extra };
 };
-

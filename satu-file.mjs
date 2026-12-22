@@ -27,4 +27,3 @@ html = html
 await writeFile('star-collection.html', html)
 await rm('dist', { recursive: true, force: true })
 console.log('Selesai: star-collection.html (' + Math.round(html.length / 1024) + ' KB)')
-

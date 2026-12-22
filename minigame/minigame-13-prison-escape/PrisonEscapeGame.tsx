@@ -159,9 +159,9 @@ const controlPosition = (corner: CornerSlot, layout: ViewportLayout): CSSPropert
 
 const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
 
-export default function PrisonEscapeGame({ players: playerCount, colors }: MiniGameProps) {
+export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new PrisonEscapeEngine(playerCount, colors));
+  const [engine] = useState(() => new PrisonEscapeEngine(playerCount));
   const [renderer] = useState(() => new PrisonEscapeRenderer());
 
   const [ui, setUi] = useState<PrisonEscapeUiState>(() => engine.getUiState());
@@ -646,12 +646,10 @@ export default function PrisonEscapeGame({ players: playerCount, colors }: MiniG
       {ui.phase === 'FINISHED' ? (
         <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
-    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
 
 
 

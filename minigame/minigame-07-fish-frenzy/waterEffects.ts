@@ -408,4 +408,3 @@ export class WaterEffects {
     drawWaterParticles(ctx, this.particles);
   }
 }
-

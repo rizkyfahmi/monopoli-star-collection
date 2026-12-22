@@ -628,4 +628,3 @@ export class CoinCollectorRenderer {
   }
 }
 
-

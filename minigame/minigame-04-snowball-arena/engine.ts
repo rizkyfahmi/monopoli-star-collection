@@ -1,4 +1,3 @@
-import { paintSlot, type SlotColors } from '../slotColors';
 import type {
   GameEvent,
   GameInput,
@@ -129,8 +128,8 @@ const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
   },
 ];
 
-const createPlayers = (count: number, colors?: SlotColors): Player[] =>
-  PLAYER_BLUEPRINTS.slice(0, count).map((blueprint, index) => paintSlot(blueprint, colors, index)).map((bp) => ({
+const createPlayers = (count: number): Player[] =>
+  PLAYER_BLUEPRINTS.slice(0, count).map((bp) => ({
     id: bp.id,
     name: bp.name,
     shortName: bp.shortName,
@@ -169,12 +168,12 @@ const createPlayers = (count: number, colors?: SlotColors): Player[] =>
     shoveTimer: 0,
   }));
 
-const createState = (playerCount: number, round: number, colors?: SlotColors): GameState => ({
+const createState = (playerCount: number, round: number): GameState => ({
   phase: 'COUNTDOWN',
   phaseBeforePause: null,
   worldSize: WORLD_SIZE,
   arenaRadius: ARENA_RADIUS,
-  players: createPlayers(playerCount, colors),
+  players: createPlayers(playerCount),
   thrownBalls: [],
   particles: [],
   elapsed: 0,
@@ -211,9 +210,9 @@ export class SnowballArenaEngine {
   private nextParticleId = 1;
   private readonly playerCount: number;
 
-  constructor(playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4) {
     this.playerCount = clamp(playerCount, 2, 4);
-    this.state = createState(this.playerCount, 0, this.colors);
+    this.state = createState(this.playerCount, 0);
   }
 
   startRound(only: PlayerId[] | null = null): void {
@@ -221,7 +220,7 @@ export class SnowballArenaEngine {
     const names = only
       ? this.state.players.filter((p) => only.includes(p.id)).map((p) => p.shortName)
       : null;
-    this.state = createState(this.playerCount, round, this.colors);
+    this.state = createState(this.playerCount, round);
     if (only) {
       this.state.players = this.state.players.filter((p) => only.includes(p.id));
       this.state.rematchIds = only;
@@ -905,5 +904,3 @@ export class SnowballArenaEngine {
     this.state.particles = alive;
   }
 }
-
-

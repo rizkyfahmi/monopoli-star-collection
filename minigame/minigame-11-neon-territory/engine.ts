@@ -12,7 +12,6 @@ import type {
   PowerUpKind,
 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
-import { paintSlot, type SlotColors } from '../slotColors';
 
 export const GRID_COLS = 110;
 export const GRID_ROWS = 60;
@@ -53,21 +52,6 @@ interface PlayerBlueprint {
   outline: string;
   glowColor: string;
 }
-
-/** Cahaya neon per warna lobi (glowColor tidak ikut `paintSlot`). */
-const GLOW_BY_COLOR_ID: Record<string, string> = {
-  red: '#FF4D6D',
-  blue: '#38BDF8',
-  yellow: '#FACC15',
-  green: '#4ADE80',
-};
-
-/** Warna pilihan lobi untuk slot `index`: color/deepColor/outline lewat `paintSlot`, glowColor mengikuti warnanya. */
-const paintBlueprint = (blueprint: PlayerBlueprint, colors: SlotColors, index: number): PlayerBlueprint => {
-  const painted = paintSlot(blueprint, colors, index);
-  const picked = colors?.[index];
-  return picked ? { ...painted, glowColor: GLOW_BY_COLOR_ID[picked.id] ?? picked.color } : painted;
-};
 
 export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
   {
@@ -183,7 +167,7 @@ export class NeonTerritoryEngine {
   private readonly bfsVisited = new Uint8Array((GRID_COLS + 2) * (GRID_ROWS + 2));
   private readonly bfsQueue = new Int32Array((GRID_COLS + 2) * (GRID_ROWS + 2));
 
-  constructor(playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4) {
     this.playerCount = clamp(Math.round(playerCount), 2, PLAYER_BLUEPRINTS.length);
     this.state = this.createInitialState();
   }
@@ -299,9 +283,7 @@ export class NeonTerritoryEngine {
   private createInitialState(): GameState {
     const ownerGrid = new Uint8Array(TOTAL_CELLS);
     const trailGrid = new Uint8Array(TOTAL_CELLS);
-    const blueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount).map((blueprint, index) =>
-      paintBlueprint(blueprint, this.colors, index),
-    );
+    const blueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount);
 
     const players: Player[] = blueprints.map((bp, idx) => {
       // 2 pemain: diagonal berseberangan (P1 kiri atas, P2 kanan bawah).
@@ -1267,6 +1249,4 @@ export class NeonTerritoryEngine {
     }
   }
 }
-
-
 

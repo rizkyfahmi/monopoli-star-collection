@@ -70,4 +70,3 @@ export function Confetti({ colors = DEFAULT_COLORS, pieces = 64 }: ConfettiProps
 
 
 
-

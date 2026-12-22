@@ -13,4 +13,3 @@ export function WinBoard({ result, onMenu }: WinBoardProps) {
 
   return <WinPopup winnerName={winnerLabel} onContinue={onMenu} />;
 }
-

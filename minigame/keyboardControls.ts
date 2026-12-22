@@ -32,4 +32,3 @@ export function useKeyboardControls(options: LegacyOptions): void {
   };
   usePlayerInput(inputOptions);
 }
-

@@ -22,4 +22,3 @@ export function Hud({ top, disabled, onPause }: HudProps) {
     </div>
   );
 }
-

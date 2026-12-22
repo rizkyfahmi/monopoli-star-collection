@@ -97,4 +97,3 @@ export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id
 /** Kecepatan dasar raksasa pada detik ke-`seconds` (sama dengan pemain, lalu menanjak). */
 export const monsterSpeedAt = (seconds: number): number =>
   PLAYER_SPEED + Math.min(MONSTER_LATE_MAX_BONUS, Math.max(0, seconds - MONSTER_LATE_START_SECONDS) * MONSTER_LATE_ACCEL);
-

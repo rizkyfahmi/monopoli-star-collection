@@ -74,9 +74,9 @@ const uiSignature = (ui: UiState): string =>
  * bila seri) -> papan kemenangan. Pemain mengumpulkan koin, menghindari bom, dan
  * yang koinnya paling banyak menang. Semua analog aktif bersamaan.
  */
-export default function CoinCollectorGame({ players: playerCount, colors }: MiniGameProps) {
+export default function CoinCollectorGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new CoinCollectorEngine(playerCount, colors));
+  const [engine] = useState(() => new CoinCollectorEngine(playerCount));
   const [renderer] = useState(() => new CoinCollectorRenderer());
   const rotated = useViewportValue(isStageRotated);
 
@@ -520,12 +520,10 @@ export default function CoinCollectorGame({ players: playerCount, colors }: Mini
           </button>
         </div>
       ) : null}
-    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
 
 
 

@@ -1,5 +1,4 @@
 import { START_GO_SECONDS } from '../startSequence';
-import { paintSlot, type SlotColors } from '../slotColors';
 import type {
   Cause, GameEvent, GameState, MatchResult, MoveMap, Obstacle, Particle, Player, PlayerId, UiState,
 } from './types';
@@ -15,16 +14,8 @@ import type { PlayerBlueprint } from './config';
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-/**
- * Seluruh slot diwarnai berdasarkan indeks aslinya (0 = pemain 1), sebelum disaring.
- * Penyaringan (jumlah pemain, rematch pemain seri) memakai daftar ini sehingga
- * warna pemain N tidak bergeser ketika pemain lain tidak ikut.
- */
-const paintedBlueprints = (colors?: SlotColors): PlayerBlueprint[] =>
-  PLAYER_BLUEPRINTS.map((blueprint, index) => paintSlot(blueprint, colors, index));
-
-const lineup = (playerCount: number, colors?: SlotColors): PlayerBlueprint[] =>
-  paintedBlueprints(colors).slice(0, clamp(playerCount, 2, 4));
+const lineup = (playerCount: number): PlayerBlueprint[] =>
+  PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4));
 
 interface Rect {
   x: number;
@@ -83,15 +74,15 @@ export class RunEngine {
   /** Rencana potongan berikutnya (ditentukan lebih dulu agar jalur bisa menuju celahnya). */
   private plan: Plan | null = null;
 
-  constructor(playerCount = 4, rng: () => number = Math.random, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4, rng: () => number = Math.random) {
     this.playerCount = playerCount;
     this.rng = rng;
-    this.state = this.createState(lineup(playerCount, colors));
+    this.state = this.createState(lineup(playerCount));
   }
 
   restart(): void {
     this.rematch = null;
-    this.state = this.createState(lineup(this.playerCount, this.colors));
+    this.state = this.createState(lineup(this.playerCount));
   }
 
   private rand(min: number, max: number): number {
@@ -480,7 +471,7 @@ export class RunEngine {
       if (tied.length > 1) {
         const ids = tied.map((p) => p.id);
         this.rematch = ids;
-        this.createState(paintedBlueprints(this.colors).filter((p) => ids.includes(p.id)));
+        this.createState(PLAYER_BLUEPRINTS.filter((p) => ids.includes(p.id)));
         return;
       }
       winner = tied[0];
@@ -736,6 +727,4 @@ export class RunEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
-
-
 

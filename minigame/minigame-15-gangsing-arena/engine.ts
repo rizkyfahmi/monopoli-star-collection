@@ -1,7 +1,3 @@
-import { COLOR_CHOICES, PLAYER_COLOR_PALETTE } from '../../src/utils/playerColors';
-import type { PlayerColor, PlayerColorInfo } from '../../src/utils/playerColors';
-import { paintSlot } from '../slotColors';
-import type { SlotColors } from '../slotColors';
 import type {
   GameEvent,
   GameInput,
@@ -133,7 +129,6 @@ const WALL_SPECS: ReadonlyArray<{
   accentColor: string | null;
   deepColor: string | null;
   spikeCount: number;
-  slot?: number;
 }> = [
   {
     id: 'top',
@@ -149,7 +144,6 @@ const WALL_SPECS: ReadonlyArray<{
     vStart: 1,
     vEnd: 2,
     isDiagonal: true,
-    slot: 1,
     accentColor: '#29B6F6',
     deepColor: '#0284C7',
     spikeCount: 5,
@@ -168,7 +162,6 @@ const WALL_SPECS: ReadonlyArray<{
     vStart: 3,
     vEnd: 4,
     isDiagonal: true,
-    slot: 3,
     accentColor: '#22C55E',
     deepColor: '#15803D',
     spikeCount: 5,
@@ -187,7 +180,6 @@ const WALL_SPECS: ReadonlyArray<{
     vStart: 5,
     vEnd: 6,
     isDiagonal: true,
-    slot: 0,
     accentColor: '#EF4444',
     deepColor: '#B91C1C',
     spikeCount: 5,
@@ -206,33 +198,11 @@ const WALL_SPECS: ReadonlyArray<{
     vStart: 7,
     vEnd: 0,
     isDiagonal: true,
-    slot: 2,
     accentColor: '#FACC15',
     deepColor: '#CA8A04',
     spikeCount: 5,
   },
 ];
-
-/** Cahaya gangsing per warna pilihan (sama dengan glow bawaan tiap slot: merah, biru, kuning, hijau). */
-const GLOW_BY_COLOR_ID: Readonly<Record<PlayerColor, string>> = {
-  red: '#FF4D4D',
-  blue: '#38BDF8',
-  yellow: '#FDE047',
-  green: '#4ADE80',
-};
-
-/** Blueprint gangsing memakai `lightColor` sebagai warna terang, dipetakan ke `outline` milik paintSlot. */
-const paintTop = (bp: PlayerBlueprint, colors: SlotColors, index: number): PlayerBlueprint => {
-  const picked = colors?.[index];
-  const painted = paintSlot({ ...bp, outline: bp.lightColor }, colors, index);
-  return {
-    ...bp,
-    color: painted.color,
-    deepColor: painted.deepColor,
-    lightColor: painted.outline,
-    glowColor: picked ? GLOW_BY_COLOR_ID[picked.id] : bp.glowColor,
-  };
-};
 
 export const createDefaultMoves = (): PlayerMoveMap => ({
   'player-1': { x: 0, y: 0 },
@@ -245,8 +215,6 @@ export class GangsingArenaEngine {
   state: GameState;
 
   private readonly playerCount: number;
-  /** Warna per slot; undefined = warna bawaan game (merah, biru, kuning, hijau menurut pojok). */
-  private readonly colors: SlotColors;
   private pendingEvents: GameEvent[] = [];
   private nextParticleId = 1;
   private eliminationCounter = 0;
@@ -258,10 +226,8 @@ export class GangsingArenaEngine {
   private waveSubStage: 'GAP' | 'WARNING' | 'ACTIVE' | 'RETRACTING' = 'GAP';
   private activeWaveWallIds: Set<WallId> = new Set();
 
-  constructor(playerCount: number, colors?: SlotColors) {
+  constructor(playerCount: number) {
     this.playerCount = clamp(Math.round(playerCount) || 2, 2, 4);
-    // Array warna yang lebih pendek dari jumlah pemain diabaikan seluruhnya agar tidak tercampur dengan warna bawaan.
-    this.colors = colors && colors.length >= this.playerCount ? colors : undefined;
     this.state = this.createInitialState(null);
   }
 
@@ -400,19 +366,6 @@ export class GangsingArenaEngine {
     return this.pendingEvents;
   }
 
-  /**
-   * Warna pojok diagonal milik `slot`. Dengan warna pilihan: slot yang dimainkan memakai warnanya,
-   * pojok tanpa pemain memakai warna yang tidak terpakai (agar tidak menyerupai warna pemain mana pun).
-   */
-  private cornerLook(slot: number): PlayerColorInfo | null {
-    const colors = this.colors;
-    if (!colors) return null;
-    if (slot < this.playerCount) return colors[slot];
-    const used = new Set(colors.slice(0, this.playerCount).map((c) => c.id));
-    const spare = COLOR_CHOICES.filter((id) => !used.has(id));
-    return PLAYER_COLOR_PALETTE[spare[slot - this.playerCount]] ?? null;
-  }
-
   private createInitialState(rematch: string[] | null): GameState {
     const walls: OctagonWall[] = WALL_SPECS.map((spec) => {
       const a = OCTAGON_VERTICES[spec.vStart];
@@ -420,7 +373,6 @@ export class GangsingArenaEngine {
       const dx = b.x - a.x;
       const dy = b.y - a.y;
       const length = Math.hypot(dx, dy);
-      const look = spec.slot == null ? null : this.cornerLook(spec.slot);
       // Vertices are clockwise in Y-down coordinates -> inward normal towards (0,0) is (-dy, dx) / length
       let nx = -dy / length;
       let ny = dx / length;
@@ -442,17 +394,15 @@ export class GangsingArenaEngine {
         ny,
         length,
         isDiagonal: spec.isDiagonal,
-        accentColor: look ? look.color : spec.accentColor,
-        deepColor: look ? look.deepColor : spec.deepColor,
+        accentColor: spec.accentColor,
+        deepColor: spec.deepColor,
         spikeCount: spec.spikeCount,
         spikeState: 'IDLE',
         spikeExtension: 0,
       };
     });
 
-    const activeBlueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount).map((bp, i) =>
-      paintTop(bp, this.colors, i),
-    );
+    const activeBlueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount);
 
     const players: GangsingTop[] = activeBlueprints.map((bp, idx) => ({
       id: bp.id,
@@ -1055,6 +1005,4 @@ export class GangsingArenaEngine {
     }
   }
 }
-
-
 

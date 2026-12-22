@@ -1,0 +1,50 @@
+@theme {
+  --color-lava-950: #0d0506;
+  --color-lava-900: #150708;
+  --color-lava-800: #210b09;
+  --color-lava-700: #2e0f0a;
+  --color-lava-600: #45160c;
+  --color-ember-300: #ffd27a;
+  --color-ember-400: #ffb13d;
+  --color-ember-500: #ff7a2f;
+  --color-ember-600: #f2541b;
+  --color-ash-100: #f4e7d7;
+  --color-ash-200: #ddc7b4;
+  --color-ash-300: #b39a87;
+  --color-ash-400: #806b5d;
+  --font-display: 'Bricolage Grotesque', Impact, system-ui, sans-serif;
+  --animate-banner-in: banner-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-countdown-pop: countdown-pop 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes banner-in {
+    0% { opacity: 0; transform: rotate(-3deg) translateY(18px) scale(0.94); }
+    100% { opacity: 1; transform: rotate(-3deg) translateY(0) scale(1); }
+  }
+  @keyframes countdown-pop {
+    0% { opacity: 0; transform: scale(1.55); }
+    18%, 82% { opacity: 1; transform: scale(1); }
+    100% { opacity: 1; transform: scale(0.97); }
+  }
+}
+
+.trap-arena {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.trap-arena button { cursor: pointer; }
+.trap-arena input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+.trap-arena input[type='range']::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+

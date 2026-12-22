@@ -1,4 +1,3 @@
-import { paintSlot, type SlotColors } from '../slotColors';
 import { START_GO_SECONDS } from '../startSequence';
 import type { Fish, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, UiState, Zone } from './types';
 import {
@@ -26,8 +25,8 @@ import type { PlayerBlueprint } from './config';
 const TAU = Math.PI * 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
 
-const lineup = (playerCount: number, colors?: SlotColors): PlayerBlueprint[] =>
-  PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4)).map((blueprint, index) => paintSlot(blueprint, colors, index));
+const lineup = (playerCount: number): PlayerBlueprint[] =>
+  PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4));
 
 /** Seluruh aturan Fish Frenzy. Tidak menyentuh DOM, canvas, ataupun audio. */
 export class FishEngine {
@@ -42,14 +41,14 @@ export class FishEngine {
   private readonly playerCount: number;
   private readonly rng: () => number;
 
-  constructor(playerCount = 4, rng: () => number = Math.random, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4, rng: () => number = Math.random) {
     this.playerCount = playerCount;
     this.rng = rng;
-    this.state = this.createState(lineup(playerCount, colors), null);
+    this.state = this.createState(lineup(playerCount), null);
   }
 
   restart(): void {
-    this.state = this.createState(lineup(this.playerCount, this.colors), null);
+    this.state = this.createState(lineup(this.playerCount), null);
   }
 
   private createState(list: PlayerBlueprint[], rematch: PlayerId[] | null): GameState {
@@ -722,7 +721,7 @@ export class FishEngine {
     if (leaders.length > 1) {
       // Seri: rematch hanya antara pemain yang skornya sama.
       const ids = leaders.map((p) => p.id);
-      this.state = this.createState(lineup(PLAYER_BLUEPRINTS.length, this.colors).filter((p) => ids.includes(p.id)), ids);
+      this.state = this.createState(PLAYER_BLUEPRINTS.filter((p) => ids.includes(p.id)), ids);
       return;
     }
     const standings = [...state.players]
@@ -790,8 +789,6 @@ export class FishEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
-
-
 
 
 

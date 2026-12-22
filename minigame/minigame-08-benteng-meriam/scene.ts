@@ -49,4 +49,3 @@ export const hash2 = (ix: number, iy: number, salt = 0): number => {
 };
 
 
-

@@ -5,4 +5,3 @@
 export default function PortraitNotice() {
   return null
 }
-

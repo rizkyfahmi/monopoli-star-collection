@@ -5,6 +5,3 @@ export const PLAYERS_STORAGE_KEY = 'star-collection:players'
 export const GAME_QUERY_KEY = 'game'
 
 
-
-
-export const PLAYER_COLORS_STORAGE_KEY = 'star-collection:player-colors'

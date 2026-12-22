@@ -94,4 +94,3 @@ export function cellAt(map: GameMap, col: number, row: number): CellKind {
 export function cellAtPoint(map: GameMap, x: number, y: number): CellKind {
   return cellAt(map, Math.floor(x), Math.floor(y));
 }
-

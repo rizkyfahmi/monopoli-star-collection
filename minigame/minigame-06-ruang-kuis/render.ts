@@ -343,4 +343,3 @@ export class QuizRenderer {
     ctx.restore();
   }
 }
-

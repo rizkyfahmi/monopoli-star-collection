@@ -1,4 +1,3 @@
-import type { PlayerDef } from './types';
 import {
   BALL_RADIUS,
   BALL_SPEED,
@@ -15,7 +14,7 @@ import {
   NORMAL_MAX_ACTIVE,
   NORMAL_RADIUS,
   PENDING_TTL,
-  playersFor,
+  PLAYERS,
   SPECIAL_HP,
   SPECIAL_MAX_ACTIVE,
   SPECIAL_RADIUS,
@@ -28,7 +27,6 @@ import {
   normalSpeed,
 } from './config';
 import { START_GO_SECONDS } from '../startSequence';
-import type { PlayerColorInfo } from '../../src/utils/playerColors';
 import { RIVER_W, pathY, riverY } from './scene';
 import type {
   Castle,
@@ -58,9 +56,8 @@ const angleDiff = (from: number, to: number): number => {
   return d;
 };
 
-const createCastle = (def: PlayerDef, index: number, x: number): Castle => ({
-  def,
-  id: def.id,
+const createCastle = (index: number, x: number): Castle => ({
+  id: PLAYERS[index].id,
   index,
   x,
   y: CASTLE_Y,
@@ -85,7 +82,7 @@ const createCastle = (def: PlayerDef, index: number, x: number): Castle => ({
   smokeT: 0,
 });
 
-const createState = (playerCount: number, players: readonly PlayerDef[]): GameState => ({
+const createState = (playerCount: number): GameState => ({
   phase: 'COUNTDOWN',
   resumePhase: 'COUNTDOWN',
   time: 0,
@@ -94,7 +91,7 @@ const createState = (playerCount: number, players: readonly PlayerDef[]): GameSt
   goFlash: 0,
   finishing: null,
   finishTimer: 0,
-  castles: castleXsFor(playerCount).map((x, index) => createCastle(players[index], index, x)),
+  castles: castleXsFor(playerCount).map((x, index) => createCastle(index, x)),
   monsters: [],
   balls: [],
   particles: [],
@@ -111,16 +108,13 @@ export class BentengMeriamEngine {
   state: GameState;
   private readonly playerCount: number;
 
-  private readonly players: readonly PlayerDef[];
-
-  constructor(playerCount = 4, colors?: readonly PlayerColorInfo[]) {
+  constructor(playerCount = 4) {
     this.playerCount = clamp(Math.round(playerCount), 2, 4);
-    this.players = playersFor(colors);
-    this.state = createState(this.playerCount, this.players);
+    this.state = createState(this.playerCount);
   }
 
   restart(): void {
-    this.state = createState(this.playerCount, this.players);
+    this.state = createState(this.playerCount);
     this.pendingEvents = [];
   }
 
@@ -704,8 +698,8 @@ export class BentengMeriamEngine {
       owner.specials += 1;
       s.quake = Math.max(s.quake, 0.35);
       this.emit('text', m.x, m.y - 30, 0, -58, 1.6, 30, {
-        color: s.castles[owner.index].def.color,
-        color2: s.castles[owner.index].def.deep,
+        color: PLAYERS[owner.index].color,
+        color2: PLAYERS[owner.index].deep,
         text: `+${SPECIAL_SCORE}`,
         drag: 0.6,
       });
@@ -839,7 +833,7 @@ export class BentengMeriamEngine {
     const s = this.state;
     const durationMs = Math.round(s.time * 1000);
     const rows: Standing[] = s.castles.map((c) => {
-      const def = c.def;
+      const def = PLAYERS[c.index];
       return {
         id: c.id,
         index: c.index,
@@ -899,7 +893,7 @@ export class BentengMeriamEngine {
   getUiState(): UiState {
     const s = this.state;
     const players: PlayerUi[] = s.castles.map((c) => {
-      const def = c.def;
+      const def = PLAYERS[c.index];
       return {
         id: c.id,
         index: c.index,
@@ -926,8 +920,6 @@ export class BentengMeriamEngine {
     };
   }
 }
-
-
 
 
 

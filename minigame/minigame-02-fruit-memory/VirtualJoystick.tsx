@@ -14,8 +14,6 @@ interface VirtualJoystickProps {
   outline: string;
   size: number;
   disabled?: boolean;
-  /** Dipanggil hanya saat jari benar-benar diangkat (bukan saat analog kembali ke tengah). */
-  onRelease?: () => void;
   className?: string;
   ariaLabel: string;
   /** Slot pemain ('player-1'..'player-4'): menentukan label tombol keyboard yang ditampilkan. */
@@ -34,7 +32,6 @@ export function VirtualJoystick({
   outline,
   size,
   disabled = false,
-  onRelease,
   className = '',
   ariaLabel,
   slot,
@@ -45,8 +42,6 @@ export function VirtualJoystick({
   const onChangeRef = useRef(onChange);
   const [knob, setKnob] = useState<Vec2>(ZERO);
   const [active, setActive] = useState(false);
-  const tap = useRef({ x: 0, y: 0, at: 0, dragged: false });
-  const holdTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -54,7 +49,6 @@ export function VirtualJoystick({
 
   const release = useCallback((pointerId?: number) => {
     if (pointerId !== undefined && activePointer.current !== pointerId) return;
-    window.clearTimeout(holdTimer.current);
     activePointer.current = null;
     setKnob(ZERO);
     setActive(false);
@@ -101,22 +95,12 @@ export function VirtualJoystick({
     event.currentTarget.setPointerCapture(event.pointerId);
     activePointer.current = event.pointerId;
     setActive(true);
-    const { clientX, clientY } = event;
-    tap.current = { x: clientX, y: clientY, at: performance.now(), dragged: false };
-    // Tunggu sebentar: kalau cuma diketuk, karakter tidak ikut bergeser.
-    holdTimer.current = window.setTimeout(() => {
-      tap.current.dragged = true;
-      updateFromPointer(clientX, clientY);
-    }, 220);
+    updateFromPointer(event.clientX, event.clientY);
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (activePointer.current !== event.pointerId) return;
     event.preventDefault();
-    const start = tap.current;
-    if (!start.dragged && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12) return;
-    start.dragged = true;
-    window.clearTimeout(holdTimer.current);
     updateFromPointer(event.clientX, event.clientY);
   };
 
@@ -126,7 +110,6 @@ export function VirtualJoystick({
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     release(event.pointerId);
-    if (event.type === 'pointerup' && !tap.current.dragged && performance.now() - tap.current.at < 260) onRelease?.();
   };
 
   const thumbSize = Math.round(size * 0.43);
@@ -245,4 +228,6 @@ export function VirtualJoystick({
     </div>
   );
 }
+
+
 

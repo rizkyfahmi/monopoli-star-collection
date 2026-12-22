@@ -137,12 +137,12 @@ const formatClock = (seconds: number): string => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 };
 
-export default function TankBattleGame({ players: playerCount, colors }: MiniGameProps) {
+export default function TankBattleGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
 
   const engineRef = useRef<TankBattleEngine | null>(null);
   if (engineRef.current === null) {
-    engineRef.current = new TankBattleEngine(playerCount, colors);
+    engineRef.current = new TankBattleEngine(playerCount);
   }
   const engine = engineRef.current;
 
@@ -509,7 +509,7 @@ export default function TankBattleGame({ players: playerCount, colors }: MiniGam
           onClick={handlePause}
           disabled={!canInterrupt}
           aria-label="Jeda permainan"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25 sm:h-11 sm:w-11"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
         >
           <Pause size={18} />
         </button>
@@ -625,8 +625,6 @@ export default function TankBattleGame({ players: playerCount, colors }: MiniGam
     </main>
   );
 }
-
-
 
 
 

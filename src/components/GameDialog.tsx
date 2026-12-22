@@ -307,4 +307,3 @@ export default function GameDialog({ game, players, onClose }: Props) {
     document.body,
   )
 }
-

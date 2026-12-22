@@ -1,4 +1,3 @@
-import { paintSlot, type SlotColors } from '../slotColors';
 import type { Cause, GameEvent, GameState, MatchResult, MoveMap, Player, PlayerId, UiState } from './types';
 import {
   COUNTDOWN_SECONDS,
@@ -57,8 +56,8 @@ export const floorRowCenter = (row: number): number =>
 /** Titik tengah petak jawaban (sumbu y), dipakai bersama untuk gambar dan aturan jatuh. */
 export const TILE_CENTER_Y = TILE_Y + TILE_H / 2;
 
-const lineup = (playerCount: number, colors?: SlotColors): PlayerBlueprint[] =>
-  PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4)).map((blueprint, index) => paintSlot(blueprint, colors, index));
+const lineup = (playerCount: number): PlayerBlueprint[] =>
+  PLAYER_BLUEPRINTS.slice(0, clamp(playerCount, 2, 4));
 
 /** Seluruh aturan permainan. Tidak menyentuh DOM, canvas, ataupun audio. */
 export class QuizEngine {
@@ -70,13 +69,13 @@ export class QuizEngine {
   private readonly used = new Set<string>();
   private readonly playerCount: number;
 
-  constructor(playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4) {
     this.playerCount = playerCount;
-    this.state = this.createState(lineup(playerCount, colors), null);
+    this.state = this.createState(lineup(playerCount), null);
   }
 
   restart(): void {
-    this.state = this.createState(lineup(this.playerCount, this.colors), null);
+    this.state = this.createState(lineup(this.playerCount), null);
   }
 
   private createState(
@@ -234,7 +233,7 @@ export class QuizEngine {
       // Semua yang tersisa gugur di detik yang sama: seri, rematch hanya mereka.
       const last = state.players.filter((p) => p.outRound === state.round).map((p) => p.id);
       if (last.length > 1) {
-        const list = lineup(PLAYER_BLUEPRINTS.length, this.colors).filter((p) => last.includes(p.id));
+        const list = PLAYER_BLUEPRINTS.filter((p) => last.includes(p.id));
         const keep = new Map(state.players.map((p) => [p.id, { x: p.x, y: p.y }]));
         this.state = this.createState(list, last, keep);
         return;
@@ -396,5 +395,3 @@ export class QuizEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
-
-

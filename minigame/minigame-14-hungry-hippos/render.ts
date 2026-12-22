@@ -1294,4 +1294,3 @@ export class HungryHipposRenderer {
   }
 }
 
-

@@ -32,16 +32,16 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'fruit-memory',
-    title: 'Buah di Lautan',
-    description: 'Hafalkan isi box, lalu antar buah yang diminta gurita raksasa.',
+    title: 'Buah di Awan',
+    description: 'Hafalkan letak buah, lalu berdiri di buah yang tampil di TV terbang.',
     howToPlay: [
-      'Tim kiri (P1 & P3) melawan tim kanan (P2 & P4). Kamu hanya bisa berjalan di dek timmu.',
-      'Hafalkan buah di 10 box selama box tembus pandang.',
-      'Setelah gurita meminta satu buah, lepas analog di dekat box untuk mengambilnya.',
-      'Lepas analog di zona bercahaya untuk menaruhnya. Selama waktu ada, box boleh ditukar.',
-      'Waktu habis: kapal yang zonanya kosong atau salah buah ditenggelamkan.',
+      'Geser analog di pojok layarmu untuk menggerakkan karakter.',
+      'Hafalkan letak setiap buah di lantai selama waktu menghafal.',
+      'TV terbang akan menampilkan satu buah yang aman. Segera lari dan berdiri di petak yang bergambar buah itu.',
+      'Semua petak lain runtuh, dan pemain yang berdiri di atasnya jatuh. Setiap ronde jenis buahnya bertambah.',
+      'Pemain terakhir yang bertahan menang. Kalau jatuh nyaris bersamaan, hasilnya seri dan dilanjutkan rematch.',
     ],
-    keywords: ['fruit', 'buah', 'memory', 'ingatan', 'tebak gambar', 'kapal', 'gurita'],
+    keywords: ['fruit', 'buah', 'memory', 'ingatan', 'tebak gambar', 'tv'],
     minPlayers: 2,
     maxPlayers: 4,
     emoji: '🍉',
@@ -302,10 +302,6 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-16-lane-switch/LaneSwitchGame')),
   },
 ]
-
-
-
-
 
 
 

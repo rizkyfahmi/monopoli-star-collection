@@ -43,4 +43,3 @@ export default function GameCover({ game, className = '', plain = false }: Props
     </span>
   )
 }
-

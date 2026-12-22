@@ -69,4 +69,3 @@ export function StartHint({ children }: { children: ReactNode }) {
     </p>
   );
 }
-

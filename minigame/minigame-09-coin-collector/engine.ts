@@ -56,7 +56,6 @@ import type {
   Vec2,
 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
-import { paintSlot, type SlotColors } from '../slotColors';
 
 const TAU = Math.PI * 2;
 
@@ -99,15 +98,15 @@ const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
 ];
 
 /** 2 pemain berhadapan diagonal (P2 di kanan bawah); selebihnya urut per pojok. */
-const lineup = (playerCount: number, colors?: SlotColors): PlayerBlueprint[] => {
+const lineup = (playerCount: number): PlayerBlueprint[] => {
   const count = clamp(Math.round(playerCount), 2, 4);
-  const list = PLAYER_BLUEPRINTS.slice(0, count).map((blueprint, index) => paintSlot(blueprint, colors, index));
+  const list = PLAYER_BLUEPRINTS.slice(0, count).map((blueprint) => ({ ...blueprint }));
   if (count === 2) list[1] = { ...list[1], spawn: PLAYER_BLUEPRINTS[3].spawn };
   return list;
 };
 
-const createPlayers = (playerCount: number, colors?: SlotColors): Player[] =>
-  lineup(playerCount, colors).map(({ spawn, ...info }) => ({
+const createPlayers = (playerCount: number): Player[] =>
+  lineup(playerCount).map(({ spawn, ...info }) => ({
     ...info,
     x: spawn.x,
     y: spawn.y,
@@ -122,7 +121,7 @@ const createPlayers = (playerCount: number, colors?: SlotColors): Player[] =>
     bumpAge: 99,
   }));
 
-const createState = (playerCount: number, colors?: SlotColors): GameState => ({
+const createState = (playerCount: number): GameState => ({
   phase: 'COUNTDOWN',
   countdown: COUNTDOWN_SECONDS,
   goFlash: 0,
@@ -130,7 +129,7 @@ const createState = (playerCount: number, colors?: SlotColors): GameState => ({
   timeLeft: ROUND_SECONDS,
   overtimes: 0,
   banner: null,
-  players: createPlayers(playerCount, colors),
+  players: createPlayers(playerCount),
   items: [],
   particles: [],
   popups: [],
@@ -151,13 +150,13 @@ export class CoinCollectorEngine {
   private coinTimer = 0;
   private bombTimer = 0;
 
-  constructor(playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4) {
     this.playerCount = clamp(Math.round(playerCount), 2, 4);
-    this.state = createState(this.playerCount, colors);
+    this.state = createState(this.playerCount);
   }
 
   restart(): void {
-    this.state = createState(this.playerCount, this.colors);
+    this.state = createState(this.playerCount);
     this.events = [];
     this.nextItemId = 1;
     this.lastCountdown = 0;
@@ -623,6 +622,4 @@ export class CoinCollectorEngine {
     state.popups = state.popups.filter((popup) => popup.age < popup.life);
   }
 }
-
-
 

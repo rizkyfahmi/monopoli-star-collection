@@ -44,4 +44,3 @@ export function ActionButton({ hp, maxHp, ammo, maxAmmo, outline, ...rest }: Act
     />
   );
 }
-

@@ -102,4 +102,3 @@ export class LayerCache {
     return true;
   }
 }
-

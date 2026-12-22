@@ -288,4 +288,3 @@ export function ContinuePillFrame({ disabled }: ContinuePillFrameProps) {
     </svg>
   )
 }
-

@@ -1,16 +1,15 @@
 import { KEY_LEGEND } from './keyboardControls';
-import {
-  DEFAULT_COLOR_ORDER,
-  PLAYER_COLOR_PALETTE,
-  type PlayerColorInfo,
-} from '../src/utils/playerColors';
+import type { PlayerSlot } from './keyboardControls';
 
-const FALLBACK_COLORS: readonly PlayerColorInfo[] = DEFAULT_COLOR_ORDER.map((id) => PLAYER_COLOR_PALETTE[id]);
+const COLORS: Record<PlayerSlot, string> = {
+  'player-1': '#FACC15',
+  'player-2': '#3B82F6',
+  'player-3': '#EF4444',
+  'player-4': '#22C55E',
+};
 
 interface Props {
   playerCount: number;
-  /** Warna pilihan lobi per slot; tanpa pilihan memakai urutan bawaan. */
-  colors?: readonly PlayerColorInfo[];
   /** Tampilkan tombol aksi (Spasi / Enter) selain tombol arah. */
   withAction?: boolean;
   /** Jarak dari tepi layar (px); biasanya area aman. */
@@ -23,13 +22,12 @@ interface Props {
  * Posisi pojok sama dengan analog: P1 kiri atas, P2 kanan atas (kanan bawah bila berdua),
  * P3 kiri bawah, P4 kanan bawah.
  */
-export function KeyHints({ playerCount, colors, withAction = false, inset }: Props) {
+export function KeyHints({ playerCount, withAction = false, inset }: Props) {
   const safe = inset ?? { top: 0, right: 0, bottom: 0, left: 0 };
   const slots = (['player-1', 'player-2', 'player-3', 'player-4'] as const).slice(0, Math.min(4, Math.max(2, playerCount)));
   return (
     <>
-      {slots.map((id, index) => {
-        const color = (colors?.[index] ?? FALLBACK_COLORS[index]).color;
+      {slots.map((id) => {
         const left = id === 'player-1' || id === 'player-3';
         const top = id === 'player-1' || (id === 'player-2' && playerCount > 2);
         const legend = KEY_LEGEND[id];
@@ -40,11 +38,11 @@ export function KeyHints({ playerCount, colors, withAction = false, inset }: Pro
             style={{
               ...(left ? { left: safe.left + 16 } : { right: safe.right + 16 }),
               ...(top ? { top: safe.top + 56 } : { bottom: safe.bottom + 16 }),
-              borderColor: `${color}88`,
+              borderColor: `${COLORS[id]}88`,
             }}
             aria-hidden="true"
           >
-            <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em]" style={{ color }}>
+            <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em]" style={{ color: COLORS[id] }}>
               P{id.slice(-1)}
             </span>
             <div className="flex gap-1">
@@ -64,5 +62,3 @@ export function KeyHints({ playerCount, colors, withAction = false, inset }: Pro
     </>
   );
 }
-
-

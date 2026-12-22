@@ -1400,4 +1400,3 @@ const buildMonsterSprites = (q: number, skinCanvas: HTMLCanvasElement): MonsterS
 };
 
 export { clamp01 };
-

@@ -183,9 +183,9 @@ const cornerPositionStyle = (slot: CornerSlot, layout: ViewportLayout): CSSPrope
 
 const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
 
-export default function HungryHipposGame({ players: initialPlayers, colors: initialColors }: MiniGameProps) {
+export default function HungryHipposGame({ players: initialPlayers }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new HungryHipposEngine(initialPlayers, initialColors));
+  const [engine] = useState(() => new HungryHipposEngine(initialPlayers));
   // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
   const botRef = useBotDriver(() => import('./bot'));
   const [renderer] = useState(() => new HungryHipposRenderer());
@@ -726,8 +726,6 @@ export default function HungryHipposGame({ players: initialPlayers, colors: init
     </main>
   );
 }
-
-
 
 
 

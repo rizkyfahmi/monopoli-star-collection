@@ -69,4 +69,3 @@ export function PauseMenu({ volume, onResume, onMenu, onRestart, onVolumeChange,
     </div>
   );
 }
-

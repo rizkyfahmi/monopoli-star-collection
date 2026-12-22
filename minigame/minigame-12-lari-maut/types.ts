@@ -137,4 +137,3 @@ export type GameEvent =
 
 export type MoveMap = Record<PlayerId, Vec2>;
 
-

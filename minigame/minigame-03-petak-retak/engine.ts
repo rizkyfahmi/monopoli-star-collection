@@ -1,4 +1,3 @@
-import { paintSlot, type SlotColors } from '../slotColors';
 import type {
   CrackLevel,
   GameEvent,
@@ -49,14 +48,14 @@ const distanceToTile = (x: number, y: number, col: number, row: number): number 
   Math.hypot(x - clamp(x, col, col + 1), y - clamp(y, row, row + 1));
 
 /** 2 pemain berhadapan diagonal (P2 di kanan bawah), selain itu urut per pojok. */
-const lineup = (playerCount: number, colors?: SlotColors): PlayerBlueprint[] => {
+const lineup = (playerCount: number): PlayerBlueprint[] => {
   const count = clamp(playerCount, 2, 4);
   const list = PLAYER_BLUEPRINTS.slice(0, count);
   if (count === 2) list[1] = { ...list[1], spawn: PLAYER_BLUEPRINTS[3].spawn };
-  return list.map((blueprint, index) => paintSlot(blueprint, colors, index));
+  return list;
 };
 
-const createState = (playerCount: number, colors?: SlotColors): GameState => ({
+const createState = (playerCount: number): GameState => ({
   phase: 'COUNTDOWN',
   countdown: COUNTDOWN_SECONDS,
   goFlash: 0,
@@ -70,7 +69,7 @@ const createState = (playerCount: number, colors?: SlotColors): GameState => ({
     hitAge: 99,
     seed: Math.random() * 1000,
   })),
-  players: lineup(playerCount, colors).map(({ spawn, ...info }) => ({
+  players: lineup(playerCount).map(({ spawn, ...info }) => ({
     ...info,
     x: spawn.x,
     y: spawn.y,
@@ -100,13 +99,13 @@ export class ArenaEngine {
   private lastCountdown = 0;
   private readonly playerCount: number;
 
-  constructor(playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(playerCount = 4) {
     this.playerCount = playerCount;
-    this.state = createState(playerCount, colors);
+    this.state = createState(playerCount);
   }
 
   restart(): void {
-    this.state = createState(this.playerCount, this.colors);
+    this.state = createState(this.playerCount);
     this.lastCountdown = 0;
   }
 
@@ -402,5 +401,3 @@ export class ArenaEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
-
-

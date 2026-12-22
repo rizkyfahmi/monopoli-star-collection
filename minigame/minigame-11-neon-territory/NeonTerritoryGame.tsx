@@ -208,9 +208,9 @@ function TimerChip({ seconds, urgent }: { seconds: number; urgent: boolean }) {
   );
 }
 
-export default function NeonTerritoryGame({ players: playerCount, colors }: MiniGameProps) {
+export default function NeonTerritoryGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
-  const [engine] = useState(() => new NeonTerritoryEngine(playerCount, colors));
+  const [engine] = useState(() => new NeonTerritoryEngine(playerCount));
   const [renderer] = useState(() => new NeonTerritoryRenderer());
 
   const [ui, setUi] = useState<NeonTerritoryUiState>(() => engine.getUiState());
@@ -684,12 +684,10 @@ export default function NeonTerritoryGame({ players: playerCount, colors }: Mini
       {ui.phase === 'FINISHED' && winner ? (
         <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
       ) : null}
-    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
 
 
 

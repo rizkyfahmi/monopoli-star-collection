@@ -66,4 +66,3 @@ export function drawCinematic(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasE
   layer.draw(ctx, width, height, 'cinematic', (g) => paint(g, width, height));
   ctx.restore();
 }
-

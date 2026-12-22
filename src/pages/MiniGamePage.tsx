@@ -1,20 +1,15 @@
-import { Suspense, useMemo } from 'react'
+import { Suspense } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Loader2, PackageX } from 'lucide-react'
 import EmptyState from '../components/EmptyState'
 import LandscapeStage from '../components/LandscapeStage'
 import { usePlayers } from '../hooks/usePlayers'
 import { findGame } from '../utils/games'
-import { getSlotColors } from '../utils/playerColors'
 
 export default function MiniGamePage() {
   const { slug } = useParams()
-  const { players, playerColors } = usePlayers()
+  const { players } = usePlayers()
   const game = findGame(slug)
-  const colors = useMemo(
-    () => (players === null ? undefined : getSlotColors(players, playerColors)),
-    [players, playerColors],
-  )
 
   const back = (
     <Link
@@ -55,7 +50,7 @@ export default function MiniGamePage() {
           }
         >
           <LandscapeStage>
-            <GameComponent players={players} colors={colors} />
+            <GameComponent players={players} />
           </LandscapeStage>
         </Suspense>
       ) : game.url ? (
@@ -72,7 +67,3 @@ export default function MiniGamePage() {
     </div>
   )
 }
-
-
-
-

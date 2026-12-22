@@ -1,4 +1,3 @@
-import { paintSlot, type SlotColors } from '../slotColors';
 import type {
   AiController,
   Difficulty,
@@ -263,19 +262,14 @@ const createTiles = (gridSize: number): Tile[] => {
 /** Selisih jatuh sampai sekian detik dianggap bersamaan (seri). */
 const TIE_WINDOW = 0.15;
 
-const createPlayers = (
-  difficulty: Difficulty,
-  gridSize: number,
-  playerCount: number,
-  colors?: SlotColors,
-): Player[] => {
+const createPlayers = (difficulty: Difficulty, gridSize: number, playerCount: number): Player[] => {
   const center = gridSize / 2;
   // Dua pemain ditempatkan berseberangan secara diagonal supaya adil.
   const lineup = PLAYER_BLUEPRINTS.slice(0, playerCount).map((blueprint, index) =>
     playerCount === 2 && index === 1
       ? { ...blueprint, xRatio: PLAYER_BLUEPRINTS[3].xRatio, yRatio: PLAYER_BLUEPRINTS[3].yRatio }
       : blueprint,
-  ).map((blueprint, index) => paintSlot(blueprint, colors, index));
+  );
   return lineup.map((blueprint) => {
     const scaleX = gridSize / 6;
     const x = blueprint.xRatio * scaleX;
@@ -331,14 +325,13 @@ const createGameState = (
   gridSize: number,
   round: number,
   playerCount: number,
-  colors?: SlotColors,
 ): GameState => ({
   phase: 'MENU',
   phaseBeforePause: null,
   difficulty,
   gridSize,
   tiles: createTiles(gridSize),
-  players: createPlayers(difficulty, gridSize, playerCount, colors),
+  players: createPlayers(difficulty, gridSize, playerCount),
   particles: [],
   elapsed: 0,
   countdown: 0,
@@ -374,15 +367,15 @@ export class TrapArenaEngine {
 
   private readonly playerCount: number;
 
-  constructor(gridSize: number = DEFAULT_GRID_SIZE, playerCount = 4, private readonly colors?: SlotColors) {
+  constructor(gridSize: number = DEFAULT_GRID_SIZE, playerCount = 4) {
     this.playerCount = clamp(playerCount, 2, PLAYER_BLUEPRINTS.length);
-    this.state = createGameState('normal', gridSize, 0, this.playerCount, this.colors);
+    this.state = createGameState('normal', gridSize, 0, this.playerCount);
   }
 
   /** `only` diisi saat rematch: hanya pemain yang seri yang hidup lagi, lantai baru. */
   startRound(difficulty: Difficulty, only: PlayerId[] | null = null): void {
     const round = this.state.round + 1;
-    this.state = createGameState(difficulty, this.state.gridSize, round, this.playerCount, this.colors);
+    this.state = createGameState(difficulty, this.state.gridSize, round, this.playerCount);
     if (only) {
       this.state.rematch = only;
       this.state.players = this.state.players.filter((player) => only.includes(player.id));
@@ -393,7 +386,7 @@ export class TrapArenaEngine {
   }
 
   goToMenu(): void {
-    this.state = createGameState(this.state.difficulty, this.state.gridSize, this.state.round, this.playerCount, this.colors);
+    this.state = createGameState(this.state.difficulty, this.state.gridSize, this.state.round, this.playerCount);
   }
 
   pause(): void {
@@ -1503,5 +1496,3 @@ export class TrapArenaEngine {
     this.state.particles = alive;
   }
 }
-
-

@@ -1,4 +1,3 @@
-import { paintSlot, type SlotColors } from '../slotColors';
 import { COLS, ROWS, cellAt, cellAtPoint, cellIndex, createMap } from './map';
 import { CELL_VOID, CELL_WALL } from './types';
 import type {
@@ -138,11 +137,10 @@ function createTank(blueprint: PlayerBlueprint, x: number, y: number): Tank {
   };
 }
 
-function createGameState(playerCount: number, round: number, colors?: SlotColors): GameState {
+function createGameState(playerCount: number, round: number): GameState {
   const map = createMap();
   const count = clamp(Math.round(playerCount), 2, 4);
-  const tanks = PLAYER_PRESETS.slice(0, count).map((preset, index) => {
-    const blueprint = paintSlot(preset, colors, index);
+  const tanks = PLAYER_PRESETS.slice(0, count).map((blueprint) => {
     const spawn = map.spawns[spawnIndexFor(blueprint.id, count)] ?? { x: COLS / 2, y: ROWS / 2 };
     return createTank(blueprint, spawn.x, spawn.y);
   });
@@ -187,15 +185,15 @@ export class TankBattleEngine {
 
   private lastCountdownShown = COUNTDOWN_SECONDS + 1;
 
-  constructor(private readonly playerCount: number, private readonly colors?: SlotColors) {
-    this.state = createGameState(playerCount, 1, colors);
+  constructor(private readonly playerCount: number) {
+    this.state = createGameState(playerCount, 1);
     this.lastCountdownShown = COUNTDOWN_SECONDS + 1;
   }
 
   /** Mulai ronde baru. `only` diisi saat rematch: hanya tank yang seri yang ikut. */
   startRound(only: PlayerId[] | null = null): void {
     const round = this.state.round + 1;
-    this.state = createGameState(this.playerCount, round, this.colors);
+    this.state = createGameState(this.playerCount, round);
     if (only) {
       this.state.rematch = only;
       this.state.tanks = this.state.tanks.filter((tank) => only.includes(tank.id));
@@ -880,5 +878,3 @@ export class TankBattleEngine {
     }
   }
 }
-
-
