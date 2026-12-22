@@ -4,7 +4,10 @@ import './WinPopup.css';
 interface WinPopupProps {
   winnerName: string;
   description?: string;
+  continueLabel?: string;
   onContinue: () => void;
+  backLabel?: string;
+  onBack?: () => void;
 }
 
 /**
@@ -36,14 +39,17 @@ export function resolvePlayerColorLabel(
 export function WinPopup({
   winnerName,
   description = 'Kamu Berhasil Memenangkan permainan!',
+  continueLabel = 'Lanjutkan',
   onContinue,
+  backLabel = 'Kembali',
+  onBack,
 }: WinPopupProps) {
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Selamat, ${winnerName}`}
-      className="win-popup-overlay absolute inset-0 z-40 flex items-center justify-center bg-black/50 p-3 sm:p-5"
+      className="win-popup-overlay absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/50 p-3 sm:p-5"
     >
       <div className="win-popup-card">
         <img
@@ -63,12 +69,22 @@ export function WinPopup({
           type="button"
           onClick={onContinue}
           autoFocus
-          aria-label="Lanjutkan"
+          aria-label={continueLabel}
           className="win-popup-btn"
         >
-          <span className="win-popup-btn-label">Lanjutkan</span>
+          <span className="win-popup-btn-label">{continueLabel}</span>
         </button>
       </div>
+
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className="win-popup-back-btn"
+        >
+          {backLabel}
+        </button>
+      ) : null}
     </div>
   );
 }

@@ -136,3 +136,31 @@
   white-space: nowrap;
   transition: transform 0.14s ease;
 }
+
+.win-popup-back-btn {
+  min-width: 150px;
+  min-height: 44px;
+  padding: 0.55rem 1.5rem;
+  border-radius: 9999px;
+  border: 3px solid #3b1503;
+  background: linear-gradient(180deg, #fff8de 0%, #f6d898 100%);
+  color: #2c1002;
+  font-family: 'Fredoka', 'Bricolage Grotesque', system-ui, sans-serif;
+  font-size: clamp(0.9rem, 2.2vmin, 1.05rem);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.45),
+    inset 0 2px 2px rgba(255, 255, 255, 0.85);
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.win-popup-back-btn:hover {
+  transform: scale(1.04);
+  filter: brightness(1.04);
+}
+
+.win-popup-back-btn:active {
+  transform: scale(0.97);
+}

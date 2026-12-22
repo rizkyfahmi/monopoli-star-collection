@@ -1,0 +1,46 @@
+.pirate-sumo {
+  font-family: 'Fredoka', 'Space Grotesk', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pirate-sumo button {
+  cursor: pointer;
+}
+
+.sumo-wood-sign {
+  background: linear-gradient(180deg, #9a4a1a 0%, #7c350d 55%, #5c2407 100%);
+  border: 3px solid #2c1002;
+  box-shadow:
+    0 6px 14px rgba(3, 12, 28, 0.55),
+    inset 0 2px 2px rgba(254, 215, 170, 0.35),
+    inset 0 -3px 5px rgba(45, 16, 2, 0.55);
+}
+
+.sumo-parchment {
+  background: linear-gradient(180deg, #fff6db 0%, #f7da9c 60%, #e5b769 100%);
+  border: 3px solid #451a03;
+  box-shadow:
+    0 8px 20px rgba(3, 12, 28, 0.48),
+    inset 0 2px 3px rgba(255, 255, 255, 0.78);
+}
+
+@keyframes sumo-banner-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-sumo-pop {
+  animation: sumo-banner-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sumo-pop {
+    animation: none;
+  }
+}

@@ -88,13 +88,14 @@ export const TRACKS: Record<string, TrackDef> = {
     arp: { wave: 'triangle', every: 2, shape: [0, 2, 1, 2], octave: 1, gain: 0.1, decay: 0.2 },
     pad: { wave: 'sine', gain: 0.09, cutoff: 2200 },
   },
-  // Badai Baja: derap baris-berbaris, kuningan.
-  'tank-battle': {
-    id: 'tank-battle', name: 'Badai Baja', bpm: 126, root: 52, scale: SCALES.minor, prog: [0, 0, 5, 6],
-    drums: { kick: 'x.......x.x.....', snare: 'x.x.x.x.xxxxxxxx', hat: '..o...o...o...o.', tom: 'x...............', kind: 'hard', hatKind: 'closed', gain: 0.85 },
-    bass: { wave: 'square', pattern: '0..0.0..0..0.0.5', cutoff: 700, gain: 0.32, decay: 0.14 },
-    lead: { voice: 'square', density: 0.32, octave: 1, seed: 61, gain: 0.18 },
-    pad: { wave: 'sawtooth', gain: 0.05, cutoff: 600 },
+  // Armada Bajak Laut: irama pelaut petualangan yang bersemangat.
+  'armada-bajak-laut': {
+    id: 'armada-bajak-laut', name: 'Armada Bajak Laut', bpm: 124, swing: 0.22, root: 50, scale: SCALES.dorian, prog: [0, 6, 3, 4],
+    drums: { kick: 'x.....x.x.......', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', tom: '............x.x.', kind: 'hard', hatKind: 'shaker', gain: 0.8 },
+    bass: { wave: 'triangle', pattern: '0..0..5.0..3..5.', cutoff: 820, gain: 0.45, decay: 0.2 },
+    lead: { voice: 'soft', density: 0.48, octave: 1, seed: 67, gain: 0.26 },
+    arp: { wave: 'triangle', every: 2, shape: [0, 2, 1, 2], octave: 2, gain: 0.08, decay: 0.16 },
+    pad: { wave: 'sine', gain: 0.08, cutoff: 1400 },
   },
   // Kuis Meledak: panggung acara kuis, ketukan jam.
   'ruang-kuis': {
@@ -105,14 +106,14 @@ export const TRACKS: Record<string, TrackDef> = {
     arp: { wave: 'square', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.08 },
     pad: { wave: 'triangle', gain: 0.07, cutoff: 1500 },
   },
-  // Bajak Kolam: air jernih, gelembung, lincah.
-  'fish-frenzy': {
-    id: 'fish-frenzy', name: 'Bajak Kolam', bpm: 100, swing: 0.16, root: 50, scale: SCALES.mixolydian, prog: [0, 3, 0, 6],
-    drums: { kick: 'x.....x.........', snare: '....o.......o...', hat: 'o.o.o.o.o.o.o.o.', kind: 'soft', hatKind: 'shaker', gain: 0.7 },
-    bass: { wave: 'sine', pattern: '0..0....5..0....', cutoff: 800, gain: 0.6, decay: 0.28 },
-    lead: { voice: 'soft', density: 0.4, octave: 1, seed: 83, gain: 0.3 },
-    arp: { wave: 'sine', every: 1, shape: [0, 1, 2, 1, 2, 1], octave: 2, gain: 0.1, decay: 0.22 },
-    pad: { wave: 'sine', gain: 0.12, cutoff: 1800 },
+  // Pirate Sumo: tabuhan genderang taiko bajak laut yang penuh tenaga.
+  'pirate-sumo': {
+    id: 'pirate-sumo', name: 'Pirate Sumo', bpm: 118, swing: 0.12, root: 48, scale: SCALES.dorian, prog: [0, 0, 3, 4],
+    drums: { kick: 'x...x...x..x....', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.', tom: '..x...x...x...x.', kind: 'hard', hatKind: 'shaker', gain: 0.82 },
+    bass: { wave: 'triangle', pattern: '0..0.0..3..0.5..', cutoff: 760, gain: 0.52, decay: 0.22 },
+    lead: { voice: 'soft', density: 0.44, octave: 1, seed: 83, gain: 0.26 },
+    arp: { wave: 'triangle', every: 2, shape: [0, 2, 1, 2], octave: 2, gain: 0.08, decay: 0.16 },
+    pad: { wave: 'sine', gain: 0.09, cutoff: 1400 },
   },
   // Benteng Meriam: lagu pelaut yang bergoyang.
   'cannon-island': {
@@ -157,13 +158,13 @@ export const TRACKS: Record<string, TrackDef> = {
     lead: { voice: 'saw', density: 0.3, octave: 1, seed: 131, gain: 0.2 },
     pad: { wave: 'sawtooth', gain: 0.06, cutoff: 420 },
   },
-  // Kabur Sel Maut: menyelinap, senyap, denyut cemas.
-  'prison-escape': {
-    id: 'prison-escape', name: 'Kabur Sel Maut', bpm: 96, root: 49, scale: SCALES.minor, prog: [0, 0, 5, 4],
-    drums: { kick: 'x.........x.....', snare: '................', hat: 'o...o...o...o..o', tom: '......o.......o.', kind: 'soft', hatKind: 'closed', gain: 0.7 },
-    bass: { wave: 'sine', pattern: '0.......0.0.....', cutoff: 500, gain: 0.7, decay: 0.4 },
-    lead: { voice: 'pluck', density: 0.18, octave: 1, seed: 149, gain: 0.3 },
-    pad: { wave: 'triangle', gain: 0.1, cutoff: 600 },
+  // Pulau Labirin Bajak Laut: petualangan pulau tropis, misterius tapi ceria.
+  'pulau-labirin': {
+    id: 'pulau-labirin', name: 'Pulau Labirin Bajak Laut', bpm: 108, root: 50, scale: SCALES.dorian, prog: [0, 3, 4, 0],
+    drums: { kick: 'x.....x...x.....', snare: '....o.......o...', hat: 'o.o.o.o.o.o.o.o.', tom: '......x.......o.', kind: 'soft', hatKind: 'shaker', gain: 0.72 },
+    bass: { wave: 'triangle', pattern: '0...3...4...0...', cutoff: 540, gain: 0.62, decay: 0.3 },
+    lead: { voice: 'pluck', density: 0.34, octave: 1, seed: 149, gain: 0.3 },
+    pad: { wave: 'triangle', gain: 0.09, cutoff: 760 },
   },
   // Hippo Rakus: konyol, bergoyang, tuba dan marimba.
   'hungry-hippos': {
