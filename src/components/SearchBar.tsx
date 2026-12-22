@@ -12,7 +12,7 @@ export default function SearchBar({ value, onChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
 
   return (
-    <div className="relative mx-auto w-full max-w-[23rem] sm:max-w-[26rem] lg:-mt-3 lg:max-w-[27.5rem] xl:-mt-8 xl:max-w-[29rem]">
+    <div className="relative mx-auto w-full max-w-[23rem] sm:max-w-[26rem] lg:-mt-2 lg:max-w-[27.5rem] xl:-mt-6 xl:max-w-[29rem]">
       <div className="pirate-search-float relative aspect-[1928/426] w-full select-none">
         <img
           src={pirateSearchBar}
@@ -44,9 +44,11 @@ export default function SearchBar({ value, onChange }: Props) {
                 inputRef.current?.focus()
               }}
               aria-label="Hapus pencarian"
-              className="flex size-6 shrink-0 items-center justify-center rounded-full bg-amber-950/12 text-[#3b1503] transition hover:bg-amber-950/20 active:scale-95 sm:size-7"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-[#3b1503] transition active:scale-95"
             >
-              <X className="size-3.5 stroke-[2.6]" aria-hidden />
+              <span className="flex size-6 items-center justify-center rounded-full bg-amber-950/15 hover:bg-amber-950/25 sm:size-7">
+                <X className="size-3.5 stroke-[2.6]" aria-hidden />
+              </span>
             </button>
           )}
         </div>

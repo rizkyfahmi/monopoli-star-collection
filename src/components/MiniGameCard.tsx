@@ -20,7 +20,7 @@ export default function MiniGameCard({ game, players, onOpen }: Props) {
       type="button"
       onClick={() => onOpen(game)}
       aria-haspopup="dialog"
-      className={`animate-rise group relative block w-full aspect-[1053/598] select-none text-left drop-shadow-[0_10px_18px_rgba(3,12,28,0.56)] transition-all duration-200 ease-out hover:-translate-y-1 hover:brightness-[1.03] hover:drop-shadow-[0_14px_24px_rgba(3,12,28,0.65)] active:translate-y-0.5 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 rounded-2xl ${
+      className={`@container animate-rise group relative block w-full aspect-[1053/598] select-none text-left drop-shadow-[0_10px_18px_rgba(3,12,28,0.56)] transition-all duration-200 ease-out hover:-translate-y-1 hover:brightness-[1.03] hover:drop-shadow-[0_14px_24px_rgba(3,12,28,0.65)] active:translate-y-0.5 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 rounded-2xl ${
         fits ? '' : 'opacity-75 saturate-75'
       }`}
     >
@@ -55,10 +55,10 @@ export default function MiniGameCard({ game, players, onOpen }: Props) {
 
       {/* Judul & Deskripsi Singkat di Perkamen Kiri Bawah */}
       <div className="pointer-events-none absolute bottom-[5.5%] left-[6.8%] right-[41.8%] top-[71.5%] z-20 flex flex-col justify-center">
-        <h2 className="font-pirate-display truncate text-[clamp(14px,3.8vw,17px)] leading-[1.12] tracking-tight text-[#1c0b02] sm:text-[clamp(13px,2.1vw,15.5px)] lg:text-[clamp(13.5px,1.45vw,16.5px)]">
+        <h2 className="font-pirate-display truncate text-[clamp(12px,5.2cqw,18px)] leading-[1.12] tracking-tight text-[#1c0b02]">
           {game.title}
         </h2>
-        <p className="font-pirate-ui mt-0.5 line-clamp-1 text-[clamp(10px,2.5vw,11.5px)] font-bold leading-tight text-[#2b1404]/90 sm:text-[clamp(9.5px,1.4vw,11px)] lg:text-[clamp(9.5px,0.98vw,11px)]">
+        <p className="font-pirate-ui mt-0.5 line-clamp-1 text-[clamp(9.5px,3.3cqw,12px)] font-bold leading-tight text-[#2b1404]/90">
           {game.description}
         </p>
       </div>

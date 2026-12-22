@@ -258,3 +258,28 @@
     animation: none;
   }
 }
+
+/* Penyesuaian kompak untuk HP/layar pendek dalam posisi landscape agar seluruh elemen muat nyaman */
+@media (max-height: 520px) and (orientation: landscape) {
+  .pirate-selection-shell {
+    max-width: min(30rem, 92vw);
+  }
+  .pirate-selection-shell header img {
+    max-height: 31dvh;
+    width: auto;
+  }
+  .pirate-selection-grid {
+    margin-top: 0.35rem;
+    width: 82%;
+    gap: 0.65rem;
+  }
+  .pirate-selection-grid > button {
+    max-height: 28dvh;
+  }
+  .pirate-selection-cta {
+    margin-top: 0.45rem;
+    min-height: 2.75rem;
+    width: 82%;
+    font-size: 1.05rem;
+  }
+}

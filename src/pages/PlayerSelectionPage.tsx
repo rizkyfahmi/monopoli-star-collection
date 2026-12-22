@@ -58,7 +58,7 @@ export default function PlayerSelectionPage() {
   }
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden px-2.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6">
+    <div className="pirate-selection-page relative flex min-h-dvh w-full flex-col items-center justify-center overflow-x-hidden overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(0.65rem,env(safe-area-inset-left))] pr-[max(0.65rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6">
       {/* Full-bleed HD Pirate Harbor Scene Background */}
       <img
         src={pirateDockBg}
@@ -90,7 +90,7 @@ export default function PlayerSelectionPage() {
       </div>
 
       {/* Centered Foreground Adventure Game Board UI */}
-      <div className="animate-rise relative z-10 flex w-full max-w-[44rem] flex-col items-center">
+      <div className="pirate-selection-shell animate-rise relative z-10 my-auto flex w-full max-w-[44rem] flex-col items-center">
         {/* HD Transparent Pirate Header Crest + Title Board PNG dengan Efek Apung & Kilau */}
         <header className="relative w-full">
           <div
@@ -149,7 +149,7 @@ export default function PlayerSelectionPage() {
         <div
           role="radiogroup"
           aria-label="Jumlah pemain"
-          className="mt-2.5 grid w-[92%] grid-cols-3 gap-2.5 sm:mt-3 sm:w-[86%] sm:gap-4"
+          className="pirate-selection-grid mt-2.5 grid w-[94%] grid-cols-3 gap-2 sm:mt-3 sm:w-[86%] sm:gap-4"
         >
           {options.map((n, index) => {
             const active = selected === n
@@ -187,7 +187,7 @@ export default function PlayerSelectionPage() {
 
                 {/* Prominent Player Count Numeral */}
                 <span
-                  className={`font-pirate-num relative z-10 text-[2.7rem] leading-none tracking-tight transition-transform duration-200 group-hover:scale-105 sm:text-[3.85rem] ${
+                  className={`font-pirate-num relative z-10 text-[clamp(2rem,9.5vw,3.85rem)] leading-none tracking-tight transition-transform duration-200 group-hover:scale-105 ${
                     active ? 'pirate-num-selected scale-105' : 'pirate-num-unselected'
                   }`}
                 >
@@ -196,7 +196,7 @@ export default function PlayerSelectionPage() {
 
                 {/* "pemain" label directly beneath numeral */}
                 <span
-                  className={`font-pirate-display relative z-10 mt-0.5 text-[0.82rem] tracking-wide sm:mt-1 sm:text-[1.12rem] ${
+                  className={`font-pirate-display relative z-10 mt-0.5 text-[clamp(0.68rem,3vw,1.12rem)] tracking-wide sm:mt-1 ${
                     active ? 'pirate-label-selected' : 'pirate-label-unselected'
                   }`}
                 >
@@ -216,7 +216,7 @@ export default function PlayerSelectionPage() {
           disabled={selected === null}
           onClick={proceed}
           style={{ animationDelay: '340ms' }}
-          className={`animate-pirate-card-in font-pirate-display group relative mt-3.5 flex min-h-[3.35rem] w-[92%] items-center justify-center gap-2 rounded-full text-lg tracking-wide transition-all duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 sm:mt-4 sm:min-h-[4.15rem] sm:w-[86%] sm:text-[1.45rem] ${
+          className={`pirate-selection-cta animate-pirate-card-in font-pirate-display group relative mt-3.5 flex min-h-[3.25rem] w-[94%] items-center justify-center gap-2 rounded-full text-[clamp(1rem,4.5vw,1.45rem)] tracking-wide transition-all duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 sm:mt-4 sm:min-h-[4.15rem] sm:w-[86%] ${
             selected === null
               ? 'cursor-not-allowed text-slate-300/75 drop-shadow-[0_6px_12px_rgba(2,10,24,0.5)]'
               : 'animate-pirate-cta pirate-cta-text cursor-pointer hover:-translate-y-0.5 hover:scale-[1.015] hover:brightness-105 active:translate-y-0.5 active:scale-[0.985]'

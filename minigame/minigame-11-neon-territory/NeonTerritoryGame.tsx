@@ -571,7 +571,7 @@ export default function NeonTerritoryGame({ players: playerCount }: MiniGameProp
           onClick={handlePause}
           disabled={!canInterrupt}
           aria-label="Jeda permainan"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-pink-400/35 bg-slate-950/75 text-pink-100 shadow-lg backdrop-blur-md transition-colors hover:border-pink-300 hover:text-white disabled:pointer-events-none disabled:opacity-30 sm:h-10 sm:w-10"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-pink-400/35 bg-slate-950/75 text-pink-100 shadow-lg backdrop-blur-md transition-colors hover:border-pink-300 hover:text-white disabled:pointer-events-none disabled:opacity-30"
         >
           <Pause size={17} />
         </button>

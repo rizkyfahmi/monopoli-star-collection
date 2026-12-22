@@ -32,10 +32,10 @@
 
 html, body, #root { min-height: 100%; }
 
-/* Tanpa zoom cubit / ketuk dua kali; scroll satu jari tetap boleh di halaman katalog. */
-html { touch-action: pan-x pan-y; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+/* Halaman non-game tetap bisa di-scroll, di-zoom, dan diseleksi teksnya secara normal. */
+html { overscroll-behavior-x: none; }
 
-/* Dipasang otomatis oleh LandscapeStage saat minigame berjalan: halaman TIDAK bisa di-scroll. */
+/* Dipasang otomatis oleh LandscapeStage saat minigame berjalan: cegah scroll, zoom, dan seleksi teks. */
 html.game-lock,
 html.game-lock body,
 html.game-lock #root {
@@ -46,6 +46,8 @@ html.game-lock #root {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 body {

@@ -467,7 +467,7 @@ export default function SnowballArenaGame({ players: playerCount }: MiniGameProp
           onClick={handlePause}
           disabled={!canInterrupt}
           aria-label="Jeda permainan"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25 sm:h-11 sm:w-11"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
         >
           <Pause size={18} />
         </button>

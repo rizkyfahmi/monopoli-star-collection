@@ -530,7 +530,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
           onClick={handlePause}
           disabled={!canInterrupt}
           aria-label="Jeda permainan"
-          className="group relative flex h-8 w-16 items-center justify-center transition disabled:pointer-events-none disabled:opacity-30 sm:h-9 sm:w-20"
+          className="group relative flex h-11 w-16 items-center justify-center transition disabled:pointer-events-none disabled:opacity-30 sm:w-20"
         >
           <svg
             viewBox="0 0 100 42"

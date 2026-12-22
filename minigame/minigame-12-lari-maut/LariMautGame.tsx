@@ -135,9 +135,11 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
     const update = () => setLayout(computeLayout());
     window.addEventListener('resize', update);
     window.addEventListener('orientationchange', update);
+    window.visualViewport?.addEventListener('resize', update);
     return () => {
       window.removeEventListener('resize', update);
       window.removeEventListener('orientationchange', update);
+      window.visualViewport?.removeEventListener('resize', update);
     };
   }, []);
 
@@ -359,17 +361,6 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
 
       {overlay === 'none' && ui.phase === 'FINISHED' && ui.result ? (
         <WinBoard result={ui.result} onRestart={restart} onMenu={openMenu} />
-      ) : null}
-
-      {layout.portrait ? (
-        <div className="absolute inset-0 z-[70] flex items-center justify-center bg-lava-950 p-6 text-center font-display text-2xl font-extrabold uppercase">
-          <div className="flex flex-col items-center gap-4">
-            Lebarkan jendela agar landscape
-            <button type="button" onClick={openMenu} className="border border-white/20 px-5 py-2 text-sm">
-              Menu
-            </button>
-          </div>
-        </div>
       ) : null}
     </main>
   );

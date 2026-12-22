@@ -31,7 +31,7 @@ export function PirateCatalogLogo() {
       />
 
       {/* Wrapper apung + interaksi hover/press */}
-      <div className="pirate-logo-float relative h-[56px] w-[148px] transition-transform duration-200 group-hover:scale-[1.045] group-active:scale-95 sm:h-[76px] sm:w-[201px] lg:h-[88px] lg:w-[232px] xl:h-[98px] xl:w-[259px]">
+      <div className="pirate-logo-float relative h-[42px] w-[108px] transition-transform duration-200 group-hover:scale-[1.045] group-active:scale-95 min-[375px]:h-[52px] min-[375px]:w-[138px] sm:h-[76px] sm:w-[201px] lg:h-[88px] lg:w-[232px] xl:h-[98px] xl:w-[259px]">
         <img
           src={pirateMonopoliLogo}
           alt="Monopoli Star Collection"

@@ -76,16 +76,16 @@ export default function MainPage() {
             {totalPages > 1 && (
               <nav
                 aria-label="Halaman katalog mini game"
-                className="flex items-center justify-center gap-2 pt-0.5 sm:gap-2.5"
+                className="flex flex-wrap items-center justify-center gap-2 pt-0.5 sm:gap-2.5"
               >
                 <button
                   type="button"
                   disabled={safePage <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
                   aria-label="Halaman sebelumnya"
-                  className="flex size-8 items-center justify-center rounded-full border-2 border-[#f59e0b]/85 bg-[#3b1503]/85 text-amber-100 shadow-md transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:size-9"
+                  className="flex size-11 items-center justify-center rounded-full border-2 border-[#f59e0b]/85 bg-[#3b1503]/85 text-amber-100 shadow-md transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <ChevronLeft className="size-4 stroke-[2.8]" aria-hidden />
+                  <ChevronLeft className="size-5 stroke-[2.8]" aria-hidden />
                 </button>
 
                 {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => {
@@ -96,7 +96,7 @@ export default function MainPage() {
                       type="button"
                       onClick={() => setPage(pageNum)}
                       aria-current={isCurrent ? 'page' : undefined}
-                      className={`font-pirate-ui flex size-8 items-center justify-center rounded-full border-2 text-xs font-bold shadow-md transition active:scale-95 sm:size-9 sm:text-sm ${
+                      className={`font-pirate-ui flex size-11 items-center justify-center rounded-full border-2 text-sm font-bold shadow-md transition active:scale-95 ${
                         isCurrent
                           ? 'border-[#3b1503] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] text-[#2b1404] ring-2 ring-yellow-200/75'
                           : 'border-[#3b1503] bg-[#2f1606]/85 text-white hover:bg-[#5c2a0a]'
@@ -112,9 +112,9 @@ export default function MainPage() {
                   disabled={safePage >= totalPages}
                   onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   aria-label="Halaman berikutnya"
-                  className="flex size-8 items-center justify-center rounded-full border-2 border-[#f59e0b]/85 bg-[#3b1503]/85 text-amber-100 shadow-md transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 sm:size-9"
+                  className="flex size-11 items-center justify-center rounded-full border-2 border-[#f59e0b]/85 bg-[#3b1503]/85 text-amber-100 shadow-md transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <ChevronRight className="size-4 stroke-[2.8]" aria-hidden />
+                  <ChevronRight className="size-5 stroke-[2.8]" aria-hidden />
                 </button>
               </nav>
             )}

@@ -75,18 +75,18 @@ export default function AppLayout() {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(4,24,56,0.04)_0%,rgba(4,16,38,0.14)_100%)]" />
         </div>
 
-        <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[1640px] flex-col px-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-[max(0.45rem,env(safe-area-inset-top))] sm:px-5 lg:px-[1.8vw]">
+        <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-[1640px] flex-col pb-[max(0.9rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.45rem,env(safe-area-inset-top))] sm:pl-[max(1.25rem,env(safe-area-inset-left))] sm:pr-[max(1.25rem,env(safe-area-inset-right))] lg:pl-[max(1.8vw,env(safe-area-inset-left))] lg:pr-[max(1.8vw,env(safe-area-inset-right))]">
           {/* Top Adventure Header matching exact reference: STAR COLLECTION Left | QR + Player Tag + Pirate Avatar Right */}
-          <header className="relative z-30 flex items-start justify-between gap-2 pt-0.5 sm:pt-1">
+          <header className="relative z-30 flex items-center justify-between gap-1.5 pt-0.5 sm:items-start sm:gap-2 sm:pt-1">
             <Link
               to="/games"
               aria-label="Monopoli Star Collection"
-              className="group rounded-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
+              className="group shrink-0 rounded-2xl focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
             >
               <PirateCatalogLogo />
             </Link>
 
-            <div className="flex items-center gap-2 pt-1 sm:gap-2.5 sm:pt-2" ref={dropdownRef}>
+            <div className="flex shrink-0 items-center gap-1.5 pt-0.5 sm:gap-2.5 sm:pt-2" ref={dropdownRef}>
               {showPlayers && (
                 <div className="relative">
                   <button
@@ -94,23 +94,23 @@ export default function AppLayout() {
                     aria-expanded={menuOpen}
                     aria-haspopup="menu"
                     onClick={() => setMenuOpen((prev) => !prev)}
-                    className="group relative inline-flex h-[40px] w-[134px] select-none items-center justify-between rounded-2xl px-3.5 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 sm:h-[48px] sm:w-[162px] sm:px-4 lg:h-[52px] lg:w-[174px] lg:px-[18px]"
+                    className="group relative inline-flex h-[44px] w-[114px] select-none items-center justify-between rounded-2xl px-2.5 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 min-[375px]:w-[132px] min-[375px]:px-3.5 sm:h-[48px] sm:w-[162px] sm:px-4 lg:h-[52px] lg:w-[174px] lg:px-[18px]"
                   >
                     <img
                       src={piratePillFrame}
                       alt=""
                       aria-hidden
                       draggable={false}
-                      className="pointer-events-none absolute inset-0 h-full w-full select-none object-contain"
+                      className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill sm:object-contain"
                     />
                     <img
                       src={piratePillStar}
                       alt=""
                       aria-hidden
                       draggable={false}
-                      className="pointer-events-none relative z-10 h-[55%] w-auto shrink-0 select-none"
+                      className="pointer-events-none relative z-10 h-[50%] w-auto shrink-0 select-none sm:h-[55%]"
                     />
-                    <span className="font-pirate-display relative z-10 text-[13px] leading-none tracking-tight text-[#1c0b02] sm:text-[15px] lg:text-[16px]">
+                    <span className="font-pirate-display relative z-10 whitespace-nowrap text-[12px] leading-none tracking-tight text-[#1c0b02] min-[375px]:text-[13px] sm:text-[15px] lg:text-[16px]">
                       {players} pemain
                     </span>
                     <img
@@ -118,7 +118,7 @@ export default function AppLayout() {
                       alt=""
                       aria-hidden
                       draggable={false}
-                      className={`pointer-events-none relative z-10 h-[23%] w-auto shrink-0 select-none transition-transform duration-200 ${
+                      className={`pointer-events-none relative z-10 h-[22%] w-auto shrink-0 select-none transition-transform duration-200 ${
                         menuOpen ? 'rotate-180' : ''
                       }`}
                     />
@@ -142,7 +142,7 @@ export default function AppLayout() {
                                 setPlayers(count)
                                 setMenuOpen(false)
                               }}
-                              className={`font-pirate-display flex w-full items-center justify-between rounded-xl px-3 py-2 text-sm tracking-tight transition active:scale-95 ${
+                              className={`font-pirate-display flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm tracking-tight transition active:scale-95 ${
                                 isCurrent
                                   ? 'pirate-dropdown-option-active'
                                   : 'pirate-dropdown-option hover:brightness-105'
@@ -172,7 +172,7 @@ export default function AppLayout() {
                 onClick={() => navigate('/')}
                 title="Kembali ke Halaman Awal"
                 aria-label="Kembali ke Halaman Awal"
-                className="group relative inline-flex h-[40px] w-[82px] select-none items-center justify-center gap-1.5 rounded-2xl px-3 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 sm:h-[48px] sm:w-[162px] sm:px-4 lg:h-[52px] lg:w-[174px]"
+                className="group relative inline-flex h-[44px] w-[58px] select-none items-center justify-center gap-1.5 rounded-2xl px-2.5 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 min-[375px]:w-[68px] sm:h-[48px] sm:w-[162px] sm:px-4 lg:h-[52px] lg:w-[174px]"
               >
                 <img
                   src={piratePillFrame}

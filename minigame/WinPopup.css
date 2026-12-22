@@ -91,10 +91,13 @@
 
 .win-popup-btn {
   position: absolute;
-  left: 35.02%;
-  top: 82.5%;
+  left: 50%;
+  top: 91.11%;
+  transform: translate(-50%, -50%);
   width: 29.88%;
+  min-width: 112px;
   height: 17.22%;
+  min-height: 44px;
   border: 0;
   border-radius: 9999px;
   padding: 0;

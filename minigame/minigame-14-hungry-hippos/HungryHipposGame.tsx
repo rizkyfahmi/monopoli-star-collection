@@ -565,7 +565,7 @@ export default function HungryHipposGame({ players: initialPlayers }: MiniGamePr
             onClick={handlePause}
             disabled={!canInterrupt}
             aria-label="Jeda permainan"
-            className="mt-1 flex h-8 w-8 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-slate-100 shadow-lg backdrop-blur-sm transition hover:border-amber-300/70 hover:text-white disabled:pointer-events-none disabled:opacity-30"
+            className="mt-1 flex h-11 w-11 items-center justify-center rounded-full border border-white/25 bg-slate-950/75 text-slate-100 shadow-lg backdrop-blur-sm transition hover:border-amber-300/70 hover:text-white disabled:pointer-events-none disabled:opacity-30"
           >
             <Pause size={14} />
           </button>

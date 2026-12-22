@@ -3,10 +3,8 @@ import {
   Pause,
   Play,
   RotateCcw,
-  Smartphone,
   Volume2,
   VolumeX,
-  Waves,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -222,7 +220,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
 
   // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
   const input = usePlayerInput({
-    enabled: !paused && !layout.portrait,
+    enabled: !paused,
     playerCount,
     onMove: (slot, vector) => {
       movesRef.current[slot as PlayerId] = vector;
@@ -556,7 +554,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
           onClick={handlePause}
           disabled={ui.phase === 'FINISHED'}
           aria-label="Jeda permainan"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25 sm:h-11 sm:w-11"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
         >
           <Pause size={18} />
         </button>
@@ -584,7 +582,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
 
       {ui.phase === 'ROUND_INTRO' && ui.rematch ? <RematchBanner names={ui.rematch} /> : null}
 
-      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} hidden={layout.portrait} />
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {paused ? (
         <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
@@ -648,29 +646,6 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       {ui.phase === 'FINISHED' && winner ? (
         <WinPopup winnerName={winnerLabel} onContinue={handleOpenMenu} />
       ) : null}
-      {layout.portrait && (
-        <div className="absolute inset-0 z-[60] flex flex-col items-center justify-center gap-3 bg-lava-950 p-6 text-center text-ash-100">
-          <div className="rounded-3xl border-2 border-white/[0.12] bg-white/[0.04] p-4">
-            <Smartphone size={54} className="rotate-90 text-ember-400" />
-          </div>
-          <h2 className="flex items-center gap-2 font-display text-3xl">
-            <Waves size={22} className="text-ember-400" />
-            Turn it sideways
-          </h2>
-          <p className="max-w-sm text-sm font-semibold leading-snug text-ash-300">
-            Buah di Awan is built for landscape. Rotate your phone or
-            tablet so the board and all four analog sticks fit on one screen.
-          </p>
-          <button
-            type="button"
-            onClick={handleOpenMenu}
-            className="mt-2 flex items-center justify-center gap-2 border border-white/[0.12] bg-white/[0.04] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-ash-200"
-          >
-            <MenuIcon size={14} />
-            Menu
-          </button>
-        </div>
-      )}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
