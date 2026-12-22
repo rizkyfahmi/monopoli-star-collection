@@ -1,0 +1,27 @@
+.tank-battle {
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+.tank-battle button {
+  cursor: pointer;
+}
+.tank-battle button:disabled {
+  cursor: default;
+}
+.tank-battle input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+.tank-battle input[type='range']::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid #150708;
+  border-radius: 9999px;
+  background: #ffb13d;
+}
+

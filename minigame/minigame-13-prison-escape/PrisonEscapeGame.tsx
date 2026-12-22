@@ -1,0 +1,658 @@
+import {
+  Menu as MenuIcon,
+  Pause,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { MiniGameProps } from '../../src/types';
+import { stickCornerOffset, scaleStick, stageScale } from '../../src/utils/joystickLayout';
+import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { RematchBanner } from '../RematchBanner';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
+import { drawCinematic } from '../cinematic';
+import { createQualityGovernor } from '../renderQuality';
+import { StartCountdown } from '../StartCountdown';
+import { gateMoves, controlsActive } from '../startSequence';
+import { PrisonEscapeAudio } from './audio';
+import { createDefaultMoves, PrisonEscapeEngine } from './engine';
+import { PrisonEscapeRenderer } from './render';
+import type {
+  GameEvent,
+  PlayerHudInfo,
+  PlayerId,
+  PlayerMoveMap,
+  PrisonEscapeUiState,
+  Vec2,
+} from './types';
+import { VirtualJoystick } from './VirtualJoystick';
+import { useBotDriver } from '../../src/bot/useBot';
+import { KeyHints } from '../KeyHints';
+import { usePlayerInput } from '../input';
+import type { PlayerInputController } from '../input';
+
+const VOLUME_STORAGE_KEY = 'star-collection:volume:prison-escape';
+
+interface SafeInsets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+interface ViewportLayout {
+  width: number;
+  height: number;
+  stickSize: number;
+  cornerX: number;
+  cornerY: number;
+  safe: SafeInsets;
+  boardInsets: SafeInsets;
+}
+
+type CornerSlot = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+const ZERO_INSETS: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+const readStoredVolume = (): number => {
+  try {
+    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+    if (raw === null) return 0.72;
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) ? clamp(parsed, 0, 1) : 0.72;
+  } catch {
+    return 0.72;
+  }
+};
+
+const readSafeArea = (): SafeInsets => {
+  if (typeof document === 'undefined') return ZERO_INSETS;
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+    'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);';
+  document.body.appendChild(probe);
+  const computed = window.getComputedStyle(probe);
+  const parse = (value: string): number => {
+    const numeric = Number.parseFloat(value);
+    return Number.isFinite(numeric) ? numeric : 0;
+  };
+  const safe: SafeInsets = {
+    top: parse(computed.paddingTop),
+    right: parse(computed.paddingRight),
+    bottom: parse(computed.paddingBottom),
+    left: parse(computed.paddingLeft),
+  };
+  probe.remove();
+  return safe;
+};
+
+const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout => {
+  const stage = getStageSize();
+  const width = measuredW && measuredW > 0 ? measuredW : stage.width;
+  const height = measuredH && measuredH > 0 ? measuredH : stage.height;
+  const safe = toStageInsets(readSafeArea());
+  const portrait = height > width;
+  const shortSide = Math.min(width, height);
+
+  const stickSize = scaleStick(Math.round(clamp(shortSide * 0.21, 70, 128) * stageScale(width, height)));
+  const corner = stickCornerOffset(width, height, stickSize);
+
+  const boardInsets: SafeInsets = portrait
+    ? {
+        top: safe.top + corner.y + stickSize + 14,
+        right: safe.right + 6,
+        bottom: safe.bottom + corner.y + stickSize + 14,
+        left: safe.left + 6,
+      }
+    : {
+        top: safe.top + 4,
+        right: safe.right + Math.max(8, corner.x + stickSize - 6),
+        bottom: safe.bottom + 4,
+        left: safe.left + Math.max(8, corner.x + stickSize - 6),
+      };
+
+  return {
+    width,
+    height,
+    stickSize,
+    cornerX: corner.x,
+    cornerY: corner.y,
+    safe,
+    boardInsets,
+  };
+};
+
+/**
+ * Each prisoner's joystick corner matches their exit gate quadrant:
+ * - P1 Merah  : bottom-left (diagonal from P2 Biru in 2-player mode!)
+ * - P2 Biru   : top-right
+ * - P3 Kuning : top-left
+ * - P4 Hijau  : bottom-right
+ */
+const getPlayerCorner = (playerId: PlayerId): CornerSlot => {
+  if (playerId === 'player-1') return 'bottom-left';
+  if (playerId === 'player-2') return 'top-right';
+  if (playerId === 'player-3') return 'top-left';
+  return 'bottom-right';
+};
+
+const controlPosition = (corner: CornerSlot, layout: ViewportLayout): CSSProperties => {
+  switch (corner) {
+    case 'top-left':
+      return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY };
+    case 'top-right':
+      return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY };
+    case 'bottom-left':
+      return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
+    case 'bottom-right':
+      return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
+  }
+};
+
+const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
+
+export default function PrisonEscapeGame({ players: playerCount, colors }: MiniGameProps) {
+  const navigate = useNavigate();
+  const [engine] = useState(() => new PrisonEscapeEngine(playerCount, colors));
+  const [renderer] = useState(() => new PrisonEscapeRenderer());
+
+  const [ui, setUi] = useState<PrisonEscapeUiState>(() => engine.getUiState());
+  const [volume, setVolume] = useState<number>(readStoredVolume);
+  const [layout, setLayout] = useState<ViewportLayout>(() => computeLayout());
+  const [runKey, setRunKey] = useState(0);
+
+  const mainRef = useRef<HTMLElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioRef = useRef<PrisonEscapeAudio | null>(null);
+  const audioUnlockedRef = useRef(false);
+  const movesRef = useRef<PlayerMoveMap>(createDefaultMoves());
+  const inputRef = useRef<PlayerInputController | null>(null);
+  // Mode bot (hanya untuk merekam klip contoh, aktif lewat ?bot=<seed>).
+  const botRef = useBotDriver(() => import('./bot'));
+  const reducedMotionRef = useRef(false);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+
+  const resetMoves = useCallback(() => {
+    inputRef.current?.reset();
+  }, []);
+
+  const unlockAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audioUnlockedRef.current = true;
+    void audio.unlock().then(() => {
+      if (
+        volumeRef.current > 0 &&
+        audioRef.current === audio &&
+        engine.state.phase === 'PLAYING'
+      ) {
+        audio.startMusic();
+      }
+    });
+  }, [engine]);
+
+  const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
+    const makeHandler = (id: PlayerId) => (vector: Vec2) => {
+      inputRef.current?.setAnalog(id, vector);
+    };
+    return {
+      'player-1': makeHandler('player-1'),
+      'player-2': makeHandler('player-2'),
+      'player-3': makeHandler('player-3'),
+      'player-4': makeHandler('player-4'),
+    };
+  }, [unlockAudio]);
+
+  // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  const input = usePlayerInput({
+    enabled: controlsActive(ui.phase),
+    playerCount,
+    onMove: (slot, vector) => {
+      movesRef.current[slot as PlayerId] = vector;
+    },
+    onActivity: unlockAudio,
+  });
+  inputRef.current = input;
+
+  useEffect(() => {
+    const audio = new PrisonEscapeAudio(volumeRef.current);
+    audioRef.current = audio;
+    return () => {
+      audio.dispose();
+      if (audioRef.current === audio) {
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+    const audio = audioRef.current;
+    if (audio) {
+      audio.setVolume(volume);
+      if (volume > 0 && audioUnlockedRef.current && engine.state.phase === 'PLAYING') {
+        audio.startMusic();
+      }
+    }
+    try {
+      window.localStorage.setItem(VOLUME_STORAGE_KEY, volume.toFixed(3));
+    } catch {
+      // Storage may be unavailable in private browsing mode.
+    }
+  }, [engine, volume]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => {
+      reducedMotionRef.current = media.matches;
+    };
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    let rafId = 0;
+    const updateLayout = () => {
+      const el = mainRef.current;
+      setLayout(computeLayout(el?.clientWidth, el?.clientHeight));
+    };
+    const scheduleUpdate = () => {
+      updateLayout();
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(updateLayout);
+    };
+
+    const observer =
+      typeof ResizeObserver !== 'undefined' && mainRef.current
+        ? new ResizeObserver(scheduleUpdate)
+        : null;
+    if (observer && mainRef.current) {
+      observer.observe(mainRef.current);
+    }
+
+    scheduleUpdate();
+    window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('orientationchange', scheduleUpdate);
+    window.screen.orientation?.addEventListener('change', scheduleUpdate);
+    window.visualViewport?.addEventListener('resize', scheduleUpdate);
+    return () => {
+      cancelAnimationFrame(rafId);
+      observer?.disconnect();
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('orientationchange', scheduleUpdate);
+      window.screen.orientation?.removeEventListener('change', scheduleUpdate);
+      window.visualViewport?.removeEventListener('resize', scheduleUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, []);
+
+
+  const handlePause = useCallback(() => {
+    const phase = engine.state.phase;
+    if (phase !== 'PLAYING' && phase !== 'COUNTDOWN') return;
+    audioRef.current?.playUiClick();
+    audioRef.current?.stopMusic();
+    engine.pause();
+    resetMoves();
+    setUi(engine.getUiState());
+  }, [engine, resetMoves]);
+
+  const handleResume = useCallback(() => {
+    audioRef.current?.playUiClick();
+    engine.resume();
+    resetMoves();
+    if (engine.state.phase === 'PLAYING' && volumeRef.current > 0 && audioUnlockedRef.current) {
+      audioRef.current?.startMusic();
+    }
+    setUi(engine.getUiState());
+  }, [engine, resetMoves]);
+
+  const handleRestart = useCallback(() => {
+    audioRef.current?.playUiClick();
+    audioRef.current?.stopMusic();
+    resetMoves();
+    engine.restart(null);
+    setRunKey((k) => k + 1);
+    setUi(engine.getUiState());
+  }, [engine, resetMoves]);
+
+  const handleMenu = useCallback(() => {
+    audioRef.current?.stopMusic();
+    resetMoves();
+    navigate('/games');
+  }, [navigate, resetMoves]);
+
+  const handleVolumeChange = useCallback(
+    (nextVolume: number) => {
+      const clamped = clamp(nextVolume, 0, 1);
+      setVolume(clamped);
+      if (clamped > 0) {
+        unlockAudio();
+      }
+    },
+    [unlockAudio],
+  );
+
+  // Auto-pause when tab/app becomes hidden
+  useEffect(() => {
+    const handleVisibility = () => {
+      resetMoves();
+      const phase = engine.state.phase;
+      if (document.hidden && (phase === 'PLAYING' || phase === 'COUNTDOWN')) {
+        audioRef.current?.stopMusic();
+        engine.pause();
+        setUi(engine.getUiState());
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [engine, resetMoves]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+
+    let animationFrame = 0;
+    let previous = performance.now();
+    let lastUiUpdate = previous;
+    let lastUiPhase = engine.state.phase;
+    let viewport = { width: 0, height: 0, dpr: 1 };
+
+    const quality = createQualityGovernor();
+    const resizeCanvas = () => {
+      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      const pixelWidth = Math.round(width * dpr);
+      const pixelHeight = Math.round(height * dpr);
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth;
+        canvas.height = pixelHeight;
+      }
+      viewport = { width, height, dpr };
+    };
+
+    const resizeObserver = new ResizeObserver(resizeCanvas);
+    resizeObserver.observe(canvas);
+    window.addEventListener('resize', resizeCanvas);
+    window.visualViewport?.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    const playEvent = (event: GameEvent) => {
+      if (!audioUnlockedRef.current) return;
+      const audio = audioRef.current;
+      if (!audio) return;
+      switch (event.type) {
+        case 'countdown':
+          audio.playCountdown(event.value);
+          break;
+        case 'go':
+          audio.playGo();
+          if (volumeRef.current > 0) {
+            audio.startMusic();
+          }
+          break;
+        case 'key-pickup':
+          audio.playKeyPickup();
+          break;
+        case 'key-drop':
+          audio.playKeyDrop();
+          break;
+        case 'key-unlock':
+          audio.playKeyUnlock();
+          break;
+        case 'gate-open':
+          audio.playGateOpen();
+          break;
+        case 'guard-alert':
+          audio.playGuardAlert();
+          break;
+        case 'warden-roar':
+          audio.playWardenRoar();
+          break;
+        case 'caught':
+          audio.playCaught();
+          break;
+        case 'laser-zap':
+          audio.playLaserZap();
+          break;
+        case 'rematch':
+          audio.stopMusic();
+          audio.playGuardAlert();
+          break;
+        case 'finish':
+          audio.playVictory();
+          break;
+      }
+    };
+
+    const frame = (now: number) => {
+      if (quality.tick(now)) resizeCanvas();
+      const delta = clamp((now - previous) / 1000, 0, 0.05);
+      previous = now;
+
+      const driven = movesRef.current;
+      botRef.current?.(engine.state, driven, delta);
+      const events = engine.update(delta, { moves: gateMoves(engine.state.phase, 'locked', driven) });
+      for (const event of events) {
+        playEvent(event);
+      }
+
+      const activeLayout = layoutRef.current;
+      context.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
+      context.clearRect(0, 0, viewport.width, viewport.height);
+      renderer.draw(context, engine.state, {
+        width: viewport.width,
+        height: viewport.height,
+        dt: delta,
+        time: now / 1000,
+        topInset: activeLayout.boardInsets.top,
+        bottomInset: activeLayout.boardInsets.bottom,
+        leftInset: activeLayout.boardInsets.left,
+        rightInset: activeLayout.boardInsets.right,
+        reducedMotion: reducedMotionRef.current,
+      });
+      if (quality.level === 0) drawCinematic(context, canvas);
+
+      const phase = engine.state.phase;
+      const hasStateEvent = events.some(
+        (e) =>
+          e.type === 'key-pickup' ||
+          e.type === 'key-drop' ||
+          e.type === 'key-unlock' ||
+          e.type === 'gate-open' ||
+          e.type === 'caught' ||
+          e.type === 'laser-zap' ||
+          e.type === 'rematch' ||
+          e.type === 'finish',
+      );
+      const isLive = phase === 'PLAYING' || phase === 'COUNTDOWN';
+      if (phase !== lastUiPhase || hasStateEvent || (isLive && now - lastUiUpdate >= 110)) {
+        setUi(engine.getUiState());
+        lastUiUpdate = now;
+        lastUiPhase = phase;
+      }
+
+      animationFrame = requestAnimationFrame(frame);
+    };
+
+    animationFrame = requestAnimationFrame(frame);
+
+    return () => {
+      cancelAnimationFrame(animationFrame);
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', resizeCanvas);
+      window.visualViewport?.removeEventListener('resize', resizeCanvas);
+    };
+  }, [engine, renderer]);
+
+  const canInterrupt = ui.phase === 'PLAYING' || ui.phase === 'COUNTDOWN';
+  const winner = ui.winnerId
+    ? ui.players.find((player) => player.id === ui.winnerId) ?? null
+    : null;
+  const winnerLabel = resolvePlayerColorLabel(winner?.color, winner?.name);
+  const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
+
+  return (
+    <main
+      ref={mainRef}
+      className="prison-escape fixed inset-0 z-50 select-none overflow-hidden bg-[#061311] text-slate-50"
+      onPointerDownCapture={unlockAudio}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <canvas
+        ref={canvasRef}
+        className="absolute inset-0 h-full w-full touch-none"
+        aria-label="Arena permainan Kabur Sel Maut"
+      />
+
+      {/* Top-Center Wooden-Framed Digital Escape Timer ("00" format) & Pause Control */}
+      <div
+        className="absolute left-1/2 z-30 flex -translate-x-1/2 items-center"
+        style={{ top: layout.safe.top + 3 }}
+      >
+        <button
+          type="button"
+          onClick={handlePause}
+          disabled={!canInterrupt}
+          aria-label="Timer dan Jeda permainan"
+          title="Jeda permainan"
+          className="group relative flex h-8 min-w-[3.6rem] items-center justify-center gap-1.5 rounded-xl border-[2.5px] border-[#8A5A32] bg-[linear-gradient(180deg,#232E2B,#111816)] px-2.5 text-slate-100 shadow-[0_6px_16px_rgba(0,0,0,0.7),0_0_0_1px_rgba(38,22,10,0.9),inset_0_1px_2px_rgba(255,255,255,0.16)] transition-colors hover:border-amber-400/80 disabled:pointer-events-none disabled:opacity-40 sm:h-9 sm:min-w-[4.2rem] sm:px-3"
+        >
+          <span className="font-mono text-[15px] font-bold leading-none tracking-[0.12em] text-emerald-50 tabular-nums [text-shadow:0_0_10px_rgba(255,255,255,0.35)] sm:text-[17px]">
+            {String(Math.min(99, ui.elapsedSeconds)).padStart(2, '0')}
+          </span>
+          <Pause
+            size={12}
+            className="text-amber-200/70 transition-opacity group-hover:text-amber-200"
+          />
+        </button>
+      </div>
+
+      {/* Multi-Touch Virtual Joysticks for Active Players */}
+      {ui.players.map((player: PlayerHudInfo) => {
+        const corner = getPlayerCorner(player.id);
+        return (
+          <div
+            key={`${player.id}-${runKey}`}
+            className="absolute z-20"
+            style={controlPosition(corner, layout)}
+          >
+            <VirtualJoystick
+              onChange={padHandlers[player.id]}
+              color={player.color}
+              accent={player.deepColor}
+              outline={player.outline}
+              size={layout.stickSize}
+              disabled={!controlsActive(ui.phase)}
+              ariaLabel={`Kontrol gerak ${player.name}`}
+              slot={player.id}
+            />
+          </div>
+        );
+      })}
+
+      {/* Shared RematchBanner on simultaneous tie */}
+      {ui.phase === 'COUNTDOWN' && ui.rematch ? (
+        <RematchBanner names={ui.rematch} />
+      ) : null}
+
+      <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
+
+      {/* Pause Modal */}
+      {ui.phase === 'PAUSED' ? (
+        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/72 px-4 py-3 backdrop-blur-sm sm:py-6">
+          <div className="w-full max-w-xs rounded-2xl border-2 border-[#6E5032]/70 bg-[linear-gradient(160deg,rgba(26,45,38,0.98),rgba(10,20,17,0.99))] px-4 py-4 shadow-[0_28px_80px_rgba(0,0,0,0.78)] sm:px-5 sm:py-6">
+            <h2 className="text-center font-display text-2xl font-extrabold uppercase tracking-[-0.03em] text-white sm:text-3xl">
+              Jeda
+            </h2>
+            <div className="mt-3 flex flex-col gap-2 sm:mt-5">
+              <button
+                type="button"
+                onClick={handleResume}
+                autoFocus
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 font-display text-[12px] font-extrabold uppercase tracking-[0.1em] text-slate-950 transition-colors hover:bg-amber-300 sm:py-3"
+              >
+                <Play size={14} fill="currentColor" />
+                Lanjut
+              </button>
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-100 transition-colors hover:border-white/30 hover:bg-white/[0.1] sm:py-3"
+              >
+                <RotateCcw size={14} />
+                Main lagi
+              </button>
+              <button
+                type="button"
+                onClick={handleMenu}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-100 transition-colors hover:border-white/30 hover:bg-white/[0.1] sm:py-3"
+              >
+                <MenuIcon size={14} />
+                Menu
+              </button>
+            </div>
+
+            <div className="mt-4 border-t border-white/10 pt-3 sm:mt-5 sm:pt-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300/80">
+                  <VolumeIcon size={14} className="text-amber-400" />
+                  Volume
+                </span>
+                <span className="font-display text-sm font-bold tabular-nums text-white">
+                  {formatPercent(volume)}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={Math.round(volume * 100)}
+                onChange={(event) =>
+                  handleVolumeChange(Number(event.currentTarget.value) / 100)
+                }
+                aria-label="Volume"
+                className="mt-2.5 h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-amber-400 sm:mt-3"
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Finished / Escape Winner Overlay */}
+      {ui.phase === 'FINISHED' ? (
+        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
+      ) : null}
+    <KeyHints playerCount={playerCount} colors={colors} inset={layout.safe} />
+    </main>
+  );
+}
+
+
+
+
+
+

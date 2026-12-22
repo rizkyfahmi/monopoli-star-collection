@@ -1,0 +1,128 @@
+@import "tailwindcss";
+@import "./styles/pirate-selection.css";
+@import "./styles/pirate-catalog.css";
+@import "../minigame/minigame-01-trap-arena/theme.css";
+@import "../minigame/minigame-02-fruit-memory/theme.css";
+@import "../minigame/minigame-03-petak-retak/theme.css";
+@import "../minigame/minigame-04-snowball-arena/theme.css";
+@import "../minigame/minigame-05-tank-battle/theme.css";
+@import "../minigame/minigame-06-ruang-kuis/theme.css";
+@import "../minigame/minigame-07-fish-frenzy/theme.css";
+@import "../minigame/minigame-08-benteng-meriam/theme.css";
+@import "../minigame/minigame-09-coin-collector/theme.css";
+@import "../minigame/minigame-10-ice-drift/theme.css";
+@import "../minigame/minigame-11-neon-territory/theme.css";
+@import "../minigame/minigame-12-lari-maut/theme.css";
+@import "../minigame/minigame-13-prison-escape/theme.css";
+@import "../minigame/minigame-14-hungry-hippos/theme.css";
+@import "../minigame/minigame-15-gangsing-arena/theme.css";
+@import "../minigame/minigame-16-lane-switch/theme.css";
+@source "../minigame";
+
+@theme {
+  --color-ink-950: #0b1220;
+  --color-ink-900: #111a2e;
+  --color-ink-800: #1a2540;
+  --color-ink-700: #26335a;
+  --color-star-300: #fcd34d;
+  --color-star-400: #fbbf24;
+  --color-star-500: #f59e0b;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body, #root { min-height: 100%; }
+
+/* Halaman non-game tetap bisa di-scroll, di-zoom, dan diseleksi teksnya secara normal. */
+html { overscroll-behavior-x: none; }
+
+/* Dipasang otomatis oleh LandscapeStage saat minigame berjalan: cegah scroll, zoom, dan seleksi teks. */
+html.game-lock,
+html.game-lock body,
+html.game-lock #root {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink-950);
+  color: #e8edf8;
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.28s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise { animation: none; }
+}
+
+/* ---------- Input hybrid: sentuh + keyboard (lihat src/utils/inputMode.ts) ---------- */
+
+/* Analog (.vjoy) selalu tampil, juga di desktop/laptop: isinya label teks tombol keyboard tiap pemain
+   (WASD, Panah, TFGH, IJKL), sementara sentuh dan keyboard tetap bekerja berdampingan.
+   Petunjuk terpisah (.key-hints) digantikan label itu agar tidak dobel. */
+.key-hints { display: none; }
+
+/*
+ * Skala antarmuka untuk layar besar (monitor 1440p/4K, TV). Seluruh HUD, tombol, dan teks memakai
+ * satuan rem, jadi cukup membesarkan ukuran dasar. Sampai tinggi 1080 px tetap 16 px seperti sebelumnya.
+ */
+@media (min-height: 1081px) {
+  html { font-size: calc(16px * min(100vh, 2400px) / 1080); }
+}
+
+/* ---------- Responsif: HP, tablet, laptop, monitor ---------- */
+
+.color-page {
+  padding: max(1rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+}
+
+/* Tablet dan laptop: panel warna lebih lega */
+@media (min-width: 768px) and (min-height: 700px) {
+  .color-page .color-shell { max-width: 42rem; gap: 1.25rem; }
+}
+
+/* HP landscape / layar pendek: semua elemen diringkas agar muat */
+@media (max-height: 520px) and (orientation: landscape) {
+  .color-page { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+  .color-page .color-shell { gap: 0.4rem; max-width: 32rem; }
+  .color-page h1 { font-size: 1.35rem; }
+  .color-page .color-slot { width: auto; height: 21dvh; }
+  .color-page .color-swatch { min-height: 0; gap: 0; }
+  .color-page .color-swatch > span:first-child { width: 8dvh; height: 8dvh; }
+  .color-page .pirate-selection-cta { min-height: 2.75rem; font-size: 1.15rem; }
+}
+
+/* Katalog di HP landscape: tiga kolom */
+@media (max-height: 520px) and (min-width: 640px) {
+  .catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Laptop pendek: papan judul halaman pilih pemain tidak mendorong tombol keluar layar */
+@media (min-height: 521px) and (max-height: 760px) and (orientation: landscape) {
+  .pirate-selection-page .pirate-selection-shell { max-width: min(36rem, 92vw); }
+}
