@@ -68,16 +68,14 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'snowball-arena',
-    title: 'Perang Salju',
-    description: 'Gulung bola salju, lempar lawan, dan dorong mereka keluar arena es!',
+    title: 'Serbu Pulau',
+    description: 'Turun dari kapalmu dan lempar bola besi ke lawan di pulau karang.',
     howToPlay: [
-      'Geser analog di pojok layarmu untuk berjalan. Selama bergerak, bola salju terbentuk dan makin besar.',
-      'Lepaskan analog untuk melempar bola. Bola yang lebih besar mendorong lawan lebih jauh.',
-      'Bola yang sedang kamu gulung juga bisa menabrak lawan dan membuatnya pingsan sejenak.',
-      'Dorong lawan sampai terlempar keluar dari pulau es. Yang jatuh ke air gugur.',
-      'Pemain terakhir yang bertahan di pulau menang.',
+      'Geser analog untuk berjalan. Lepaskan analog untuk melempar bola besi ke arah hadapmu.',
+      'Setiap karakter punya 5 HP. Berlindung di balik batu.',
+      'HP habis berarti gugur. Yang bertahan terakhir menang; bila waktu 2,5 menit habis, HP terbanyak menang.',
     ],
-    keywords: ['salju', 'snow', 'snowball', 'bola', 'arena', 'dorong', 'lempar'],
+    keywords: ['serbu', 'pulau', 'kapal', 'bola besi', 'lempar'],
     minPlayers: 2,
     maxPlayers: 4,
     emoji: '❄️',
@@ -302,9 +300,4 @@ export const miniGames: MiniGame[] = [
     component: lazy(() => import('../../minigame/minigame-16-lane-switch/LaneSwitchGame')),
   },
 ]
-
-
-
-
-
 
