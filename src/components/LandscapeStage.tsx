@@ -3,8 +3,13 @@ import type { CSSProperties, ReactNode } from 'react'
 import { isStageRotated, useViewportValue } from '../utils/orientation'
 import { installInputMode } from '../utils/inputMode'
 
-const readStage = (): string =>
-  isStageRotated() ? `${window.innerWidth}x${window.innerHeight}` : ''
+const readStage = (): string => {
+  if (!isStageRotated()) return ''
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null
+  const w = Math.round(vv?.width ?? window.innerWidth)
+  const h = Math.round(vv?.height ?? window.innerHeight)
+  return `${w}x${h}`
+}
 
 /**
  * Wadah layar penuh untuk minigame. Di HP/tablet yang masih tegak, isinya

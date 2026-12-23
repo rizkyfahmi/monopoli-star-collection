@@ -1,5 +1,5 @@
-import type { MatchResult } from './types';
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
+import type { MatchResult } from './types';
 
 interface WinBoardProps {
   result: MatchResult;
@@ -7,9 +7,9 @@ interface WinBoardProps {
   onMenu: () => void;
 }
 
-export function WinBoard({ result, onMenu }: WinBoardProps) {
+export function WinBoard({ result, onRestart, onMenu }: WinBoardProps) {
   const [best] = result.standings;
   const winnerLabel = resolvePlayerColorLabel(best?.color, best?.name);
 
-  return <WinPopup winnerName={winnerLabel} onContinue={onMenu} />;
+  return <WinPopup winnerName={winnerLabel} onMenu={onMenu} onRestart={onRestart} />;
 }

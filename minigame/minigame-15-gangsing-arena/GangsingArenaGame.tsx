@@ -1,12 +1,4 @@
-import {
-  Menu as MenuIcon,
-  Pause,
-  Play,
-  RotateCcw,
-  RotateCw,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Pause, RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,6 +6,7 @@ import type { MiniGameProps } from '../../src/types';
 import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
+import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { drawCinematic } from '../cinematic';
 import { createQualityGovernor } from '../renderQuality';
@@ -180,7 +173,6 @@ const heartPanelPosition = (slot: CornerSlot, safe: SafeInsets): CSSProperties =
   }
 };
 
-const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
 
 export default function GangsingArenaGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
@@ -489,7 +481,6 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     ? ui.players.find((p) => p.id === ui.winnerId) ?? null
     : null;
   const winnerLabel = resolvePlayerColorLabel(winner?.color, winner?.name);
-  const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
     <main
@@ -641,69 +632,18 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-[#090624]/76 px-4 py-3 backdrop-blur-sm sm:py-6">
-          <div className="w-full max-w-xs rounded-2xl border border-indigo-300/25 bg-[linear-gradient(160deg,rgba(30,22,84,0.98),rgba(14,10,44,0.99))] px-4 py-4 shadow-[0_28px_80px_rgba(0,0,0,0.8)] sm:px-5 sm:py-6">
-            <h2 className="text-center text-2xl font-black uppercase tracking-tight text-white sm:text-3xl">
-              Jeda
-            </h2>
-            <div className="mt-3 flex flex-col gap-2 sm:mt-4">
-              <button
-                type="button"
-                onClick={handleResume}
-                autoFocus
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 transition hover:bg-amber-300 sm:py-3"
-              >
-                <Play size={14} fill="currentColor" />
-                Lanjut
-              </button>
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-100 transition hover:bg-white/[0.14] sm:py-3"
-              >
-                <RotateCcw size={14} />
-                Main Lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-100 transition hover:bg-white/[0.14] sm:py-3"
-              >
-                <MenuIcon size={14} />
-                Menu
-              </button>
-            </div>
-
-            <div className="mt-4 border-t border-white/10 pt-3">
-              <div className="flex items-center justify-between gap-3">
-                <span className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-indigo-200/80">
-                  <VolumeIcon size={14} className="text-amber-400" />
-                  Volume
-                </span>
-                <span className="text-sm font-extrabold tabular-nums text-white">
-                  {formatPercent(volume)}
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(volume * 100)}
-                onChange={(event) =>
-                  handleVolumeChange(Number(event.currentTarget.value) / 100)
-                }
-                aria-label="Volume"
-                className="mt-2 h-2 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-amber-400"
-              />
-            </div>
-          </div>
-        </div>
+        <PiratePauseMenu
+          volume={volume}
+          onResume={handleResume}
+          onMenu={handleMenu}
+          onRestart={handleRestart}
+          onVolumeChange={handleVolumeChange}
+        />
       ) : null}
 
       {/* Finished / Winner Overlay */}
       {ui.phase === 'FINISHED' ? (
-        <WinPopup winnerName={winnerLabel} onContinue={handleMenu} />
+        <WinPopup winnerName={winnerLabel} onMenu={handleMenu} onRestart={handleRestart} />
       ) : null}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>

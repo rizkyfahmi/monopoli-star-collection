@@ -1,12 +1,7 @@
 import {
   AlertCircle,
-  Menu as MenuIcon,
   Pause,
-  Play,
-  RotateCcw,
   Skull,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -15,6 +10,7 @@ import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { RematchBanner } from '../RematchBanner';
 import { StartCountdown } from '../StartCountdown';
+import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { PirateSumoAudio } from './audio';
 import { PirateSumoEngine } from './engine';
@@ -408,7 +404,6 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
     };
   }, [engine, renderer]);
 
-  const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   const finalWinnerLabel =
     ui.finalWinners.length > 1
@@ -587,70 +582,21 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
 
       {/* Modal Jeda */}
       {ui.phase === 'PAUSED' ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="sumo-parchment animate-sumo-pop w-full max-w-xs rounded-2xl px-5 py-6 text-[#2c1002]">
-            <h2 className="text-center text-2xl font-extrabold uppercase tracking-tight">
-              Jeda
-            </h2>
-            <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={handleResume}
-                autoFocus
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#3b1503] bg-gradient-to-b from-[#fde047] to-[#f59e0b] px-4 py-2.5 text-sm font-extrabold uppercase text-[#2c1002] shadow-md transition hover:brightness-105 active:scale-95"
-              >
-                <Play size={15} fill="currentColor" />
-                Lanjut
-              </button>
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#78350f] bg-[#fffbeb] px-4 py-2.5 text-sm font-extrabold uppercase text-[#2c1002] transition hover:bg-[#fef3c7] active:scale-95"
-              >
-                <RotateCcw size={15} />
-                Main Lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#78350f] bg-[#fffbeb] px-4 py-2.5 text-sm font-extrabold uppercase text-[#2c1002] transition hover:bg-[#fef3c7] active:scale-95"
-              >
-                <MenuIcon size={15} />
-                Menu
-              </button>
-            </div>
-
-            <div className="mt-4 border-t border-[#92400e]/30 pt-3">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#78350f]">
-                <span className="flex items-center gap-1.5">
-                  <VolumeIcon size={15} />
-                  Volume
-                </span>
-                <span>{Math.round(volume * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(volume * 100)}
-                onChange={(e) => setVolume(Number(e.currentTarget.value) / 100)}
-                aria-label="Volume"
-                className="mt-2 h-2 w-full cursor-pointer accent-[#d97706]"
-              />
-            </div>
-          </div>
-        </div>
+        <PiratePauseMenu
+          volume={volume}
+          onResume={handleResume}
+          onMenu={handleMenu}
+          onRestart={handleRestart}
+          onVolumeChange={setVolume}
+        />
       ) : null}
 
-      {/* Layar Hasil Akhir (menggunakan WinPopup dengan tombol Main Ulang dan Kembali) */}
+      {/* Layar Hasil Akhir */}
       {ui.phase === 'FINISHED' ? (
         <WinPopup
           winnerName={finalWinnerLabel}
-          continueLabel="Main Ulang"
-          onContinue={handleRestart}
-          backLabel="Kembali"
-          onBack={handleMenu}
+          onMenu={handleMenu}
+          onRestart={handleRestart}
         />
       ) : null}
     </main>

@@ -113,7 +113,8 @@ export default function SnowballArenaGame({ players }: MiniGameProps) {
       {s.winners && (
         <WinPopup
           winnerName={resolvePlayerColorLabel(colors[s.winners[0]].color, `Pemain ${s.winners[0] + 1}`)}
-          onContinue={() => navigate('/games')}
+          onMenu={() => navigate('/games')}
+          onRestart={restart}
         />
       )}
     </div>

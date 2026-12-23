@@ -42,7 +42,7 @@ export default function MainPage() {
       <SearchBar value={query} onChange={setQuery} />
 
       {/* Grid Kartu 3x2 + Paginasi Bulat Terpusat */}
-      <div className="mx-auto flex w-full max-w-[900px] flex-1 flex-col justify-between gap-3 xl:max-w-[940px]">
+      <div className="mx-auto flex w-full max-w-[900px] flex-1 flex-col justify-between gap-3 xl:max-w-[960px] 2xl:max-w-[1180px]">
         {miniGames.length === 0 ? (
           <div className="pirate-parchment-panel rounded-2xl p-6 text-[#2b1404]">
             <EmptyState icon={Dices} title="Belum ada mini game">
@@ -61,7 +61,7 @@ export default function MainPage() {
           </div>
         ) : (
           <section aria-label="Daftar mini game" className="flex flex-1 flex-col justify-between gap-3 lg:gap-3.5">
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-3">
+            <div className="catalog-grid grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2 lg:grid-cols-3 lg:gap-3">
               {pagedGames.map((game) => (
                 <MiniGameCard
                   key={game.slug}

@@ -23,7 +23,7 @@ export default function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
-  const isPlayerSelection = pathname === '/'
+  const isPlayerSelection = pathname === '/' || pathname === '/warna'
   const isCatalog = pathname === '/games'
   const showPlayers = players !== null && !isPlayerSelection
 

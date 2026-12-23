@@ -5,7 +5,7 @@ import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
 import { drawCinematic } from '../cinematic';
 import { createQualityGovernor } from '../renderQuality';
-import { StartCountdown, StartHint } from '../StartCountdown';
+import { StartCountdown } from '../StartCountdown';
 import { Hud } from './Hud';
 import { VirtualJoystick } from './VirtualJoystick';
 import { PauseMenu } from './PauseMenu';
@@ -344,7 +344,6 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
         countdown={ui.countdown}
         goFlash={ui.goFlash}
         hidden={overlay !== 'none'}
-        hint={<StartHint>Lari ke kanan! Jangan sampai diterkam</StartHint>}
       />
 
       {overlay === 'pause' ? (

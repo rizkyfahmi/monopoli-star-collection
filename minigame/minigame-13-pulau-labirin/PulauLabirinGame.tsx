@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import pulauLabirinMapImg from '../../src/assets/pulau-labirin-map.jpg';
 import LandscapeStage from '../../src/components/LandscapeStage';
 import type { MiniGameProps } from '../../src/types';
+import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup } from '../WinPopup';
 import { PulauLabirinAudio } from './audio';
 import { PULAU_LABIRIN_CONFIG } from './config';
@@ -326,43 +327,20 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
 
         {/* Modal Jeda */}
         {ui.phase === 'PAUSED' ? (
-          <div className="pl-pause-overlay" role="dialog" aria-modal="true" aria-label="Permainan Dijeda">
-            <div className="pl-pause-card">
-              <h2 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 900 }}>Permainan Dijeda</h2>
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                className="pl-pause-btn-item pl-pause-btn-item--primary"
-              >
-                ▶ Lanjutkan
-              </button>
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="pl-pause-btn-item"
-              >
-                🔄 Ulangi Permainan
-              </button>
-              <button
-                type="button"
-                onClick={handleBackToMenu}
-                className="pl-pause-btn-item"
-              >
-                🗺️ Kembali ke Menu
-              </button>
-            </div>
-          </div>
+          <PiratePauseMenu
+            onResume={handleTogglePause}
+            onRestart={handleRestart}
+            onMenu={handleBackToMenu}
+            onVolumeChange={(v) => audioRef.current?.setVolume(v)}
+          />
         ) : null}
 
-        {/* Layar Kemenangan menggunakan bingkai pop-up-win.png */}
+        {/* Layar Kemenangan */}
         {ui.phase === 'WON' ? (
           <WinPopup
             winnerName={winnerObj.winLabel}
-            description={`Harta karun ditemukan dalam ${formatTime(ui.elapsedSeconds)}!`}
-            continueLabel="Main Lagi"
-            onContinue={handleRestart}
-            backLabel="Kembali ke Menu"
-            onBack={handleBackToMenu}
+            onMenu={handleBackToMenu}
+            onRestart={handleRestart}
           />
         ) : null}
       </div>

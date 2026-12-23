@@ -64,8 +64,8 @@ export const stickSizeFor = (width: number, height: number): number => {
   const grow = stageScale(width, height)
   return scaleStick(
     isPhone
-      ? Math.round(clamp(shortSide * 0.3, 102, 134))
-      : Math.round(clamp(shortSide * 0.22, 128, 176) * grow),
+      ? Math.round(clamp(shortSide * 0.28, 88, 130))
+      : Math.round(clamp(shortSide * 0.22, 124, 176) * grow),
   )
 }
 

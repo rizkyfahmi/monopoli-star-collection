@@ -1,17 +1,11 @@
-import {
-  Menu as MenuIcon,
-  Pause,
-  Play,
-  RotateCcw,
-  Skull,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
+import { Pause, Skull } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { PiratePauseMenu } from '../PiratePauseMenu';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { StartCountdown } from '../StartCountdown';
 import { ArmadaAudio } from './audio';
 import { ArmadaEngine, createEmptyInputs } from './engine';
@@ -357,7 +351,6 @@ export default function ArmadaBajakLautGame({ players: playerCount }: MiniGamePr
     };
   }, [engine, renderer]);
 
-  const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
     <main
@@ -445,111 +438,25 @@ export default function ArmadaBajakLautGame({ players: playerCount }: MiniGamePr
 
       {/* Pause Modal */}
       {ui.phase === 'PAUSED' ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="armada-winner-panel animate-armada-pop w-full max-w-xs rounded-2xl px-5 py-6 text-[#2c1002]">
-            <h2 className="text-center text-2xl font-extrabold uppercase tracking-tight">
-              Jeda
-            </h2>
-            <div className="mt-4 flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={handleResume}
-                autoFocus
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#3b1503] bg-gradient-to-b from-[#fde047] to-[#f59e0b] px-4 py-2.5 text-sm font-extrabold uppercase tracking-wide text-[#2c1002] shadow-md transition hover:brightness-105 active:scale-95"
-              >
-                <Play size={15} fill="currentColor" />
-                Lanjut
-              </button>
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#78350f] bg-[#fffbeb] px-4 py-2.5 text-sm font-extrabold uppercase tracking-wide text-[#2c1002] transition hover:bg-[#fef3c7] active:scale-95"
-              >
-                <RotateCcw size={15} />
-                Main Lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border-2 border-[#78350f] bg-[#fffbeb] px-4 py-2.5 text-sm font-extrabold uppercase tracking-wide text-[#2c1002] transition hover:bg-[#fef3c7] active:scale-95"
-              >
-                <MenuIcon size={15} />
-                Menu
-              </button>
-            </div>
-
-            <div className="mt-4 border-t border-[#92400e]/30 pt-3">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#78350f]">
-                <span className="flex items-center gap-1.5">
-                  <VolumeIcon size={15} />
-                  Volume
-                </span>
-                <span>{Math.round(volume * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={Math.round(volume * 100)}
-                onChange={(e) => setVolume(Number(e.currentTarget.value) / 100)}
-                aria-label="Volume"
-                className="mt-2 h-2 w-full cursor-pointer accent-[#d97706]"
-              />
-            </div>
-          </div>
-        </div>
+        <PiratePauseMenu
+          volume={volume}
+          onResume={handleResume}
+          onMenu={handleMenu}
+          onRestart={handleRestart}
+          onVolumeChange={setVolume}
+        />
       ) : null}
 
       {/* Winner Screen: "Kapten {warna} Menang!" + "Main Lagi" & "Menu" */}
       {ui.phase === 'FINISHED' ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={
-            ui.winner ? `Kapten ${ui.winner.colorName} Menang!` : 'Pertempuran Selesai'
-          }
-          className="absolute inset-0 z-40 flex items-center justify-center bg-black/55 p-4"
-        >
-          <div className="armada-winner-panel animate-armada-pop w-full max-w-md rounded-3xl px-6 py-7 text-center text-[#2c1002]">
-            <div
-              className="mx-auto flex size-14 items-center justify-center rounded-full border-[3px] border-[#3b1503] shadow-md"
-              style={{ backgroundColor: ui.winner?.color ?? '#FACC15' }}
-            >
-              <Skull className="size-8 text-white drop-shadow-[0_2px_2px_rgba(0,0,0,0.5)]" aria-hidden />
-            </div>
-
-            <p className="mt-3 text-xs font-extrabold uppercase tracking-[0.2em] text-[#92400e]">
-              Armada Bajak Laut
-            </p>
-            <h2 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight text-[#1c0b02] sm:text-3xl">
-              {ui.winner ? `Kapten ${ui.winner.colorName} Menang!` : 'Seri!'}
-            </h2>
-            <p className="mt-1.5 text-sm font-bold text-[#78350f]">
-              Kapal terakhir yang bertahan di lautan!
-            </p>
-
-            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleRestart}
-                autoFocus
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-[#3b1503] bg-gradient-to-b from-[#fde047] to-[#f59e0b] px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-[#1c0b02] shadow-md transition hover:brightness-105 active:scale-95"
-              >
-                <RotateCcw size={16} />
-                Main Lagi
-              </button>
-              <button
-                type="button"
-                onClick={handleMenu}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border-2 border-[#78350f] bg-[#fffbeb] px-5 py-3 text-sm font-extrabold uppercase tracking-wide text-[#2c1002] transition hover:bg-[#fef3c7] active:scale-95"
-              >
-                <MenuIcon size={16} />
-                Menu
-              </button>
-            </div>
-          </div>
-        </div>
+        <WinPopup
+          winnerName={resolvePlayerColorLabel(
+            ui.winner?.color,
+            ui.winner ? `PLAYER ${ui.winner.colorName}` : 'SERI',
+          )}
+          onMenu={handleMenu}
+          onRestart={handleRestart}
+        />
       ) : null}
     </main>
   );

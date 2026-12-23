@@ -8,11 +8,11 @@ interface WinBoardProps {
   onMenu: () => void;
 }
 
-export function WinBoard({ players, winnerId, onMenu }: WinBoardProps) {
+export function WinBoard({ players, winnerId, onRestart, onMenu }: WinBoardProps) {
   const winner = players.find((p) => p.id === winnerId) ?? null;
   const winnerLabel = winner
     ? resolvePlayerColorLabel(winner.color, winner.name)
     : 'SERI!';
 
-  return <WinPopup winnerName={winnerLabel} onContinue={onMenu} />;
+  return <WinPopup winnerName={winnerLabel} onMenu={onMenu} onRestart={onRestart} />;
 }

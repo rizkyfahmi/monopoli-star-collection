@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LandscapeStage from '../../src/components/LandscapeStage';
 import type { MiniGameProps } from '../../src/types';
+import { PiratePauseMenu } from '../PiratePauseMenu';
 import { StartCountdown } from '../StartCountdown';
 import { WinPopup } from '../WinPopup';
 import { PirateLaneAudio } from './audio';
@@ -410,39 +411,19 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
 
         {/* Modal Jeda */}
         {ui?.phase === 'PAUSED' ? (
-          <div className="plb-pause-overlay" role="dialog" aria-modal="true" aria-label="Permainan Dijeda">
-            <div className="plb-pause-card">
-              <h2 style={{ margin: '0 0 6px', fontSize: 22, fontWeight: 900 }}>Permainan Dijeda</h2>
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                className="plb-pause-btn-item plb-pause-btn-item--primary"
-              >
-                ▶ Lanjutkan
-              </button>
-              <button type="button" onClick={handleRestart} className="plb-pause-btn-item">
-                🔄 Ulangi Pertandingan
-              </button>
-              <button type="button" onClick={handleBackToMenu} className="plb-pause-btn-item">
-                🗺️ Kembali ke Menu
-              </button>
-            </div>
-          </div>
+          <PiratePauseMenu
+            onResume={handleTogglePause}
+            onRestart={handleRestart}
+            onMenu={handleBackToMenu}
+          />
         ) : null}
 
         {/* Hasil Akhir Pertandingan */}
         {ui?.phase === 'MATCH_END' ? (
           <WinPopup
             winnerName={`PLAYER ${matchWinnerMeta.colorName.toUpperCase()}`}
-            description={
-              ui.winReason === 'last-survivor'
-                ? 'Menang otomatis sebagai satu-satunya benteng yang masih bertahan!'
-                : `Menang dengan menguasai ${ui.players[matchWinnerMeta.id].zonesControlled} wilayah saat waktu habis!`
-            }
-            continueLabel="Main Lagi"
-            onContinue={handleRestart}
-            backLabel="Kembali ke Menu"
-            onBack={handleBackToMenu}
+            onMenu={handleBackToMenu}
+            onRestart={handleRestart}
           />
         ) : null}
       </div>
