@@ -231,6 +231,3 @@ export function VirtualJoystick({
     </div>
   );
 }
-
-
-

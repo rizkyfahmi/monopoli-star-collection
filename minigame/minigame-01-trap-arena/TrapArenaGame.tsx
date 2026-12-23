@@ -1,4 +1,3 @@
-import { seatFor, seatStyle } from '../../src/utils/playerSetup';
 import {
   Menu as MenuIcon,
   Pause,
@@ -135,8 +134,6 @@ const controlPosition = (
   layout: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
-  const seat = seatFor(playerId);
-  if (seat) return seatStyle(seat, layout.safe, layout.cornerX, layout.cornerY);
   // Mode 2 pemain: joystick P2 pindah ke pojok kanan bawah, mengikuti karakternya.
   if (playerCount === 2 && playerId === 'player-2') {
     return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
@@ -343,7 +340,9 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
 
     const quality = createQualityGovernor();
     const resizeCanvas = () => {
-      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
+      // HD: minimal 2x, maksimal 3x, dibatasi sekitar 4K agar memori tetap aman.
+      const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1),
+        Math.sqrt(8_300_000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
       const pixelWidth = Math.round(width * dpr);
@@ -568,8 +567,3 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
-
-
-
-
-
