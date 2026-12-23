@@ -1,4 +1,4 @@
-import { RIVER_W, riverY } from './scene';
+import { FOREST_CX, FOREST_CY, RIVER_W, riverRingPoint } from './scene';
 import type { Particle } from './types';
 import { makeCanvas } from './env';
 import type { ViewRect } from './env';
@@ -42,22 +42,29 @@ const blob = (ctx: Ctx, color: string, x: number, y: number, r: number, alpha: n
   ctx.globalAlpha = 1;
 };
 
-/** Kilau cahaya yang mengalir di permukaan sungai. */
-export const drawRiverShimmer = (ctx: Ctx, view: ViewRect, time: number): void => {
-  const span = view.x1 - view.x0 + 160;
+/** Kilau cahaya yang mengalir di permukaan sungai melingkar. */
+export const drawRiverShimmer = (ctx: Ctx, _view: ViewRect, time: number): void => {
   ctx.save();
   ctx.lineCap = 'round';
-  for (let i = 0; i < 64; i += 1) {
-    const speed = 14 + (i % 5) * 5;
-    const x = view.x0 - 80 + ((i * 53.7 + time * speed) % span);
-    const off = (((i * 0.6180339) % 1) - 0.5) * RIVER_W * 0.82;
-    const len = 12 + (i % 4) * 7;
+  for (let i = 0; i < 48; i += 1) {
+    const speed = 0.08 + (i % 5) * 0.025;
+    const angle = (i * 0.6180339 * TAU + time * speed) % TAU;
+    const nextAngle = angle + 0.055 + (i % 4) * 0.015;
+    const off = (((i * 0.381966) % 1) - 0.5) * RIVER_W * 0.72;
+    const p1 = riverRingPoint(angle);
+    const p2 = riverRingPoint(nextAngle);
+    const n1 = Math.hypot(p1.x - FOREST_CX, p1.y - FOREST_CY) || 1;
+    const n2 = Math.hypot(p2.x - FOREST_CX, p2.y - FOREST_CY) || 1;
+    const x1 = p1.x + ((p1.x - FOREST_CX) / n1) * off;
+    const y1 = p1.y + ((p1.y - FOREST_CY) / n1) * off;
+    const x2 = p2.x + ((p2.x - FOREST_CX) / n2) * off;
+    const y2 = p2.y + ((p2.y - FOREST_CY) / n2) * off;
     const a = 0.1 + 0.16 * (0.5 + 0.5 * Math.sin(time * 2.1 + i * 1.7));
     ctx.strokeStyle = i % 3 === 0 ? `rgba(255,255,255,${a})` : `rgba(170,225,240,${a})`;
-    ctx.lineWidth = 1.2 + (i % 3) * 0.5;
+    ctx.lineWidth = 1.2 + (i % 3) * 0.45;
     ctx.beginPath();
-    ctx.moveTo(x, riverY(x) + off);
-    ctx.lineTo(x + len, riverY(x + len) + off);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
   }
   ctx.restore();

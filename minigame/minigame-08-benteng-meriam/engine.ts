@@ -3,8 +3,7 @@ import {
   BALL_SPEED,
   CASTLE_HALF,
   CASTLE_HP,
-  castleXsFor,
-  CASTLE_Y,
+  castlePositionsFor,
   COUNTDOWN_SECONDS,
   FINISH_DELAY,
   FIRE_COOLDOWN,
@@ -13,6 +12,7 @@ import {
   NORMAL_HP,
   NORMAL_MAX_ACTIVE,
   NORMAL_RADIUS,
+  NORMAL_SCORE,
   PENDING_TTL,
   PLAYERS,
   SPECIAL_HP,
@@ -27,7 +27,7 @@ import {
   normalSpeed,
 } from './config';
 import { START_GO_SECONDS } from '../startSequence';
-import { RIVER_W, pathY, riverY } from './scene';
+import { FOREST_CX, FOREST_CY, PATH_RX, PATH_RY, inRiverCorridor, pathRingPoint } from './scene';
 import type {
   Castle,
   FinishReason,
@@ -56,31 +56,34 @@ const angleDiff = (from: number, to: number): number => {
   return d;
 };
 
-const createCastle = (index: number, x: number): Castle => ({
-  id: PLAYERS[index].id,
-  index,
-  x,
-  y: CASTLE_Y,
-  hp: CASTLE_HP,
-  alive: true,
-  angle: -Math.PI / 2,
-  aimAngle: -Math.PI / 2,
-  holding: false,
-  hasAim: false,
-  cooldown: 0,
-  recoil: 0,
-  flash: 0,
-  shake: 0,
-  pendingAngle: null,
-  pendingTtl: 0,
-  tickAcc: 0,
-  score: 0,
-  kills: 0,
-  specials: 0,
-  shots: 0,
-  diedAt: null,
-  smokeT: 0,
-});
+const createCastle = (index: number, x: number, y: number): Castle => {
+  const inward = Math.atan2(FOREST_CY - y, FOREST_CX - x);
+  return {
+    id: PLAYERS[index].id,
+    index,
+    x,
+    y,
+    hp: CASTLE_HP,
+    alive: true,
+    angle: inward,
+    aimAngle: inward,
+    holding: false,
+    hasAim: false,
+    cooldown: 0,
+    recoil: 0,
+    flash: 0,
+    shake: 0,
+    pendingAngle: null,
+    pendingTtl: 0,
+    tickAcc: 0,
+    score: 0,
+    kills: 0,
+    specials: 0,
+    shots: 0,
+    diedAt: null,
+    smokeT: 0,
+  };
+};
 
 const createState = (playerCount: number): GameState => ({
   phase: 'COUNTDOWN',
@@ -91,7 +94,7 @@ const createState = (playerCount: number): GameState => ({
   goFlash: 0,
   finishing: null,
   finishTimer: 0,
-  castles: castleXsFor(playerCount).map((x, index) => createCastle(index, x)),
+  castles: castlePositionsFor(playerCount).map((pos, index) => createCastle(index, pos.x, pos.y)),
   monsters: [],
   balls: [],
   particles: [],
@@ -416,10 +419,49 @@ export class BentengMeriamEngine {
 
   private spawnNormal(): void {
     const s = this.state;
-    const x = rand(250, 1350);
-    const y = -34;
-    const target = this.nextTarget();
-    const castle = s.castles[target];
+    const useFlank = Math.random() < 0.62;
+    let flankX: number | undefined;
+    let flankY: number | undefined;
+    let target = this.nextTarget();
+    let baseAngle: number;
+    let curveBias = 0;
+
+    if (useFlank) {
+      // Sebagian monster keluar dari hutan tengah menuju pinggir kiri/kanan/atas/bawah,
+      // lalu berbelok melengkung dengan halus menuju benteng terdekat.
+      const edge = Math.floor(Math.random() * 4);
+      if (edge === 0) {
+        // Pinggir kiri
+        flankX = rand(110, 180);
+        flankY = rand(320, 580);
+      } else if (edge === 1) {
+        // Pinggir kanan
+        flankX = rand(1420, 1490);
+        flankY = rand(320, 580);
+      } else if (edge === 2) {
+        // Pinggir atas
+        flankX = rand(560, 1040);
+        flankY = rand(88, 148);
+      } else {
+        // Pinggir bawah
+        flankX = rand(560, 1040);
+        flankY = rand(752, 812);
+      }
+      target = this.nearestAlive(flankX, flankY);
+      baseAngle = Math.atan2(flankY - FOREST_CY, flankX - FOREST_CX);
+    } else {
+      const castle = s.castles[target];
+      baseAngle = Math.atan2(castle.y - FOREST_CY, castle.x - FOREST_CX);
+      curveBias = (Math.random() < 0.5 ? 1 : -1) * rand(0.24, 0.44);
+    }
+
+    const spawnAngle = baseAngle + rand(-0.35, 0.35);
+    const spawnDist = rand(18, 54);
+    const x = FOREST_CX + Math.cos(spawnAngle) * spawnDist;
+    const y = FOREST_CY + Math.sin(spawnAngle) * spawnDist;
+    const initialTargetX = flankX ?? s.castles[target].x;
+    const initialTargetY = flankY ?? s.castles[target].y;
+
     s.monsters.push({
       id: s.nextId++,
       kind: 'normal',
@@ -430,10 +472,14 @@ export class BentengMeriamEngine {
       hp: NORMAL_HP,
       maxHp: NORMAL_HP,
       radius: NORMAL_RADIUS,
-      heading: Math.atan2(castle.y - y, castle.x - x),
+      heading: Math.atan2(initialTargetY - y, initialTargetX - x) + curveBias * 0.5,
       speed: normalSpeed(s.time) * rand(0.88, 1.12),
       target,
       dir: 1,
+      flankX,
+      flankY,
+      flankDone: !useFlank,
+      curveBias,
       age: 0,
       flash: 0,
       stun: 0,
@@ -448,8 +494,9 @@ export class BentengMeriamEngine {
     const s = this.state;
     const dir = s.specialSide;
     s.specialSide = dir === 1 ? -1 : 1;
-    const x = dir === 1 ? -70 : WORLD_W + 70;
-    const y = pathY(x);
+    const orbitAngle = rand(0, TAU);
+    const x = FOREST_CX + Math.cos(orbitAngle) * 24;
+    const y = FOREST_CY + Math.sin(orbitAngle) * 24;
     s.monsters.push({
       id: s.nextId++,
       kind: 'special',
@@ -460,10 +507,13 @@ export class BentengMeriamEngine {
       hp: SPECIAL_HP,
       maxHp: SPECIAL_HP,
       radius: SPECIAL_RADIUS,
-      heading: dir === 1 ? 0 : Math.PI,
+      heading: orbitAngle,
       speed: SPECIAL_SPEED,
       target: -1,
       dir,
+      orbitAngle,
+      orbitProgress: 0,
+      orbitPhase: 'enter',
       age: 0,
       flash: 0,
       stun: 0,
@@ -489,14 +539,36 @@ export class BentengMeriamEngine {
       const slow = m.stun > 0 ? 0.25 : 1;
 
       if (m.kind === 'normal') {
-        let castle = s.castles[m.target];
-        if (!castle.alive) {
-          m.target = this.nearestAlive(m.x, m.y);
-          castle = s.castles[m.target];
+        let desired: number;
+        let turnRate = 3.4;
+
+        if (!m.flankDone && m.flankX !== undefined && m.flankY !== undefined) {
+          const dFlank = Math.hypot(m.flankX - m.x, m.flankY - m.y);
+          if (dFlank <= 175) {
+            m.flankDone = true;
+            m.target = this.nearestAlive(m.x, m.y);
+            const nearestCastle = s.castles[m.target];
+            desired = Math.atan2(nearestCastle.y - m.y, nearestCastle.x - m.x);
+            turnRate = 2.2;
+          } else {
+            desired = Math.atan2(m.flankY - m.y, m.flankX - m.x);
+            turnRate = 2.6;
+          }
+        } else {
+          let castle = s.castles[m.target];
+          if (!castle.alive) {
+            m.target = this.nearestAlive(m.x, m.y);
+            castle = s.castles[m.target];
+          }
+          const distToCastle = Math.hypot(castle.x - m.x, castle.y - m.y);
+          const arcFade = clamp((distToCastle - 110) / 360, 0, 1);
+          desired = Math.atan2(castle.y - m.y, castle.x - m.x) + (m.curveBias ?? 0) * arcFade;
+          // Saat baru berbelok dari pinggir, gunakan turnRate lembut agar belokan melengkung lebar & mulus.
+          turnRate = m.flankX !== undefined ? 2.15 : 3.0;
         }
-        const desired = Math.atan2(castle.y - m.y, castle.x - m.x);
-        m.heading += angleDiff(m.heading, desired) * Math.min(1, dt * 4);
-        const wob = Math.sin(m.age * 3 + m.wobble) * 0.22;
+
+        m.heading += angleDiff(m.heading, desired) * Math.min(1, dt * turnRate);
+        const wob = Math.sin(m.age * 2.6 + m.wobble) * 0.16;
         const dirAngle = m.heading + wob * 0.35;
         m.x += Math.cos(dirAngle) * m.speed * slow * dt;
         m.y += Math.sin(dirAngle) * m.speed * slow * dt;
@@ -518,9 +590,48 @@ export class BentengMeriamEngine {
           continue;
         }
       } else {
-        m.x += m.dir * m.speed * slow * dt;
-        const targetY = pathY(m.x) + Math.sin(m.x / 70 + m.wobble) * 12;
-        m.y += (targetY - m.y) * Math.min(1, dt * 6);
+        const phase = m.orbitPhase ?? 'enter';
+        const orbitAngle = m.orbitAngle ?? 0;
+        const step = m.speed * slow * dt;
+        if (phase === 'enter') {
+          const dest = pathRingPoint(orbitAngle);
+          const dx = dest.x - m.x;
+          const dy = dest.y - m.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= Math.max(18, step)) {
+            m.x = dest.x;
+            m.y = dest.y;
+            m.orbitPhase = 'orbit';
+          } else {
+            m.x += (dx / dist) * step;
+            m.y += (dy / dist) * step;
+          }
+        } else if (phase === 'orbit') {
+          const avgRadius = (PATH_RX + PATH_RY) * 0.5;
+          const dAngle = step / avgRadius;
+          const nextAngle = orbitAngle + m.dir * dAngle;
+          m.orbitAngle = nextAngle;
+          m.orbitProgress = (m.orbitProgress ?? 0) + dAngle;
+          const dest = pathRingPoint(nextAngle);
+          const wob = Math.sin(nextAngle * 5 + m.wobble) * 8;
+          const tx = dest.x + Math.cos(nextAngle) * wob;
+          const ty = dest.y + Math.sin(nextAngle) * wob;
+          m.x += (tx - m.x) * Math.min(1, dt * 8);
+          m.y += (ty - m.y) * Math.min(1, dt * 8);
+          if (m.orbitProgress >= TAU * 1.15) {
+            m.orbitPhase = 'exit';
+          }
+        } else {
+          const dx = FOREST_CX - m.x;
+          const dy = FOREST_CY - m.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 24) {
+            monsters.splice(i, 1);
+            continue;
+          }
+          m.x += (dx / dist) * step;
+          m.y += (dy / dist) * step;
+        }
         m.stepPhase += dt * m.speed * slow * 0.075;
         const mx = m.x - m.px;
         const my = m.y - m.py;
@@ -528,14 +639,10 @@ export class BentengMeriamEngine {
           const desired = Math.atan2(my, mx);
           m.heading += angleDiff(m.heading, desired) * Math.min(1, dt * 8);
         }
-        if ((m.dir === 1 && m.x > WORLD_W + 90) || (m.dir === -1 && m.x < -90)) {
-          monsters.splice(i, 1);
-          continue;
-        }
       }
 
-      // Riak saat melewati sungai.
-      if (Math.abs(m.y - riverY(m.x)) < RIVER_W / 2 + m.radius * 0.3 && m.x > 0 && m.x < WORLD_W) {
+      // Riak saat melewati sungai melingkar.
+      if (inRiverCorridor(m.x, m.y, m.radius * 0.3) && m.x > 0 && m.x < WORLD_W && m.y > 0 && m.y < WORLD_H) {
         m.rippleT -= dt;
         if (m.rippleT <= 0) {
           m.rippleT = m.kind === 'special' ? 0.2 : 0.32;
@@ -705,7 +812,14 @@ export class BentengMeriamEngine {
       });
       events.push({ type: 'kill-special', player: owner.index });
     } else {
+      owner.score += NORMAL_SCORE;
       owner.kills += 1;
+      this.emit('text', m.x, m.y - 20, 0, -46, 1.05, 22, {
+        color: PLAYERS[owner.index].color,
+        color2: PLAYERS[owner.index].deep,
+        text: `+${NORMAL_SCORE}`,
+        drag: 0.7,
+      });
       events.push({ type: 'kill', player: owner.index });
     }
   }

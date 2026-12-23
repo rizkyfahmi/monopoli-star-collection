@@ -6,16 +6,16 @@ interface HudProps {
   onPause: () => void;
 }
 
-/** Tombol pause bundar di tengah atas, sama dengan minigame 1 & 2. */
-export function Hud({ top, disabled, onPause }: HudProps) {
+/** Tombol pause bundar di tepi kiri garis tengah agar tidak menutupi kedua papan soal. */
+export function Hud({ disabled, onPause }: HudProps) {
   return (
-    <div className="absolute left-1/2 z-30 -translate-x-1/2" style={{ top }}>
+    <div className="absolute left-2.5 top-1/2 z-30 -translate-y-1/2">
       <button
         type="button"
         onClick={onPause}
         disabled={disabled}
         aria-label="Jeda permainan"
-        className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
+        className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.16] bg-lava-950/75 text-ash-200 backdrop-blur-md transition-colors hover:border-white/35 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
       >
         <Pause size={18} />
       </button>

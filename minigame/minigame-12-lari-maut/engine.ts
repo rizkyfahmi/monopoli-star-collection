@@ -3,10 +3,10 @@ import type {
   Cause, GameEvent, GameState, MatchResult, MoveMap, Obstacle, Particle, Player, PlayerId, UiState,
 } from './types';
 import {
-  CAMERA_LEAD, CAMERA_MAX_SPEED, CAMERA_MIN_FACTOR, CATCHUP_FULL_BEHIND, CATCHUP_MAX_BONUS,
-  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, FIRST_OBSTACLE_AHEAD, GRACE_MS,
+  CAMERA_LEAD, CATCHUP_FULL_BEHIND, CATCHUP_MAX_BONUS,
+  CATCHUP_MIN_BEHIND, CATCHUP_RECOVER, COUNTDOWN_MAX_X, COUNTDOWN_SECONDS, FIRST_OBSTACLE_AHEAD, 
   LEFT_EDGE_MARGIN, MONSTER_FOLLOW_Y, MONSTER_HALF_H, MONSTER_OFFSET, MONSTER_REACH, PIXELS_PER_METER,
-  PLAYER_BLUEPRINTS, PLAYER_RADIUS, PLAYER_SPEED, SPAWN_AHEAD, SPAWN_STAGGER, TRACK_BOTTOM, TRACK_TOP, WORLD_H,
+  PLAYER_BLUEPRINTS, PLAYER_RADIUS, SPAWN_AHEAD, SPAWN_STAGGER, TRACK_BOTTOM, TRACK_TOP, WORLD_H,
   monsterSpeedAt,
 } from './config';
 import type { PlayerBlueprint } from './config';
@@ -49,6 +49,17 @@ const FLAT_AFTER_WALL = 40;
 const FLAT_BEFORE_WALL = 46;
 /** Kemiringan jalur aman paling curam (tinggi/panjang), sekitar 38 derajat. */
 const MAX_SLOPE = 0.8;
+/** Celah tersempit (px). Hitbox kapal 26 px. */
+const MIN_GAP = 42;
+/** Lama melayang setelah menyentuh papan lompat (detik), dan tambahan bila masih di atas rintangan. */
+const JUMP_TIME = 1.5;
+const JUMP_GRACE = 1;
+/** Jarak (px) sampai kepadatan rintangan mencapai puncaknya, sekitar 200 m. */
+const DENSITY_DISTANCE = 8000;
+/** Panjang dinding pemisah di antara dua celah (px). */
+const MIN_WALL = 34;
+/** Peluang dinding bercelah dua. */
+const TWO_GAP_CHANCE = 0.82;
 
 /**
  * Seluruh aturan Lari Maut: kamera menggulung ke kanan makin cepat, raksasa terkunci di tepi
@@ -63,6 +74,7 @@ export class RunEngine {
   private lastCountdown = 0;
   private nextGenX = 0;
   private nextId = 1;
+  private nextRampX = 0;
   private startX = 0;
   private rematch: PlayerId[] | null = null;
   private readonly playerCount: number;
@@ -95,6 +107,7 @@ export class RunEngine {
     this.tether = new Map();
     this.corridors = [];
     this.plan = null;
+    this.nextRampX = FIRST_OBSTACLE_AHEAD + 700;
     const cameraX = 0;
     this.startX = cameraX;
     const players: Player[] = list.map((info, i) => {
@@ -115,9 +128,11 @@ export class RunEngine {
         cause: null,
         deathAge: 0,
         trap: null,
+        jump: 0,
       };
     });
     const state: GameState = {
+      ramps: [],
       phase: 'COUNTDOWN',
       countdown: COUNTDOWN_SECONDS,
       goFlash: 0,
@@ -214,21 +229,14 @@ export class RunEngine {
       const behind = countdown ? 0 : leaderX - player.x;
       const boost = 1 + CATCHUP_MAX_BONUS * clamp((behind - CATCHUP_MIN_BEHIND) / CATCHUP_FULL_BEHIND, 0, 1);
 
-      const currentSpeed = Math.hypot(player.vx, player.vy);
+      // Kecepatan kapal = laju permainan (ikut bertambah cepat). Belok tidak mengurangi laju maju:
+      // sumbu x dan y dihitung terpisah, tanpa jeda akselerasi.
+      const pace = monsterSpeedAt(state.elapsedMs / 1000) * boost;
+      const axis = (v: number): number => clamp(v * 1.6, -1, 1);
       if (length > 0.02) {
-        // Arah diputar cepat, besar kecepatan dijaga: belok (termasuk diagonal) tidak memperlambat
-        // karakter. Memadukan vx/vy secara linear membuat kecepatan anjlok di tengah belokan.
-        const targetSpeed = Math.min(1, length) * PLAYER_SPEED * boost;
-        const targetAngle = Math.atan2(move.y, move.x);
-        let angle = currentSpeed > 2 ? Math.atan2(player.vy, player.vx) : targetAngle;
-        let turn = (targetAngle - angle) % TAU;
-        if (turn > Math.PI) turn -= TAU;
-        if (turn < -Math.PI) turn += TAU;
-        angle += turn * (1 - Math.exp(-30 * dt));
-        const rate = targetSpeed > currentSpeed ? 12 : 9;
-        const speedNow = currentSpeed + (targetSpeed - currentSpeed) * (1 - Math.exp(-rate * dt));
-        player.vx = Math.cos(angle) * speedNow;
-        player.vy = Math.sin(angle) * speedNow;
+        // Saat bermain, analog ke mana pun selain ke belakang tetap melaju penuh ke depan.
+        player.vx = (countdown ? axis(move.x) : move.x < -0.35 ? -1 : 1) * pace;
+        player.vy = axis(move.y) * pace;
       } else {
         const damp = Math.exp(-11 * dt);
         player.vx *= damp;
@@ -245,8 +253,9 @@ export class RunEngine {
       player.x = Math.min(player.x, countdown ? Math.min(screenRight, COUNTDOWN_MAX_X) : screenRight);
       if (countdown) player.x = Math.max(player.x, state.cameraX + PLAYER_RADIUS + 6);
 
+      this.updateJump(player, dt);
       let bumped = false;
-      for (const obstacle of state.obstacles) {
+      for (const obstacle of player.jump > 0 ? [] : state.obstacles) {
         if (Math.abs(obstacle.x - player.x) > obstacle.w / 2 + PLAYER_RADIUS + 4) continue;
         if (this.pushOut(player, obstacle)) bumped = true;
       }
@@ -269,7 +278,7 @@ export class RunEngine {
     }
 
     // Tabrakan antarpemain.
-    const list = state.players.filter((p) => p.alive);
+    const list = state.players.filter((p) => p.alive && p.jump <= 0);
     for (let i = 0; i < list.length; i += 1) {
       for (let j = i + 1; j < list.length; j += 1) {
         const a = list[i];
@@ -286,6 +295,26 @@ export class RunEngine {
           b.y += dy * push;
         }
       }
+    }
+  }
+
+  /** Papan lompat: selama melayang, kapal melewati rintangan, pusaran, dan kapal lain. */
+  private updateJump(player: Player, dt: number): void {
+    if (player.jump > 0) {
+      player.jump -= dt;
+      if (player.jump > 0) return;
+      const r = PLAYER_RADIUS;
+      const over = (o: Rect): boolean => Math.abs(player.x - o.x) < o.w / 2 + r && Math.abs(player.y - o.y) < o.h / 2 + r;
+      // Jangan mendarat di dalam rintangan atau pusaran (ada batas tambahan waktunya).
+      if (player.jump > -JUMP_GRACE && (this.state.obstacles.some(over) || this.state.hazards.some(over))) {
+        player.jump = 0.001;
+        return;
+      }
+      player.jump = 0;
+      this.burst(player.x, player.y, '#e4f8ff', 10, 90);
+    } else if (this.state.ramps.some((p) => Math.abs(player.x - p.x) < 24 && Math.abs(player.y - p.y) < 24)) {
+      player.jump = JUMP_TIME;
+      this.burst(player.x, player.y, '#e4f8ff', 10, 90);
     }
   }
 
@@ -334,10 +363,9 @@ export class RunEngine {
     if (alive.length === 0) return 0;
     const leader = alive.reduce((max, p) => Math.max(max, p.x), -Infinity);
     const target = leader - viewW * CAMERA_LEAD;
-    const pull = clamp((target - state.cameraX) * 3, 0, CAMERA_MAX_SPEED);
-    // Dunia sudah bergerak sejak awal (tidak berhenti total), supaya langkah raksasa tidak macet.
-    const grace = 0.3 + 0.7 * clamp(state.elapsedMs / GRACE_MS, 0, 1);
-    const forced = monsterSpeedAt(state.elapsedMs / 1000) * CAMERA_MIN_FACTOR * grace;
+    const pull = clamp((target - state.cameraX) * 3, 0, monsterSpeedAt(state.elapsedMs / 1000));
+    // Layar bergulir secepat kapal, jadi kapal yang tidak menabrak tidak pernah tertinggal.
+    const forced = monsterSpeedAt(state.elapsedMs / 1000);
     const delta = Math.max(pull, forced) * dt;
     state.cameraX += delta;
     return delta;
@@ -418,7 +446,7 @@ export class RunEngine {
       let cause: Cause | null = null;
       let trap: Rect | null = null;
 
-      for (const hazard of state.hazards) {
+      for (const hazard of player.jump > 0 ? [] : state.hazards) {
         const hx = hazard.w / 2 - 5;
         const hy = hazard.h / 2 - 5;
         if (Math.abs(player.x - hazard.x) < hx + PLAYER_RADIUS * 0.6 && Math.abs(player.y - hazard.y) < hy + PLAYER_RADIUS * 0.6) {
@@ -512,9 +540,9 @@ export class RunEngine {
     return clamp(0.45 + (x - FIRST_OBSTACLE_AHEAD) / 2800, 0, 1);
   }
 
-  /** Lebar celah: sedikit lebih lebar dari karakter (diameter 26 px): 39 -> 30 px. Celah jebakan duri +10 px. */
+  /** Lebar celah: 50 px di awal, 42 px saat tersulit. */
   private gapFor(difficulty: number, pitWall: boolean): number {
-    return PLAYER_RADIUS * 2 * (1.5 - difficulty / 3) + (pitWall ? 10 : 0);
+    return MIN_GAP + (1 - difficulty) * 8 + (pitWall ? 6 : 0);
   }
 
   /**
@@ -530,22 +558,20 @@ export class RunEngine {
     const gate = this.rng() < 0.94;
     const columns = gate ? (pitWall ? 1 : this.rng() < 0.3 + difficulty * 0.35 ? 2 : 1) : 0;
 
-    const twoRoutes = gate && this.rng() < 0.28 + difficulty * 0.1;
-    const swing = (64 + difficulty * 36) * (twoRoutes ? 0.75 : 1);
-    let y = clamp(prevY + this.rand(-swing, swing), lo, hi);
-    if (Math.abs(y - prevY) < 36) {
-      y = clamp(prevY + (prevY > (lo + hi) / 2 ? -1 : 1) * this.rand(40, swing), lo, hi);
-    }
-    const gaps = [y];
+    // Mayoritas dinding punya dua celah; hanya sebagian kecil yang satu celah.
+    const twoRoutes = gate && this.rng() < TWO_GAP_CHANCE;
+    const gaps: number[] = [];
     if (twoRoutes) {
-      const sep = gap + 36;
-      for (let attempt = 0; attempt < 12; attempt += 1) {
-        const y2 = clamp(y + (this.rng() < 0.5 ? -1 : 1) * this.rand(sep, sep + 52), lo, hi);
-        if (Math.abs(y2 - y) >= sep) {
-          gaps.push(y2);
-          break;
-        }
+      const sep = gap + MIN_WALL;
+      const first = this.rand(lo, hi - sep);
+      gaps.push(first, this.rand(first + sep, hi));
+    } else {
+      const swing = 64 + difficulty * 36;
+      let y = clamp(prevY + this.rand(-swing, swing), lo, hi);
+      if (Math.abs(y - prevY) < 36) {
+        y = clamp(prevY + (prevY > (lo + hi) / 2 ? -1 : 1) * this.rand(40, swing), lo, hi);
       }
+      gaps.push(y);
     }
     gaps.sort((a, b) => a - b);
     return { gaps, gate, columns, pitWall };
@@ -584,12 +610,18 @@ export class RunEngine {
       // (kecepatan maju pemain tetap wajar dan jarak rintangan ke jalur tetap cukup).
       const routes = this.pairRoutes(cur.gaps, next.gaps);
       const maxDy = routes.reduce((m, [a, b]) => Math.max(m, Math.abs(b - a)), 0);
-      const ramp = Math.max(92 + this.rand(0, 64) - difficulty * 20, maxDy / MAX_SLOPE);
+      // Makin jauh, jarak antar-dinding makin rapat.
+      const density = clamp((x - FIRST_OBSTACLE_AHEAD) / DENSITY_DISTANCE, 0, 1);
+      const ramp = Math.max(220 - 150 * density + this.rand(0, 40 - 20 * density), maxDy / (MAX_SLOPE - 0.1 + 0.3 * density));
       const span = flat + FLAT_BEFORE_WALL + ramp;
 
       if (cur.gate) this.spawnGate(x, cur.gaps, gap, cur.columns, cur.pitWall);
-      this.corridors = routes.map(([y0, y1]) => ({ x0: x, y0, x1: x + span, y1, half: gap / 2, flat }));
-      this.spawnScatter(x + cur.columns * COLUMN_SPACING + 32, x + span - 36, difficulty);
+      // Di bagian miring koridor dilebarkan tegak lurus, agar lebar efektifnya tidak menyusut.
+      this.corridors = routes.map(([y0, y1]) => ({
+        x0: x, y0, x1: x + span, y1, half: (gap / 2) * Math.hypot(1, (y1 - y0) / ramp), flat,
+      }));
+      if (x + span >= this.nextRampX) this.spawnRamp(x + span - 48);
+      this.spawnScatter(x + cur.columns * COLUMN_SPACING + 32, x + span - 36, density);
 
       this.plan = next;
       this.nextGenX += span;
@@ -637,14 +669,14 @@ export class RunEngine {
   }
 
   /** Rintangan lepas dan jebakan duri di luar jalur aman. */
-  private spawnScatter(fromX: number, toX: number, difficulty: number): void {
+  private spawnScatter(fromX: number, toX: number, density: number): void {
     if (toX - fromX < 32) return;
-    const pits = Math.floor(this.rand(2, 3.5 + difficulty * 3.5));
+    const pits = Math.floor(this.rand(1, 2.5 + density * 3));
     for (let i = 0; i < pits; i += 1) {
       const spot = this.findSpot(fromX, toX, 54, 54, 12);
       if (spot) this.addHazard(spot.x, spot.y, 54, 54);
     }
-    const singles = Math.floor(this.rand(3, 6 + difficulty * 4));
+    const singles = Math.floor(this.rand(2 + density * 3, 4 + density * 7));
     for (let i = 0; i < singles; i += 1) {
       const roll = this.rng();
       const size =
@@ -655,6 +687,17 @@ export class RunEngine {
             : { kind: 'log' as const, w: 34, h: 88 };
       const spot = this.findSpot(fromX, toX, size.w, size.h, 6);
       if (spot) this.addObstacle(size.kind, spot.x, spot.y, size.w, size.h);
+    }
+  }
+
+  /** Papan lompat jarang muncul (tiap 35-60 m), tepat sebelum dinding. */
+  private spawnRamp(x: number): void {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const y = this.rand(TRACK_TOP + 28, TRACK_BOTTOM - 28);
+      if (!this.isFree(x, y, 40, 40, 4)) continue;
+      this.state.ramps.push({ id: this.nextId++, x, y });
+      this.nextRampX = x + this.rand(1400, 2400);
+      return;
     }
   }
 
@@ -691,6 +734,7 @@ export class RunEngine {
     const hits = (o: Rect): boolean => Math.abs(x - o.x) < (w + o.w) / 2 + pad && Math.abs(y - o.y) < (h + o.h) / 2 + pad;
     for (const o of this.state.obstacles) if (hits(o)) return false;
     for (const o of this.state.hazards) if (hits(o)) return false;
+    for (const p of this.state.ramps) if (hits({ x: p.x, y: p.y, w: 40, h: 40 })) return false;
     return true;
   }
 
@@ -699,6 +743,7 @@ export class RunEngine {
     const cutoff = state.cameraX - 300;
     state.obstacles = state.obstacles.filter((o) => o.x + o.w / 2 > cutoff);
     state.hazards = state.hazards.filter((h) => h.x + h.w / 2 > cutoff);
+    state.ramps = state.ramps.filter((p) => p.x + 20 > cutoff);
   }
 
   /* ---------- partikel ---------- */
@@ -727,4 +772,6 @@ export class RunEngine {
     state.particles = state.particles.filter((p) => p.life > 0);
   }
 }
+
+
 

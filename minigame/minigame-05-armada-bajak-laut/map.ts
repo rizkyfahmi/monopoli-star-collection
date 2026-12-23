@@ -20,7 +20,7 @@ const CENTER_X = WORLD_WIDTH / 2;
 const CENTER_Y = WORLD_HEIGHT / 2;
 
 /**
- * Equidistant open-water spawns near each corner matching exact colors & map layout:
+ * Equidistant open-water spawns near each corner matching exact colors & island layout:
  * - P1 Hijau  (top-left)
  * - P2 Kuning (top-right)
  * - P3 Biru   (bottom-left)
@@ -34,9 +34,9 @@ export const SHIP_BLUEPRINTS: readonly ShipBlueprint[] = [
     deepColor: '#15803D',
     outline: '#DCFCE7',
     corner: 'top-left',
-    spawnX: 485,
-    spawnY: 235,
-    spawnAngle: Math.atan2(CENTER_Y - 235, CENTER_X - 485),
+    spawnX: 430,
+    spawnY: 220,
+    spawnAngle: Math.atan2(CENTER_Y - 220, CENTER_X - 430),
   },
   {
     id: 'p2',
@@ -45,9 +45,9 @@ export const SHIP_BLUEPRINTS: readonly ShipBlueprint[] = [
     deepColor: '#B45309',
     outline: '#FEF9C3',
     corner: 'top-right',
-    spawnX: 1095,
-    spawnY: 235,
-    spawnAngle: Math.atan2(CENTER_Y - 235, CENTER_X - 1095),
+    spawnX: 1140,
+    spawnY: 230,
+    spawnAngle: Math.atan2(CENTER_Y - 230, CENTER_X - 1140),
   },
   {
     id: 'p3',
@@ -56,9 +56,9 @@ export const SHIP_BLUEPRINTS: readonly ShipBlueprint[] = [
     deepColor: '#1D4ED8',
     outline: '#DBEAFE',
     corner: 'bottom-left',
-    spawnX: 485,
-    spawnY: 645,
-    spawnAngle: Math.atan2(CENTER_Y - 645, CENTER_X - 485),
+    spawnX: 445,
+    spawnY: 660,
+    spawnAngle: Math.atan2(CENTER_Y - 660, CENTER_X - 445),
   },
   {
     id: 'p4',
@@ -67,123 +67,102 @@ export const SHIP_BLUEPRINTS: readonly ShipBlueprint[] = [
     deepColor: '#B91C1C',
     outline: '#FEE2E2',
     corner: 'bottom-right',
-    spawnX: 1095,
-    spawnY: 645,
-    spawnAngle: Math.atan2(CENTER_Y - 645, CENTER_X - 1095),
+    spawnX: 1155,
+    spawnY: 660,
+    spawnAngle: Math.atan2(CENTER_Y - 660, CENTER_X - 1155),
   },
 ];
 
 /**
- * Colliders calibrated 1:1 against src/assets/armada-map.jpg (2000x1125 -> 1600x900).
+ * Colliders calibrated 1:1 against the 3/4 top-down islands drawn in drawIslands.ts
+ * over the HD ocean background (src/assets/armada-ocean-bg.jpg).
  */
 export const ARMADA_MAP: GameMap = {
   width: WORLD_WIDTH,
   height: WORLD_HEIGHT,
   islands: [
-    // Large central island (palm trees, barrel, anchor, coastal rocks)
+    // Central Pirate Atoll (palms, boulder, barrel, anchor, pirate flag)
     {
       id: 'island-center',
       x: 800,
-      y: 412,
-      rx: 155,
-      ry: 86,
+      y: 450,
+      rx: 118,
+      ry: 82,
       colliders: [
-        { x: 785, y: 405, r: 76 },
-        { x: 712, y: 422, r: 56 },
-        { x: 896, y: 410, r: 64 },
+        { x: 800, y: 450, r: 78 },
+        { x: 742, y: 454, r: 54 },
+        { x: 858, y: 448, r: 54 },
       ],
       prop: 'central',
     },
-    // Top-left island (watchtower + skull flag + crates + barrel)
+    // Top-left tropical palm island
     {
       id: 'island-tl',
-      x: 185,
-      y: 130,
-      rx: 200,
+      x: 138,
+      y: 112,
+      rx: 165,
       ry: 130,
       colliders: [
-        { x: 95, y: 120, r: 130 },
-        { x: 255, y: 132, r: 112 },
-        { x: 332, y: 152, r: 48 },
+        { x: 112, y: 102, r: 128 },
+        { x: 215, y: 122, r: 86 },
       ],
       prop: 'watchtower',
     },
-    // Mid-left small shoreline island
-    {
-      id: 'island-ml',
-      x: 52,
-      y: 530,
-      rx: 90,
-      ry: 84,
-      colliders: [
-        { x: 42, y: 530, r: 78 },
-        { x: 96, y: 544, r: 40 },
-      ],
-      prop: 'central',
-    },
-    // Top-right island (wooden dock + palms + barrel)
+    // Top-right pirate pier & thatched hut island
     {
       id: 'island-tr',
-      x: 1385,
-      y: 178,
-      rx: 140,
-      ry: 92,
+      x: 1435,
+      y: 138,
+      rx: 182,
+      ry: 136,
       colliders: [
-        { x: 1388, y: 174, r: 90 },
-        { x: 1312, y: 205, r: 52 },
-        { x: 1468, y: 194, r: 48 },
+        { x: 1465, y: 126, r: 136 },
+        { x: 1352, y: 162, r: 84 },
+        { x: 1338, y: 232, r: 34 }, // wooden pier tip
       ],
       prop: 'dock-top',
     },
-    // Bottom-left island (rocky cliff + palms + wooden dock)
+    // Bottom-left waterfall cliff & pirate cave island
     {
       id: 'island-bl',
-      x: 185,
-      y: 815,
-      rx: 205,
-      ry: 115,
+      x: 148,
+      y: 784,
+      rx: 182,
+      ry: 140,
       colliders: [
-        { x: 125, y: 832, r: 122 },
-        { x: 245, y: 825, r: 84 },
-        { x: 335, y: 784, r: 54 },
+        { x: 118, y: 802, r: 138 },
+        { x: 236, y: 794, r: 88 },
+        { x: 326, y: 742, r: 26 }, // offshore boulder islet
       ],
       prop: 'dock-bottom',
     },
-    // Bottom-right island (cliff + palm + treasure chest)
+    // Bottom-right treasure cove island
     {
       id: 'island-br',
-      x: 1445,
-      y: 775,
-      rx: 185,
-      ry: 120,
+      x: 1468,
+      y: 782,
+      rx: 166,
+      ry: 134,
       colliders: [
-        { x: 1502, y: 792, r: 130 },
-        { x: 1385, y: 764, r: 86 },
-        { x: 1312, y: 746, r: 44 },
+        { x: 1488, y: 792, r: 132 },
+        { x: 1384, y: 774, r: 78 },
       ],
       prop: 'treasure',
     },
   ],
   rocks: [
-    { id: 'rock-tl-1', x: 78, y: 364, r: 20, seed: 1.1 },
-    { id: 'rock-tl-2', x: 140, y: 348, r: 28, seed: 1.7 },
-    { id: 'rock-ml', x: 228, y: 462, r: 20, seed: 2.3 },
-    { id: 'rock-top', x: 912, y: 112, r: 28, seed: 4.5 },
-    { id: 'rock-tr', x: 1475, y: 262, r: 24, seed: 5.9 },
-    { id: 'rock-mr-1', x: 1198, y: 356, r: 20, seed: 6.1 },
-    { id: 'rock-mr-2', x: 1254, y: 400, r: 18, seed: 6.8 },
-    { id: 'rock-bot', x: 678, y: 778, r: 30, seed: 7.4 },
-    { id: 'rock-bl', x: 428, y: 865, r: 18, seed: 8.1 },
+    { id: 'rock-n', x: 800, y: 146, r: 26, seed: 2.3 },
+    { id: 'rock-s', x: 800, y: 758, r: 26, seed: 4.1 },
+    { id: 'rock-w1', x: 188, y: 448, r: 28, seed: 5.7 },
+    { id: 'rock-w2', x: 242, y: 492, r: 18, seed: 6.4 },
+    { id: 'rock-e1', x: 1412, y: 452, r: 28, seed: 7.9 },
+    { id: 'rock-e2', x: 1358, y: 412, r: 18, seed: 8.6 },
   ],
   whirlpools: [],
   wreck: {
-    x: 1495,
-    y: 440,
-    angle: 0.24,
-    colliders: [
-      { x: 1485, y: 435, r: 74 },
-      { x: 1556, y: 472, r: 66 },
-      { x: 1418, y: 402, r: 42 },
-    ],
+    x: 1560,
+    y: 450,
+    angle: 0,
+    colliders: [],
   },
 };

@@ -1,4 +1,5 @@
 import { LayerCache } from '../layerCache';
+import { drawCaustics, drawFence, drawWhirlpool, paintSea } from './sea';
 import type { BoardGeometry, GameState, Player, Tile } from './types';
 
 interface RendererFrame {
@@ -12,18 +13,6 @@ interface RendererFrame {
   rightInset: number;
   reducedMotion: boolean;
   dpr: number;
-}
-
-interface AmbientEmber {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  life: number;
-  maxLife: number;
-  warm: boolean;
-  wobble: number;
 }
 
 const TAU = Math.PI * 2;
@@ -60,55 +49,11 @@ const roundedRectPath = (
   ctx.closePath();
 };
 
+/** Skala gambar perahu (satuan petak): panjang sekitar 0,85 petak, seperti pada acuan. */
+const BOAT_UNIT = 0.23;
 const COLLAPSE_TIME = 0.75;
 const FALL_TIME = 0.9;
 const BLAST_TIME = 0.9;
-
-const drawBomb = (ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number): void => {
-  ctx.save();
-  ctx.fillStyle = 'rgba(20,8,6,0.85)';
-  ctx.beginPath();
-  ctx.arc(cx, cy + size * 0.06, size * 0.28, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = '#FFD27A';
-  ctx.lineWidth = Math.max(1, size * 0.07);
-  ctx.beginPath();
-  ctx.moveTo(cx + size * 0.14, cy - size * 0.18);
-  ctx.quadraticCurveTo(cx + size * 0.26, cy - size * 0.42, cx + size * 0.4, cy - size * 0.3);
-  ctx.stroke();
-  ctx.restore();
-};
-
-/** Retakan hitam dari tengah ke tepi yang memanjang menjelang runtuh. */
-const drawFractures = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  seed: number,
-  progress: number,
-): void => {
-  const cx = x + size / 2;
-  const cy = y + size / 2;
-  ctx.save();
-  ctx.strokeStyle = 'rgba(8,4,3,0.92)';
-  ctx.lineWidth = Math.max(1.5, size * (0.02 + progress * 0.025));
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 4; i += 1) {
-    const angle = (i / 4) * TAU + 0.4 + hash(seed + i) * 0.5;
-    const reach = size * 0.5 * Math.min(1, 0.3 + progress);
-    const bend = (hash(seed + i * 5) - 0.5) * size * 0.2;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(
-      cx + Math.cos(angle) * reach * 0.5 - Math.sin(angle) * bend,
-      cy + Math.sin(angle) * reach * 0.5 + Math.cos(angle) * bend,
-    );
-    ctx.lineTo(cx + Math.cos(angle) * reach, cy + Math.sin(angle) * reach);
-    ctx.stroke();
-  }
-  ctx.restore();
-};
 
 const drawSkull = (
   ctx: CanvasRenderingContext2D,
@@ -123,8 +68,17 @@ const drawSkull = (
     ctx.shadowColor = 'rgba(255,138,61,0.7)';
     ctx.shadowBlur = size * 0.6;
   }
-  ctx.fillStyle = 'rgba(23,13,10,0.48)';
-  ctx.strokeStyle = glowing ? 'rgba(255,200,120,0.78)' : 'rgba(255,196,128,0.34)';
+  for (let i = 0; i < 6; i += 1) {
+    ctx.fillStyle = i % 2 ? 'rgba(52,84,88,0.9)' : 'rgba(98,128,124,0.9)';
+    ctx.beginPath();
+    ctx.ellipse((hash(i * 4.3) - 0.5) * size * 1.1, size * (0.26 + hash(i * 7.9) * 0.2), size * 0.1, size * 0.065, 0, 0, TAU);
+    ctx.fill();
+  }
+  const bone = ctx.createRadialGradient(-size * 0.12, -size * 0.2, 0, 0, 0, size * 0.45);
+  bone.addColorStop(0, '#e4ead9');
+  bone.addColorStop(1, '#5f817c');
+  ctx.fillStyle = bone;
+  ctx.strokeStyle = glowing ? 'rgba(255,200,120,0.9)' : 'rgba(20,50,58,0.7)';
   ctx.lineWidth = Math.max(1, size * 0.055);
 
   ctx.beginPath();
@@ -138,7 +92,7 @@ const drawSkull = (
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = glowing ? 'rgba(255,177,61,0.75)' : 'rgba(12,7,6,0.72)';
+  ctx.fillStyle = glowing ? 'rgba(255,177,61,0.75)' : 'rgba(8,32,42,0.95)';
   ctx.beginPath();
   ctx.ellipse(-size * 0.12, -size * 0.085, size * 0.075, size * 0.088, -0.2, 0, TAU);
   ctx.ellipse(size * 0.12, -size * 0.085, size * 0.075, size * 0.088, 0.2, 0, TAU);
@@ -162,82 +116,28 @@ const drawSkull = (
   ctx.restore();
 };
 
-const drawCracks = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  size: number,
-  seed: number,
-  color: string,
-  width: number,
-  glow: boolean,
-): void => {
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = 'round';
-  if (glow) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = size * 0.12;
-  }
-  const crackCount = 2 + Math.floor(hash(seed * 1.7) * 2);
-  for (let c = 0; c < crackCount; c += 1) {
-    const startX = x + size * (0.15 + hash(seed + c * 8.3) * 0.7);
-    const startY = y + size * (0.12 + hash(seed + c * 11.7) * 0.2);
-    ctx.beginPath();
-    ctx.moveTo(startX, startY);
-    let px = startX;
-    let py = startY;
-    const segments = 3 + Math.floor(hash(seed + c * 2.1) * 3);
-    for (let s = 0; s < segments; s += 1) {
-      const nx = startX + (hash(seed + c * 19 + s * 4.7) - 0.5) * size * 0.48;
-      const ny = startY + (s + 1) * (size * 0.09) + hash(seed + c * 5 + s) * size * 0.05;
-      const midX = (px + nx) / 2 + (hash(seed + s * 3.1) - 0.5) * size * 0.1;
-      const midY = (py + ny) / 2;
-      ctx.quadraticCurveTo(midX, midY, nx, ny);
-      px = nx;
-      py = ny;
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-};
-
-const spawnEmber = (width: number, height: number): AmbientEmber => {
-  const maxLife = 3.2 + Math.random() * 4.8;
-  return {
-    x: Math.random() * width,
-    y: height + Math.random() * 30,
-    vx: (Math.random() - 0.5) * 17,
-    vy: -13 - Math.random() * 28,
-    size: 0.9 + Math.random() * 2.6,
-    life: maxLife,
-    maxLife,
-    warm: Math.random() > 0.28,
-    wobble: Math.random() * TAU,
-  };
-};
-
 /**
  * Pure canvas layer. It never mutates the game state; it only reads a snapshot
  * and paints it. Ambient embers live here because they are presentation, not
  * gameplay.
  */
 export class TrapArenaRenderer {
-  private embers: AmbientEmber[] = [];
-  private lastWidth = 0;
-  private lastHeight = 0;
   private boardCanvas: HTMLCanvasElement | null = null;
   private boardContext: CanvasRenderingContext2D | null = null;
   private boardKey = '';
   private boardSignature = '';
 
   draw(ctx: CanvasRenderingContext2D, state: GameState, frame: RendererFrame): void {
-    const { width, height, dt, time, reducedMotion } = frame;
+    const { width, height, time, reducedMotion } = frame;
     const geometry = this.computeGeometry(frame, state.gridSize);
 
-    this.updateEmbers(width, height, dt, reducedMotion);
-    this.drawLava(ctx, width, height, time, geometry, reducedMotion);
+    const seaKey = `${width}x${height}@${frame.dpr}`;
+    if (!this.sea || this.seaKey !== seaKey) {
+      this.sea = paintSea(width, height, frame.dpr);
+      this.seaKey = seaKey;
+    }
+    ctx.drawImage(this.sea, 0, 0, width, height);
+    drawCaustics(ctx, 0, 0, width, height, reducedMotion ? 0 : time, 0.07);
 
     const shakeAmount = reducedMotion ? 0 : state.shake;
     const shakeX = Math.sin(time * 71.3) * shakeAmount;
@@ -246,12 +146,14 @@ export class TrapArenaRenderer {
     ctx.save();
     ctx.translate(shakeX, shakeY);
     this.drawBoardCached(ctx, state, geometry, frame);
+    drawCaustics(ctx, geometry.boardX, geometry.boardY, geometry.boardSize, geometry.boardSize, reducedMotion ? 0 : -time, 0.13);
+    drawFence(ctx, geometry.boardX, geometry.boardY, geometry.boardSize, state.gridSize, reducedMotion ? 0 : time);
     this.drawDynamicTiles(ctx, state, geometry, time);
     this.drawPlayers(ctx, state, geometry, time);
     this.drawParticles(ctx, state, geometry);
     ctx.restore();
 
-    this.drawForeground(ctx, width, height, time, reducedMotion);
+    this.drawForeground(ctx, width, height);
   }
 
   private drawBoardCached(
@@ -339,7 +241,7 @@ export class TrapArenaRenderer {
     time: number,
   ): void {
     const gap = Math.max(1.5, geometry.tileSize * 0.03);
-    this.drawLavaPits(ctx, state, geometry, time);
+    this.drawWhirlpools(ctx, state, geometry, time);
     for (const tile of state.tiles) {
       const isAnimatingIn = tile.state === 'SAFE' && tile.appearProgress < 1;
       if (tile.state === 'SAFE' && !isAnimatingIn) continue;
@@ -347,7 +249,6 @@ export class TrapArenaRenderer {
       const y = geometry.boardY + tile.row * geometry.tileSize + gap;
       const size = geometry.tileSize - gap * 2;
       if (tile.state === 'BROKEN') {
-        if (tile.collapseAge < COLLAPSE_TIME) this.drawFallingSlab(ctx, tile, x, y, size);
         continue;
       }
       this.drawTile(ctx, tile, x, y, size, time);
@@ -357,9 +258,9 @@ export class TrapArenaRenderer {
   private computeGeometry(frame: RendererFrame, gridSize: number): BoardGeometry {
     const { width, height, topInset, bottomInset, leftInset, rightInset } = frame;
     const compact = width < 640;
-    const sidePadding = compact ? 12 : 22;
-    const topPadding = Math.max(8, compact ? 10 : 14);
-    const bottomPadding = Math.max(8, compact ? 10 : 14);
+    const sidePadding = compact ? 20 : 30;
+    const topPadding = compact ? 18 : 26;
+    const bottomPadding = compact ? 18 : 26;
     const availableWidth = Math.max(120, width - leftInset - rightInset - sidePadding * 2);
     const availableHeight = Math.max(120, height - topInset - bottomInset - topPadding - bottomPadding);
     const boardSize = Math.max(
@@ -378,230 +279,29 @@ export class TrapArenaRenderer {
     };
   }
 
-  private updateEmbers(width: number, height: number, dt: number, reducedMotion: boolean): void {
-    if (width !== this.lastWidth || height !== this.lastHeight) {
-      this.embers = [];
-      this.lastWidth = width;
-      this.lastHeight = height;
-    }
-
-    const targetCount = reducedMotion ? 16 : clamp(Math.round((width * height) / 19000), 28, 76);
-    const spawnRate = reducedMotion ? 4 : 13;
-    if (this.embers.length < targetCount && Math.random() < dt * spawnRate) {
-      this.embers.push(spawnEmber(width, height));
-    }
-
-    for (const ember of this.embers) {
-      ember.life -= dt;
-      ember.wobble += dt * 2.2;
-      ember.x += (ember.vx + Math.sin(ember.wobble) * 8) * dt;
-      ember.y += ember.vy * dt;
-      ember.vy *= 1 - dt * 0.06;
-      if (ember.life <= 0) {
-        ember.life = 0;
-      }
-    }
-
-    this.embers = this.embers.filter((ember) => ember.life > 0);
-    if (this.embers.length < targetCount && Math.random() < dt * spawnRate * 0.5) {
-      this.embers.push(spawnEmber(width, height));
-    }
-  }
-
-  private readonly lavaBase = new LayerCache();
-  private readonly lavaGlow = new LayerCache();
+  private sea: HTMLCanvasElement | null = null;
+  private seaKey = '';
   private readonly foregroundLayer = new LayerCache();
 
-  private paintLavaBase(g: CanvasRenderingContext2D, width: number, height: number): void {
-    const base = g.createLinearGradient(0, 0, 0, height);
-    base.addColorStop(0, '#100607');
-    base.addColorStop(0.45, '#1d0908');
-    base.addColorStop(0.78, '#2b0d08');
-    base.addColorStop(1, '#150607');
-    g.fillStyle = base;
-    g.fillRect(0, 0, width, height);
-  }
-
-  /** Cahaya lahar pada intensitas puncak. Denyutnya dibuat dengan globalAlpha, bukan menggambar ulang gradien. */
-  private paintLavaGlow(g: CanvasRenderingContext2D, width: number, height: number, geometry: BoardGeometry): void {
-    const bottomGlow = g.createRadialGradient(width * 0.5, height * 1.04, 0, width * 0.5, height * 1.04, Math.max(width, height) * 0.72);
-    bottomGlow.addColorStop(0, 'rgba(255,112,38,0.6)');
-    bottomGlow.addColorStop(0.4, 'rgba(180,44,12,0.22)');
-    bottomGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    g.fillStyle = bottomGlow;
-    g.fillRect(0, 0, width, height);
-
-    const leftGlow = g.createRadialGradient(width * 0.04, height * 0.48, 0, width * 0.04, height * 0.48, width * 0.48);
-    leftGlow.addColorStop(0, 'rgba(255,137,46,0.24)');
-    leftGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    g.fillStyle = leftGlow;
-    g.fillRect(0, 0, width * 0.52, height);
-
-    const rightGlow = g.createRadialGradient(width * 0.96, height * 0.62, 0, width * 0.96, height * 0.62, width * 0.46);
-    rightGlow.addColorStop(0, 'rgba(220,65,18,0.24)');
-    rightGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    g.fillStyle = rightGlow;
-    g.fillRect(width * 0.5, 0, width * 0.5, height);
-
-    const cx = geometry.boardX + geometry.boardSize / 2;
-    const cy = geometry.boardY + geometry.boardSize + 12;
-    const boardGlow = g.createRadialGradient(cx, cy, 0, cx, cy, geometry.boardSize * 0.66);
-    boardGlow.addColorStop(0, 'rgba(255,104,34,0.38)');
-    boardGlow.addColorStop(0.55, 'rgba(180,43,12,0.11)');
-    boardGlow.addColorStop(1, 'rgba(20,5,5,0)');
-    g.fillStyle = boardGlow;
-    g.fillRect(cx - geometry.boardSize * 0.7, cy - geometry.boardSize * 0.7, geometry.boardSize * 1.4, geometry.boardSize * 1.4);
-  }
-
-  private drawLava(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    time: number,
-    geometry: BoardGeometry,
-    reducedMotion: boolean,
-  ): void {
-    const pulse = reducedMotion ? 0.5 : 0.5 + Math.sin(time * 1.4) * 0.18;
-    const glowKey = `${Math.round(geometry.boardX)},${Math.round(geometry.boardY)},${Math.round(geometry.boardSize)}`;
-    const ok =
-      this.lavaBase.draw(ctx, width, height, 'base', (g) => this.paintLavaBase(g, width, height)) &&
-      this.lavaGlow.draw(ctx, width, height, glowKey, (g) => this.paintLavaGlow(g, width, height, geometry), 0.55 + pulse * 0.45);
-    if (!ok) {
-      this.paintLavaBase(ctx, width, height);
-      this.paintLavaGlow(ctx, width, height, geometry);
-    }
-
-    // Slow lava veins in the moat around the arena.
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 7; i += 1) {
-      const baseY = height * (0.18 + i * 0.12);
-      ctx.beginPath();
-      for (let x = -20; x <= width + 20; x += 18) {
-        const y =
-          baseY +
-          Math.sin(x * 0.012 + time * (0.24 + i * 0.018) + i * 1.7) * (12 + i * 2.4) +
-          Math.cos(x * 0.024 - time * 0.17) * 4;
-        if (x === -20) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = i % 3 === 0 ? 'rgba(255,151,65,0.18)' : 'rgba(255,93,33,0.1)';
-      ctx.lineWidth = i % 3 === 0 ? 1.8 : 1.1;
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Embers.
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const ember of this.embers) {
-      const alpha = clamp(ember.life / ember.maxLife, 0, 1);
-      const alphaCurve = Math.sin(alpha * Math.PI) * 0.82;
-      const radius = ember.size;
-      const color = ember.warm ? '255,168,74' : '255,111,46';
-      ctx.fillStyle = `rgba(${color},${alphaCurve * 0.16})`;
-      ctx.beginPath();
-      ctx.arc(ember.x, ember.y, radius * 5.2, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = `rgba(${color},${alphaCurve * 0.55})`;
-      ctx.beginPath();
-      ctx.arc(ember.x, ember.y, radius * 1.8, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = `rgba(255,233,188,${alphaCurve})`;
-      ctx.beginPath();
-      ctx.arc(ember.x, ember.y, radius * 0.7, 0, TAU);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  private drawBoardBase(
-    ctx: CanvasRenderingContext2D,
-    geometry: BoardGeometry,
-    gridSize: number,
-  ): void {
+  /** Dasar arena: hanya garis buih tipis, air di bawahnya tetap terlihat. */
+  private drawBoardBase(ctx: CanvasRenderingContext2D, geometry: BoardGeometry, gridSize: number): void {
     const { boardX, boardY, boardSize, tileSize } = geometry;
-    const pad = clamp(tileSize * 0.11, 7, 14);
-    const outerRadius = clamp(tileSize * 0.18, 9, 18);
-
     ctx.save();
-    roundedRectPath(
-      ctx,
-      boardX - pad,
-      boardY - pad,
-      boardSize + pad * 2,
-      boardSize + pad * 2,
-      outerRadius,
-    );
-    const frame = ctx.createLinearGradient(0, boardY - pad, 0, boardY + boardSize + pad);
-    frame.addColorStop(0, '#4b332b');
-    frame.addColorStop(0.18, '#2a1a17');
-    frame.addColorStop(0.82, '#211311');
-    frame.addColorStop(1, '#100908');
-    ctx.fillStyle = frame;
-    ctx.fill();
-    ctx.restore();
-
-    ctx.save();
-    roundedRectPath(
-      ctx,
-      boardX - pad,
-      boardY - pad,
-      boardSize + pad * 2,
-      boardSize + pad * 2,
-      outerRadius,
-    );
-    ctx.strokeStyle = 'rgba(255,214,170,0.16)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    roundedRectPath(
-      ctx,
-      boardX - pad + 3,
-      boardY - pad + 3,
-      boardSize + pad * 2 - 6,
-      boardSize + pad * 2 - 6,
-      outerRadius - 2,
-    );
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Corner rivets give the slab a constructed, physical feel.
-    for (const [rx, ry] of [
-      [boardX - pad * 0.45, boardY - pad * 0.45],
-      [boardX + boardSize + pad * 0.45, boardY - pad * 0.45],
-      [boardX - pad * 0.45, boardY + boardSize + pad * 0.45],
-      [boardX + boardSize + pad * 0.45, boardY + boardSize + pad * 0.45],
-    ] as const) {
-      const rivet = ctx.createRadialGradient(rx, ry, 0, rx, ry, pad * 0.3);
-      rivet.addColorStop(0, 'rgba(255,215,170,0.48)');
-      rivet.addColorStop(0.5, 'rgba(117,82,63,0.55)');
-      rivet.addColorStop(1, 'rgba(17,9,8,0.25)');
-      ctx.fillStyle = rivet;
-      ctx.beginPath();
-      ctx.arc(rx, ry, pad * 0.28, 0, TAU);
-      ctx.fill();
+    ctx.fillStyle = 'rgba(3,58,96,0.22)';
+    ctx.fillRect(boardX, boardY, boardSize, boardSize);
+    ctx.strokeStyle = 'rgba(205,245,255,0.45)';
+    ctx.lineWidth = Math.max(1, tileSize * 0.018);
+    for (let i = 0; i <= gridSize; i += 1) {
+      for (const vertical of [true, false]) {
+        ctx.beginPath();
+        for (let d = 0; d <= boardSize; d += 6) {
+          const wave = i * tileSize + Math.sin(d * 0.09 + i * 2) * 1.4;
+          if (vertical) ctx.lineTo(boardX + wave, boardY + d);
+          else ctx.lineTo(boardX + d, boardY + wave);
+        }
+        ctx.stroke();
+      }
     }
-
-    roundedRectPath(ctx, boardX, boardY, boardSize, boardSize, clamp(tileSize * 0.05, 3, 8));
-    const grout = ctx.createLinearGradient(0, boardY, 0, boardY + boardSize);
-    grout.addColorStop(0, '#150c0a');
-    grout.addColorStop(1, '#251410');
-    ctx.fillStyle = grout;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,193,128,0.1)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Small hazard ticks on the outer frame, aligned to the grid.
-    ctx.globalAlpha = 0.45;
-    for (let i = 0; i < gridSize; i += 1) {
-      const x = boardX + (i + 0.5) * tileSize;
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,177,61,0.55)' : 'rgba(0,0,0,0.35)';
-      ctx.fillRect(x - tileSize * 0.06, boardY - pad * 0.76, tileSize * 0.12, 2);
-      ctx.fillRect(x - tileSize * 0.06, boardY + boardSize + pad * 0.7, tileSize * 0.12, 2);
-    }
-    ctx.globalAlpha = 1;
     ctx.restore();
   }
 
@@ -616,40 +316,15 @@ export class TrapArenaRenderer {
     const radius = Math.max(2, size * 0.07);
 
     if (tile.state === 'EXPLODING') {
-      const flash = 0.8 + Math.sin(time * 55 + tile.visualSeed) * 0.18;
-      roundedRectPath(ctx, x, y, size, size, radius);
-      ctx.fillStyle = `rgba(255,229,162,${flash})`;
-      ctx.fill();
-      const core = ctx.createRadialGradient(
-        x + size / 2,
-        y + size / 2,
-        0,
-        x + size / 2,
-        y + size / 2,
-        size * 0.72,
-      );
-      core.addColorStop(0, `rgba(255,255,245,${flash})`);
-      core.addColorStop(0.35, 'rgba(255,209,92,0.95)');
-      core.addColorStop(0.72, 'rgba(255,107,44,0.7)');
-      core.addColorStop(1, 'rgba(255,73,26,0)');
-      ctx.fillStyle = core;
-      ctx.fillRect(x - size * 0.3, y - size * 0.3, size * 1.6, size * 1.6);
+      drawWhirlpool(ctx, x + size / 2, y + size / 2, size * 0.58, time * 6 + tile.visualSeed, true);
       return;
     }
 
     const warning = tile.state === 'WARNING';
-    const crumbling = warning && tile.hazard === 'collapse';
     const progress = warning
       ? 1 - clamp(tile.timer / Math.max(tile.warningDuration, 0.01), 0, 1)
       : 0;
     const appear = tile.appearProgress < 1 ? easeOutBack(tile.appearProgress) : 1;
-    const shade = 0.9 + hash(tile.visualSeed * 1.9) * 0.18;
-    const topR = Math.round(96 * shade);
-    const topG = Math.round(76 * shade);
-    const topB = Math.round(65 * shade);
-    const bottomR = Math.round(53 * shade);
-    const bottomG = Math.round(41 * shade);
-    const bottomB = Math.round(37 * shade);
 
     ctx.save();
     const centerX = x + size / 2;
@@ -658,251 +333,40 @@ export class TrapArenaRenderer {
     ctx.scale(appear, appear);
     ctx.translate(-centerX, -centerY);
 
-    if (crumbling) {
-      // Ubin goyang makin kuat menjelang runtuh.
-      ctx.translate(Math.sin(time * 47 + tile.visualSeed) * size * 0.022 * progress, 0);
-    }
-
-    if (warning && !crumbling) {
-      const pulse = 0.5 + Math.sin(time * 17 + tile.visualSeed) * 0.5;
-      ctx.shadowColor = `rgba(255,82,36,${0.4 + pulse * 0.3})`;
-      ctx.shadowBlur = size * 0.24;
-    }
-
     roundedRectPath(ctx, x, y, size, size, radius);
-    const stone = ctx.createLinearGradient(x, y, x, y + size);
-    if (crumbling) {
-      stone.addColorStop(0, '#a9783f');
-      stone.addColorStop(0.55, '#76502b');
-      stone.addColorStop(1, '#45301c');
-    } else if (warning) {
-      stone.addColorStop(0, `rgb(${Math.round(142 + 18 * Math.sin(time * 14))},72,48)`);
-      stone.addColorStop(0.55, '#79301f');
-      stone.addColorStop(1, '#441a14');
-    } else {
-      stone.addColorStop(0, `rgb(${topR},${topG},${topB})`);
-      stone.addColorStop(0.58, `rgb(${Math.round(topR * 0.77)},${Math.round(topG * 0.77)},${Math.round(topB * 0.77)})`);
-      stone.addColorStop(1, `rgb(${bottomR},${bottomG},${bottomB})`);
-    }
-    ctx.fillStyle = stone;
+    const glass = ctx.createLinearGradient(x, y, x + size, y + size);
+    glass.addColorStop(0, 'rgba(150,228,255,0.3)');
+    glass.addColorStop(0.5, 'rgba(150,228,255,0.12)');
+    glass.addColorStop(1, 'rgba(150,228,255,0.2)');
+    ctx.fillStyle = glass;
     ctx.fill();
     ctx.shadowBlur = 0;
-
-    // Chipped bevel built from contrasting strokes.
-    ctx.lineWidth = Math.max(1, size * 0.035);
-    ctx.strokeStyle = warning ? 'rgba(255,213,176,0.36)' : 'rgba(255,232,202,0.16)';
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y + 1);
-    ctx.lineTo(x + size - radius, y + 1);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x + 1, y + radius);
-    ctx.lineTo(x + 1, y + size - radius);
+    ctx.lineWidth = Math.max(1, size * 0.022);
+    ctx.strokeStyle = 'rgba(225,250,255,0.5)';
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y + size - 1);
-    ctx.lineTo(x + size - radius, y + size - 1);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x + size - 1, y + radius);
-    ctx.lineTo(x + size - 1, y + size - radius);
-    ctx.stroke();
+    if (tile.cursed) drawSkull(ctx, x + size / 2, y + size / 2, size * 0.56, warning);
 
-    ctx.strokeStyle = warning ? 'rgba(255,104,65,0.55)' : 'rgba(0,0,0,0.22)';
-    ctx.lineWidth = 1;
-    roundedRectPath(ctx, x + size * 0.1, y + size * 0.1, size * 0.8, size * 0.8, radius * 0.65);
-    ctx.stroke();
-
-    // Speckles and cracks make every slab feel carved rather than flat.
-    ctx.fillStyle = 'rgba(255,225,190,0.07)';
-    for (let i = 0; i < 3; i += 1) {
-      const px = x + size * (0.18 + hash(tile.visualSeed + i * 2.3) * 0.64);
-      const py = y + size * (0.18 + hash(tile.visualSeed + i * 7.1) * 0.64);
-      ctx.beginPath();
-      ctx.arc(px, py, Math.max(0.7, size * 0.012), 0, TAU);
-      ctx.fill();
-    }
-
-    drawCracks(
-      ctx,
-      x,
-      y,
-      size,
-      tile.visualSeed,
-      warning ? 'rgba(255,211,154,0.85)' : 'rgba(23,13,10,0.4)',
-      warning ? Math.max(1, size * 0.018) : Math.max(0.7, size * 0.01),
-      warning,
-    );
-
-    if (tile.cursed) {
-      if (warning) {
-        const pulse = 0.55 + Math.sin(time * 19) * 0.45;
-        ctx.fillStyle = `rgba(255,78,38,${0.18 + pulse * 0.16})`;
-        roundedRectPath(ctx, x + size * 0.04, y + size * 0.04, size * 0.92, size * 0.92, radius);
-        ctx.fill();
-      }
-      drawSkull(ctx, x + size / 2, y + size / 2, size * 0.56, warning);
-    }
-
-    if (crumbling) {
-      drawFractures(ctx, x, y, size, tile.visualSeed, progress);
-      ctx.strokeStyle = 'rgba(255,214,102,0.95)';
-      ctx.lineWidth = Math.max(1.5, size * 0.035);
-      ctx.setLineDash([size * 0.11, size * 0.08]);
-      roundedRectPath(ctx, x + 1.5, y + 1.5, size - 3, size - 3, radius);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    } else if (warning) {
-      if (!tile.cursed) drawBomb(ctx, x + size / 2, y + size / 2, size * 0.56);
-      const blink = 0.55 + Math.sin(time * 20 + tile.visualSeed) * 0.35;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const ringRadius = size * (0.12 + progress * 0.56);
-      ctx.strokeStyle = `rgba(255,240,220,${(1 - progress) * blink})`;
-      ctx.lineWidth = Math.max(1.5, size * 0.03);
-      ctx.beginPath();
-      ctx.arc(x + size / 2, y + size / 2, ringRadius, 0, TAU);
-      ctx.stroke();
-      ctx.strokeStyle = `rgba(255,77,36,${(1 - progress) * 0.6})`;
-      ctx.lineWidth = Math.max(1, size * 0.02);
-      ctx.beginPath();
-      ctx.arc(x + size / 2, y + size / 2, ringRadius * 0.72, 0, TAU);
-      ctx.stroke();
-      ctx.restore();
-
-      ctx.strokeStyle = `rgba(255,96,48,${0.35 + blink * 0.6})`;
-      ctx.lineWidth = Math.max(1.5, size * 0.035);
-      roundedRectPath(ctx, x + 1.5, y + 1.5, size - 3, size - 3, radius);
-      ctx.stroke();
+    if (warning) {
+      // Empat tahap: kecil, agak besar, besar, lalu pusaran penuh.
+      const stage = Math.min(2, Math.floor(progress * 3));
+      const step = clamp((progress * 3 - stage) * 4, 0, 1);
+      const sizes = [0, 0.2, 0.32, 0.45];
+      const reach = sizes[stage] + (sizes[stage + 1] - sizes[stage]) * step;
+      drawWhirlpool(ctx, x + size / 2, y + size / 2, size * reach, time * (3 + stage * 1.5) + tile.visualSeed, tile.cursed);
     }
 
     ctx.restore();
   }
 
-  /**
-   * Lava oranye penuh mengisi lubang. Lubang bersebelahan menyatu tanpa sekat,
-   * dan bayangan tipis di tepi lantai membuat permukaannya tampak lebih rendah.
-   */
-  private drawLavaPits(
-    ctx: CanvasRenderingContext2D,
-    state: GameState,
-    geometry: BoardGeometry,
-    time: number,
-  ): void {
+  /** Petak runtuh berubah menjadi pusaran air. */
+  private drawWhirlpools(ctx: CanvasRenderingContext2D, state: GameState, geometry: BoardGeometry, time: number): void {
     const { boardX, boardY, tileSize } = geometry;
-    const n = state.gridSize;
-    const gap = Math.max(1.5, tileSize * 0.03);
-    const broken = (col: number, row: number): boolean =>
-      col >= 0 && row >= 0 && col < n && row < n && state.tiles[row * n + col].state === 'BROKEN';
-
-    // Bentuk gabungan semua lubang.
-    const pits = new Path2D();
-    let any = false;
     for (const tile of state.tiles) {
       if (tile.state !== 'BROKEN') continue;
-      any = true;
-      const { col, row } = tile;
-      const x = boardX + col * tileSize;
-      const y = boardY + row * tileSize;
-      const size = tileSize - gap * 2;
-      pits.rect(x + gap, y + gap, size, size);
-      // Tutup celah nat menuju lubang tetangga.
-      if (broken(col + 1, row)) pits.rect(x + tileSize - gap, y + gap, gap * 2, size);
-      if (broken(col, row + 1)) pits.rect(x + gap, y + tileSize - gap, size, gap * 2);
-      if (broken(col + 1, row) && broken(col, row + 1) && broken(col + 1, row + 1)) {
-        pits.rect(x + tileSize - gap, y + tileSize - gap, gap * 2, gap * 2);
-      }
-    }
-    if (!any) return;
-
-    ctx.save();
-    ctx.clip(pits);
-    ctx.fillStyle = '#ff7a0f';
-    ctx.fillRect(boardX, boardY, geometry.boardSize, geometry.boardSize);
-
-    // Gumpalan terang bergerak pelan, posisinya mengikuti papan agar menyambung.
-    for (let i = 0; i < n * n * 2; i += 1) {
-      const bx = boardX + (hash(i * 3.7) * n + Math.sin(time * 0.5 + i) * 0.18) * tileSize;
-      const by = boardY + (hash(i * 9.1) * n + Math.cos(time * 0.4 + i * 1.7) * 0.18) * tileSize;
-      const br = tileSize * (0.14 + hash(i * 5.3) * 0.2);
-      const glow = ctx.createRadialGradient(bx, by, 0, bx, by, br);
-      glow.addColorStop(0, i % 3 === 0 ? 'rgba(255,214,70,0.85)' : 'rgba(255,162,28,0.8)');
-      glow.addColorStop(1, 'rgba(255,122,15,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(bx - br, by - br, br * 2, br * 2);
-    }
-
-    // Bayangan lantai di atas permukaan lava (kesan jurang, tanpa dinding).
-    const depth = tileSize * 0.24;
-    const shadow = (x0: number, y0: number, x1: number, y1: number, alpha: number,
-      rx: number, ry: number, rw: number, rh: number): void => {
-      const fade = ctx.createLinearGradient(x0, y0, x1, y1);
-      fade.addColorStop(0, `rgba(60,12,0,${alpha})`);
-      fade.addColorStop(1, 'rgba(60,12,0,0)');
-      ctx.fillStyle = fade;
-      ctx.fillRect(rx, ry, rw, rh);
-    };
-    for (const tile of state.tiles) {
-      if (tile.state !== 'BROKEN') continue;
-      const { col, row } = tile;
-      const x = boardX + col * tileSize;
-      const y = boardY + row * tileSize;
-      if (!broken(col, row - 1)) {
-        shadow(0, y, 0, y + depth, 0.85, x, y, tileSize, depth);
-      }
-      if (!broken(col - 1, row)) {
-        shadow(x, 0, x + depth, 0, 0.6, x, y, depth, tileSize);
-      }
-      if (!broken(col + 1, row)) {
-        shadow(x + tileSize, 0, x + tileSize - depth * 0.6, 0, 0.35, x + tileSize - depth, y, depth, tileSize);
-      }
-      if (!broken(col, row + 1)) {
-        shadow(0, y + tileSize, 0, y + tileSize - depth * 0.6, 0.35, x, y + tileSize - depth, tileSize, depth);
-      }
-    }
-    ctx.restore();
-  }
-
-  /** Ubin pecah jadi empat bongkah kotak yang berputar, mengecil, lalu lenyap. */
-  private drawFallingSlab(
-    ctx: CanvasRenderingContext2D,
-    tile: Tile,
-    x: number,
-    y: number,
-    size: number,
-  ): void {
-    const half = size / 2;
-    const cx = x + half;
-    const cy = y + half;
-    const shade = 0.9 + hash(tile.visualSeed * 1.9) * 0.18;
-
-    for (let i = 0; i < 4; i += 1) {
-      const delay = hash(tile.visualSeed + i * 4.1) * 0.14;
-      const t = clamp((tile.collapseAge - delay) / (COLLAPSE_TIME - delay), 0, 1);
-      const fall = t * t;
-      const scale = 1 - fall * 0.82;
-      const pieceX = x + (i % 2) * half + half / 2;
-      const pieceY = y + Math.floor(i / 2) * half + half / 2;
-
-      ctx.save();
-      ctx.globalAlpha = 1 - clamp((t - 0.65) / 0.35, 0, 1);
-      ctx.translate(pieceX + (cx - pieceX) * fall * 0.7, pieceY + (cy - pieceY) * fall * 0.7);
-      ctx.rotate((hash(tile.visualSeed + i) - 0.5) * 2.4 * fall);
-      ctx.scale(scale, scale);
-      const side = half - fall * size * 0.04;
-      // Sisi tebal bongkah memberi kesan jatuh ke bawah.
-      ctx.fillStyle = '#24140f';
-      ctx.fillRect(-side / 2, -side / 2 + size * 0.07 * Math.min(1, t * 3), side, side);
-      ctx.fillStyle = `rgb(${Math.round(92 * shade)},${Math.round(72 * shade)},${Math.round(62 * shade)})`;
-      ctx.fillRect(-side / 2, -side / 2, side, side);
-      ctx.strokeStyle = 'rgba(10,5,4,0.7)';
-      ctx.lineWidth = Math.max(1, size * 0.015);
-      ctx.strokeRect(-side / 2, -side / 2, side, side);
-      ctx.fillStyle = `rgba(0,0,0,${fall * 0.75})`;
-      ctx.fillRect(-side / 2, -side / 2, side, side);
-      ctx.restore();
+      const grow = clamp(tile.collapseAge / COLLAPSE_TIME, 0, 1);
+      drawWhirlpool(ctx, boardX + (tile.col + 0.5) * tileSize, boardY + (tile.row + 0.5) * tileSize,
+        tileSize * (0.45 + 0.15 * grow), time * 2.2 + tile.visualSeed, tile.cursed);
     }
   }
 
@@ -945,14 +409,8 @@ export class TrapArenaRenderer {
     const speed = Math.hypot(player.vx, player.vy);
     // 0 = diam (sikap siap), 1 = berjalan penuh; di antaranya transisi halus.
     const motion = clamp((speed - 0.08) / 1.1, 0, 1);
-    const stride = Math.sin(player.walkPhase);
 
     ctx.save();
-    ctx.fillStyle = 'rgba(0,0,0,0.32)';
-    ctx.beginPath();
-    ctx.arc(px + radius * 0.14, py + radius * 0.2, radius, 0, TAU);
-    ctx.fill();
-
     if (isWinner) {
       const pulse = 0.65 + Math.sin(time * 5.5) * 0.35;
       ctx.strokeStyle = `rgba(255,224,153,${pulse})`;
@@ -968,112 +426,121 @@ export class TrapArenaRenderer {
     // Napas sangat halus saat diam, supaya sikap siapnya tidak terlihat beku.
     const breath = 1 + Math.sin(time * 2.2 + player.x + player.y) * 0.018 * (1 - motion);
     ctx.scale(breath, breath);
-    this.drawStickman(ctx, player, radius, stride, 0, motion);
+    this.drawBoat(ctx, player, tileSize * BOAT_UNIT, motion, time);
     ctx.restore();
 
+    // Lencana bulat di samping perahu.
+    const badge = Math.max(8, tileSize * 0.13);
+    const bx = px - tileSize * 0.3;
+    const by = py + tileSize * 0.27;
     ctx.save();
-    const label = player.shortName;
-    ctx.font = `700 ${Math.max(8, Math.round(tileSize * 0.11))}px "Space Grotesk", sans-serif`;
+    ctx.beginPath();
+    ctx.arc(bx, by, badge, 0, TAU);
+    ctx.fillStyle = player.color;
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(1.5, badge * 0.18);
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `700 ${Math.round(badge * 1.05)}px "Space Grotesk", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const labelWidth = ctx.measureText(label).width + tileSize * 0.12;
-    const labelHeight = Math.max(12, tileSize * 0.16);
-    const labelY = py - radius * 1.55;
-    roundedRectPath(ctx, px - labelWidth / 2, labelY - labelHeight / 2, labelWidth, labelHeight, labelHeight / 2);
-    ctx.fillStyle = 'rgba(14,8,7,0.78)';
-    ctx.fill();
-    ctx.fillStyle = player.color;
-    ctx.fillText(label, px, labelY + 0.5);
+    ctx.fillText(player.shortName, bx, by + 0.5);
     ctx.restore();
   }
 
-  /**
-   * Stickman dilihat dari atas, menghadap +x. Ayunan `stride` (-1..1) menggerakkan
-   * kaki dan tangan berlawanan; `spread` (0..1) dipakai saat jatuh meronta.
-   */
-  private drawStickman(
-    ctx: CanvasRenderingContext2D,
-    player: Player,
-    r: number,
-    stride: number,
-    spread: number,
-    motion: number,
-  ): void {
-    // Gemuk: kaki dan tangan pendek-tebal, badan bulat, kepala besar.
-    const legWidth = r * 0.42;
-    const armWidth = r * 0.38;
-    const limbs: Array<{ width: number; points: number[] }> = [];
-    for (const side of [-1, 1]) {
-      const step = stride * side;
-      // Campur pose sikap siap (lurus, rapat, simetris) dengan pose berjalan.
-      const pose = (attention: number[], walking: number[]): number[] =>
-        attention.map((value, i) => r * (value + (walking[i] - value) * motion));
-      limbs.push({
-        width: legWidth,
-        points: pose(
-          [-0.1, side * 0.22, 0, side * 0.22, 0.1, side * 0.22],
-          [
-            -0.15, side * 0.3,
-            step * 0.55 - spread * 0.6 - 0.1, side * (0.46 + spread * 0.3),
-            step * 1.05 - spread * 1.05 - 0.05, side * (0.48 + spread * 0.45),
-          ],
-        ),
-      });
-      limbs.push({
-        width: armWidth,
-        points: pose(
-          [-0.14, side * 0.66, -0.1, side * 1.02, 0.3, side * 1.02],
-          [
-            -0.05, side * 0.55,
-            -step * 0.3 + spread * 0.3, side * (0.98 + spread * 0.02),
-            -step * 0.7 + spread * 0.75 + 0.12, side * (1.02 + spread * 0.04),
-          ],
-        ),
-      });
-    }
-
-    const edge = Math.max(2.5, r * 0.14);
-    const outline = 'rgba(14,8,7,0.85)';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    for (const { width, points } of limbs) {
-      const [ax, ay, bx, by, cx, cy] = points;
+  /** Perahu dayung 3/4: lambung tebal berwarna, dek papan, tiang tegak dengan bendera. */
+  private drawBoat(ctx: CanvasRenderingContext2D, player: Player, r: number, motion: number, time: number): void {
+    const outline = 'rgba(45,24,10,0.9)';
+    const line = Math.max(1, r * 0.09);
+    const hull = (k: number, w: number, dx = 0, dy = 0): void => {
       ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.lineTo(cx, cy);
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = width + edge;
-      ctx.stroke();
-      ctx.strokeStyle = player.color;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    }
-
-    const blob = (x: number, rx: number, ry: number, fill: string): void => {
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = outline;
-      ctx.lineWidth = edge / 2;
-      ctx.beginPath();
-      ctx.ellipse(x, 0, rx, ry, 0, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
+      ctx.moveTo(dx + r * 1.9 * k, dy);
+      ctx.bezierCurveTo(dx + r * 1.2 * k, dy - r * 0.8 * w, dx + r * 0.3 * k, dy - r * 1.02 * w, dx - r * 0.7 * k, dy - r * 0.9 * w);
+      ctx.lineTo(dx - r * 1.6 * k, dy - r * 0.68 * w);
+      ctx.lineTo(dx - r * 1.6 * k, dy + r * 0.68 * w);
+      ctx.lineTo(dx - r * 0.7 * k, dy + r * 0.9 * w);
+      ctx.bezierCurveTo(dx + r * 0.3 * k, dy + r * 1.02 * w, dx + r * 1.2 * k, dy + r * 0.8 * w, dx + r * 1.9 * k, dy);
+      ctx.closePath();
     };
-    blob(-r * 0.14, r * 0.66, r * 0.82, player.deepColor); // badan
-    blob(r * 0.08, r * 0.66, r * 0.66, player.color); // kepala
+    const facing = ctx.getTransform();
+    const angle = Math.atan2(facing.b, facing.a);
+    const downX = Math.sin(angle);
+    const downY = Math.cos(angle);
+    const paint = (fill: string | CanvasGradient, stroke = true): void => {
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) ctx.stroke();
+    };
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
 
-    // Kilap ubun-ubun dan dua mata supaya arah hadap jelas.
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.08, -r * 0.24, r * 0.22, r * 0.15, -0.6, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
+    // Bayangan di air dan buih di buritan.
+    hull(1.08, 1.12, downX * r * 0.75, downY * r * 0.75);
+    paint('rgba(0,30,50,0.3)', false);
+    ctx.strokeStyle = `rgba(240,253,255,${0.3 + motion * 0.55})`;
+    ctx.lineWidth = line * 1.4;
     for (const side of [-1, 1]) {
       ctx.beginPath();
-      ctx.ellipse(r * 0.45, side * r * 0.23, r * 0.09, r * 0.14, side * -0.35, 0, TAU);
-      ctx.fill();
+      ctx.moveTo(-r * 1.55, side * r * 0.7);
+      ctx.quadraticCurveTo(-r * 2.1, side * r, -r * (2.1 + motion * 1.2), side * r * (1.15 + Math.sin(time * 9) * 0.12));
+      ctx.stroke();
     }
+
+    // Dinding lambung: tumpukan bentuk dari bawah ke atas memberi ketebalan.
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = line;
+    for (let i = 6; i >= 1; i -= 1) {
+      const depth = (i / 6) * r * 0.48;
+      hull(1 - i * 0.012, 1 - i * 0.02, downX * depth, downY * depth);
+      paint(player.color, i === 6);
+      paint(`rgba(0,0,0,${0.14 + i * 0.045})`, false);
+    }
+    hull(1, 1);
+    paint(player.color);
+    hull(0.93, 0.88);
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.stroke();
+
+    ctx.strokeStyle = outline;
+    hull(0.8, 0.68);
+    const wood = ctx.createLinearGradient(0, -r, 0, r);
+    wood.addColorStop(0, '#7a4a20');
+    wood.addColorStop(0.45, '#d29a55');
+    wood.addColorStop(1, '#9a642f');
+    paint(wood);
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(70,38,14,0.55)';
+    ctx.lineWidth = line * 0.6;
+    for (let i = -2; i <= 2; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 1.6, i * r * 0.25);
+      ctx.lineTo(r * 1.9, i * r * 0.25);
+      ctx.stroke();
+    }
+    ctx.restore();
+    for (const bx of [-0.9, 0.5]) {
+      ctx.beginPath();
+      ctx.rect(r * bx, -r * 0.66, r * 0.32, r * 1.32);
+      paint('#e8bb78');
+    }
+
+    // Tiang dan bendera selalu tegak terhadap layar.
+    ctx.save();
+    ctx.rotate(-angle);
+    const top = -r * 2.1;
+    const wave = Math.sin(time * 5) * r * 0.1;
+    ctx.fillStyle = '#8a5a2b';
+    ctx.fillRect(-r * 0.09, top, r * 0.18, -top);
+    ctx.strokeRect(-r * 0.09, top, r * 0.18, -top);
+    ctx.beginPath();
+    ctx.moveTo(r * 0.09, top);
+    ctx.quadraticCurveTo(r * 0.6, top - r * 0.12 + wave, r * 1.15, top + r * 0.3 + wave);
+    ctx.quadraticCurveTo(r * 0.6, top + r * 0.45 - wave, r * 0.09, top + r * 0.65);
+    ctx.closePath();
+    paint(player.color);
+    ctx.restore();
   }
 
   /** Jatuh: tersedot ke tengah lubang, meronta, berputar, mengecil, menggelap. */
@@ -1098,7 +565,7 @@ export class TrapArenaRenderer {
     ctx.scale(scale, scale);
     const darkness = clamp(t * 0.85, 0, 0.8);
     ctx.filter = `brightness(${1 - darkness})`;
-    this.drawStickman(ctx, player, player.radius * tileSize, Math.sin(player.deathAge * 22) * 0.5, clamp(t * 4, 0, 1), 1);
+    this.drawBoat(ctx, player, tileSize * BOAT_UNIT, 0, player.deathAge);
     ctx.restore();
   }
 
@@ -1150,11 +617,6 @@ export class TrapArenaRenderer {
       ctx.stroke();
       ctx.restore();
     }
-    // kepala terpental ke belakang
-    ctx.fillStyle = player.color;
-    ctx.beginPath();
-    ctx.arc(-Math.cos(player.facing) * out * r * 2.2, -Math.sin(player.facing) * out * r * 2.2, r * 0.66 * (1 - t * 0.3), 0, TAU);
-    ctx.fill();
     ctx.restore();
   }
 
@@ -1269,29 +731,13 @@ export class TrapArenaRenderer {
       Math.max(width, height) * 0.74,
     );
     vignette.addColorStop(0, 'rgba(6,3,4,0)');
-    vignette.addColorStop(0.72, 'rgba(6,3,4,0.14)');
-    vignette.addColorStop(1, 'rgba(4,2,3,0.6)');
+    vignette.addColorStop(1, 'rgba(0,20,35,0.3)');
     g.fillStyle = vignette;
     g.fillRect(0, 0, width, height);
   }
 
-  private drawForeground(
-    ctx: CanvasRenderingContext2D,
-    width: number,
-    height: number,
-    time: number,
-    reducedMotion: boolean,
-  ): void {
+  private drawForeground(ctx: CanvasRenderingContext2D, width: number, height: number): void {
     const drawn = this.foregroundLayer.draw(ctx, width, height, 'vignette', (g) => this.paintVignette(g, width, height));
     if (!drawn) this.paintVignette(ctx, width, height);
-
-    if (!reducedMotion) {
-      const glow = ctx.createLinearGradient(0, height * 0.82, 0, height);
-      glow.addColorStop(0, 'rgba(255,110,38,0)');
-      glow.addColorStop(1, `rgba(255,94,30,${0.05 + Math.sin(time * 1.6) * 0.018})`);
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, height * 0.82, width, height * 0.18);
-    }
   }
 }
-

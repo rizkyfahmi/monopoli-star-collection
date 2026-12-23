@@ -56,9 +56,9 @@ export const computeLayout = (): ViewportLayout => {
     safe,
     portrait: height > width,
     boardInsets: {
-      top: safe.top + Math.round(54 * stageScale(width, height)),
+      top: safe.top + 6,
       right: safe.right + side,
-      bottom: safe.bottom + 10,
+      bottom: safe.bottom + 6,
       left: safe.left + side,
     },
   };

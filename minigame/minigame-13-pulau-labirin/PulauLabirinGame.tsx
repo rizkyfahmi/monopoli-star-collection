@@ -37,8 +37,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
 
   const analogInputsRef = useRef<InputMap>(createEmptyInputs());
   const keysRef = useRef<Set<string>>(new Set());
-  const debugMaskRef = useRef(false);
-  const compassTapRef = useRef({ count: 0, lastAt: 0 });
 
   const [controlSize, setControlSize] = useState(108);
   const [ui, setUi] = useState<PulauLabirinUiState>({
@@ -57,7 +55,7 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
   const syncUi = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    setUi(engine.getUiState(debugMaskRef.current));
+    setUi(engine.getUiState(false));
   }, []);
 
   // Inisialisasi aset peta pulau-labirin-map.jpg, collision mask ketat, engine, renderer, dan audio
@@ -111,17 +109,12 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [syncUi]);
 
-  // Kontrol keyboard desktop (P1 WASD, P2 Panah, P3 IJKL, P4 TFGH, M debug mask, Esc jeda)
+  // Kontrol keyboard desktop (P1 WASD, P2 Panah, P3 IJKL, P4 TFGH, Esc jeda)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) {
         e.preventDefault();
-      }
-      if (k === 'm') {
-        debugMaskRef.current = !debugMaskRef.current;
-        syncUi();
-        return;
       }
       if (k === 'escape') {
         const engine = engineRef.current;
@@ -221,7 +214,7 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
           engine.getMask(),
           engine.config,
           engine.state,
-          debugMaskRef.current,
+          false,
         );
       }
 
@@ -253,24 +246,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
     syncUi();
   };
 
-  /** Tombol debug tersembunyi: ketuk ikon kompas 3 kali cepat untuk overlay collision mask. */
-  const handleCompassSecretTap = () => {
-    const now = performance.now();
-    if (now - compassTapRef.current.lastAt > 900) {
-      compassTapRef.current.count = 1;
-    } else {
-      compassTapRef.current.count += 1;
-    }
-    compassTapRef.current.lastAt = now;
-
-    if (compassTapRef.current.count >= 3) {
-      compassTapRef.current.count = 0;
-      debugMaskRef.current = !debugMaskRef.current;
-      audioRef.current?.playUiClick();
-      syncUi();
-    }
-  };
-
   const handleBackToMenu = () => {
     audioRef.current?.playUiClick();
     navigate('/games');
@@ -294,15 +269,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
 
         {/* HUD Bar di Tengah Atas (tidak menutupi 4 analog sudut) */}
         <div className="pl-hud">
-          <button
-            type="button"
-            onClick={handleCompassSecretTap}
-            className="pl-compass-btn"
-            title="Kompas Pulau"
-            aria-label="Kompas Pulau"
-          >
-            🧭
-          </button>
           <div
             className={`pl-hud-pill ${holderLabels.length > 0 ? 'pl-hud-pill--key-on' : ''}`}
             style={firstHolderObj ? { borderColor: firstHolderObj.coatColor } : undefined}
@@ -356,13 +322,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
               );
             })}
           </>
-        ) : null}
-
-        {/* Indikator Mode Debug Mask */}
-        {ui.debugMask ? (
-          <div className="pl-debug-badge">
-            DEBUG MASK AKTIF (Hijau = Jalur Pasir/Dermaga, Merah = Semak) · Tekan M / 3× Kompas
-          </div>
         ) : null}
 
         {/* Modal Jeda */}

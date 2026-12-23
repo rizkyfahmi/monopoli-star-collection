@@ -69,7 +69,7 @@ export const PIRATE_SUMO_CONFIG: PirateSumoConfig = {
   restitution: 0.9,
   sumoMass: 1,
   sumoRadius: 34,
-  arenaRadius: 232,
+  arenaRadius: 246,
   countdownSeconds: 3,
   roundDurationSeconds: 30,
   roundBannerSeconds: 2.3,
@@ -96,4 +96,4 @@ export const PIRATE_SUMO_CONFIG: PirateSumoConfig = {
 export const WORLD_WIDTH = 1600;
 export const WORLD_HEIGHT = 900;
 export const ARENA_CENTER_X = WORLD_WIDTH / 2;
-export const ARENA_CENTER_Y = 446;
+export const ARENA_CENTER_Y = 450;

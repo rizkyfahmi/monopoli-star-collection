@@ -207,4 +207,3 @@ export function createDefaultInput(): Record<PlayerId, Vec2> {
 }
 
 export { ROAD_TOP, ROAD_BOTTOM, WORLD_H } from './types';
-

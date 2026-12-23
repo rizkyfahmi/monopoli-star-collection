@@ -1,24 +1,14 @@
-import armadaMapUrl from '../../src/assets/armada-map.jpg';
-import shipBlueUrl from '../../src/assets/armada-ship-blue.png';
-import shipGreenUrl from '../../src/assets/armada-ship-green.png';
-import shipRedUrl from '../../src/assets/armada-ship-red.png';
-import shipYellowUrl from '../../src/assets/armada-ship-yellow.png';
+import armadaOceanBgUrl from '../../src/assets/armada-ocean-bg.jpg';
+import { createIslandsLayerCanvas, drawAnimatedIslandDetails } from './drawIslands';
+import { drawRealisticPirateShip } from './drawShip';
 import { WORLD_HEIGHT, WORLD_WIDTH } from './map';
 import type {
   ArmadaGameState,
   Cannonball,
   GameMap,
   Particle,
-  PlayerId,
   Ship,
 } from './types';
-
-const SHIP_SPRITE_URLS: Record<PlayerId, string> = {
-  p1: shipGreenUrl,
-  p2: shipYellowUrl,
-  p3: shipBlueUrl,
-  p4: shipRedUrl,
-};
 
 export interface ViewportTransform {
   scale: number;
@@ -60,9 +50,10 @@ export function computeMapTransform(
 
 export class ArmadaRenderer {
   private reducedMotion = false;
-  private mapImg: HTMLImageElement | null = null;
-  private mapReady = false;
-  private shipImgs: Partial<Record<PlayerId, { img: HTMLImageElement; ready: boolean }>> = {};
+  private oceanImg: HTMLImageElement | null = null;
+  private oceanReady = false;
+  private islandsCanvas: HTMLCanvasElement | null = null;
+  private islandsMapRef: GameMap | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -70,22 +61,10 @@ export class ArmadaRenderer {
       const img = new Image();
       img.decoding = 'async';
       img.onload = () => {
-        this.mapReady = true;
+        this.oceanReady = true;
       };
-      img.src = armadaMapUrl;
-      this.mapImg = img;
-
-      const ids: PlayerId[] = ['p1', 'p2', 'p3', 'p4'];
-      for (const id of ids) {
-        const sImg = new Image();
-        sImg.decoding = 'async';
-        const entry = { img: sImg, ready: false };
-        sImg.onload = () => {
-          entry.ready = true;
-        };
-        sImg.src = SHIP_SPRITE_URLS[id];
-        this.shipImgs[id] = entry;
-      }
+      img.src = armadaOceanBgUrl;
+      this.oceanImg = img;
     }
   }
 
@@ -93,7 +72,7 @@ export class ArmadaRenderer {
     ctx: CanvasRenderingContext2D,
     viewportWidth: number,
     viewportHeight: number,
-    _map: GameMap,
+    map: GameMap,
     state: ArmadaGameState,
   ): void {
     ctx.save();
@@ -129,9 +108,9 @@ export class ArmadaRenderer {
 
     const t = this.reducedMotion ? 0 : state.elapsed;
 
-    // 1. HD Map Background (1:1 exact illustration)
-    if (this.mapImg && this.mapReady) {
-      ctx.drawImage(this.mapImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    // 1. HD Ocean Background (Gambar 2)
+    if (this.oceanImg && this.oceanReady) {
+      ctx.drawImage(this.oceanImg, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
     } else {
       ctx.fillStyle = '#0284C7';
       ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
@@ -140,6 +119,16 @@ export class ArmadaRenderer {
     // 2. Subtle animated ocean shimmer
     if (!this.reducedMotion) {
       this.drawWaterGlints(ctx, t);
+    }
+
+    // 3. Cached 3/4 Top-Down Realistic Islands & Sea Rocks Layer
+    if (!this.islandsCanvas || this.islandsMapRef !== map) {
+      this.islandsCanvas = createIslandsLayerCanvas(map);
+      this.islandsMapRef = map;
+    }
+    ctx.drawImage(this.islandsCanvas, 0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    if (!this.reducedMotion) {
+      drawAnimatedIslandDetails(ctx, t);
     }
 
     // 3. Water-level particles (ship wakes & splash rings)
@@ -152,7 +141,7 @@ export class ArmadaRenderer {
     // 4. Pirate ships (sinking ships behind alive ships)
     const sortedShips = [...state.ships].sort((a, b) => Number(a.alive) - Number(b.alive));
     for (const ship of sortedShips) {
-      this.drawShip(ctx, ship, t);
+      drawRealisticPirateShip(ctx, ship, t);
     }
 
     // 5. Cannonballs
@@ -210,66 +199,6 @@ export class ArmadaRenderer {
       ctx.quadraticCurveTo(x, y - 3.5, x + len * 0.5, y);
       ctx.stroke();
     }
-    ctx.restore();
-  }
-
-  private drawShip(ctx: CanvasRenderingContext2D, ship: Ship, t: number): void {
-    if (!ship.alive && ship.sinkProgress >= 1) return;
-
-    ctx.save();
-    ctx.translate(ship.x, ship.y);
-
-    if (ship.sinking) {
-      const k = 1 - ship.sinkProgress;
-      ctx.globalAlpha = Math.max(0, k);
-      ctx.scale(0.55 + k * 0.45, 0.55 + k * 0.45);
-      ctx.rotate(ship.angle + ship.sinkProgress * 0.65);
-    } else {
-      const bob = Math.sin(t * 3.5 + ship.x * 0.02) * 0.03;
-      ctx.rotate(ship.angle + bob);
-    }
-
-    if (ship.recoil > 0) {
-      ctx.translate(-ship.recoil * 6, 0);
-    }
-
-    // White sea foam ring around hull
-    ctx.fillStyle = 'rgba(240, 249, 255, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(-2, 0, 50, 29, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Water drop shadow
-    ctx.fillStyle = 'rgba(3, 30, 56, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(-2, 6, 44, 24, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const sprite = this.shipImgs[ship.id];
-    if (sprite && sprite.ready && sprite.img.naturalWidth > 0) {
-      const drawW = 116;
-      const drawH = drawW * (sprite.img.naturalHeight / sprite.img.naturalWidth);
-      ctx.save();
-      // Asset sprites face left (-X); rotate 180 deg so bow cannon points along ship.angle (+X)
-      ctx.rotate(Math.PI);
-      if (ship.hitFlash > 0.15) {
-        ctx.filter = 'brightness(1.85) saturate(0.45)';
-      }
-      ctx.drawImage(sprite.img, -drawW * 0.52, -drawH * 0.5, drawW, drawH);
-      ctx.restore();
-      ctx.restore();
-      return;
-    }
-
-    // Fallback procedural hull before sprite finishes decoding
-    ctx.fillStyle = ship.color;
-    ctx.strokeStyle = '#2C1002';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 34, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
     ctx.restore();
   }
 

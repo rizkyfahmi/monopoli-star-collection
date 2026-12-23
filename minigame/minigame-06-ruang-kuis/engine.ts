@@ -18,6 +18,7 @@ import {
   TILE_W,
   TILE_X0,
   TILE_Y,
+  isTopHalfPlayer,
   roundSeconds,
 } from './config';
 import type { PlayerBlueprint } from './config';
@@ -345,6 +346,10 @@ export class QuizEngine {
       for (let j = i + 1; j < alive.length; j += 1) {
         const a = alive[i];
         const b = alive[j];
+        // Pemain layar atas dan layar bawah berada di layar terpisah sehingga tidak saling dorong.
+        if (isTopHalfPlayer(a.id, this.playerCount) !== isTopHalfPlayer(b.id, this.playerCount)) {
+          continue;
+        }
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const distance = Math.hypot(dx, dy);

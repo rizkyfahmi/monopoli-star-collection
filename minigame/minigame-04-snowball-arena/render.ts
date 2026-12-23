@@ -5,7 +5,7 @@ import rock3 from './assets/rock3.webp'
 import rock4 from './assets/rock4.webp'
 import rock5 from './assets/rock5.webp'
 import type { PlayerColorInfo } from '../../src/utils/playerColors'
-import { drawStickman } from '../minigame-03-petak-retak/drawStickman'
+import { drawPirate } from './drawPirate'
 import { H, SHIPS, W, type State } from './engine'
 
 const load = (src: string) => Object.assign(new Image(), { src })
@@ -76,7 +76,7 @@ export function draw(c: Ctx, s: State, colors: PlayerColorInfo[]) {
       const size = 1 - t * t
       c.save(); c.globalAlpha = size; c.translate(f.x, f.y)
       c.rotate(Math.atan2(f.dy, f.dx) + t * 4.2); c.scale(size, size)
-      drawStickman(c, p as unknown as Parameters<typeof drawStickman>[1], 25, Math.sin(t * 26) * 0.6, 0.95, 1)
+      drawPirate(c, p, 25, Math.sin(t * 26) * 0.6, 0.95, 1)
       c.restore()
       return
     }
@@ -85,8 +85,7 @@ export function draw(c: Ctx, s: State, colors: PlayerColorInfo[]) {
     // Cincin terang agar pemain (terutama hijau) tetap jelas di atas rumput.
     c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 3; c.beginPath(); c.arc(f.x, f.y, 30, 0, Math.PI * 2); c.stroke()
     c.save(); c.translate(f.x, f.y); c.rotate(Math.atan2(f.dy, f.dx))
-    const look = f.flash > 0 ? { ...p, color: '#ffffff', deepColor: '#dbeafe' } : p
-    drawStickman(c, look as unknown as Parameters<typeof drawStickman>[1], 25, Math.sin(f.walk), 0, f.pushing ? 1 : 0)
+    drawPirate(c, p, 25, Math.sin(f.walk), 0, f.pushing ? 1 : 0, f.flash > 0)
     if (f.reload === 0) ironBall(c, 14, 25, 8)
     c.restore()
     if (f.flash > 0) { c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); c.arc(f.x, f.y, 44 - f.flash * 80, 0, 7); c.stroke() }

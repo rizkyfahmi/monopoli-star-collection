@@ -18,3 +18,14 @@
   border-radius: 9999px;
   background: #ffb13d;
 }
+
+
+
+
+/* Tanpa blur di dalam game ini (termasuk komponen shared), tanpa mengubah berkas shared-nya. */
+.fruit-memory,
+.fruit-memory * {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  filter: none !important;
+}

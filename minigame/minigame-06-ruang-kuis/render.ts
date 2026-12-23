@@ -12,6 +12,7 @@ import {
   TILE_H,
   TILE_W,
   TILE_Y,
+  isTopHalfPlayer,
 } from './config';
 import { drawStickman } from './drawStickman';
 import { TILE_CENTER_Y, floorRowCenter, rebuildProgress, tileAt, tileLeft } from './engine';
@@ -51,27 +52,77 @@ export interface FrameOptions {
   time: number;
   insets: SafeInsets;
   reducedMotion: boolean;
+  playerCount: number;
 }
 
-/** Semua digambar dalam unit ruangan (16 x 9) setelah kanvas diskalakan. */
+/**
+ * Konsep 2 layar split (atas diputar 180° untuk 2 pemain atas, bawah 0° untuk 2 pemain bawah).
+ * Desain map dan papan soal tetap sama di kedua sisi, saling membelakangi di garis tengah.
+ */
 export class QuizRenderer {
   draw(ctx: CanvasRenderingContext2D, state: GameState, frame: FrameOptions): void {
-    const { width, height, insets } = frame;
+    const { width, height } = frame;
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, '#171a33');
-    sky.addColorStop(1, '#07080f');
+    sky.addColorStop(0.5, '#0b0d1b');
+    sky.addColorStop(1, '#171a33');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
 
-    const areaW = width - insets.left - insets.right;
-    const areaH = height - insets.top - insets.bottom;
-    const unit = Math.max(4, Math.min(areaW / ROOM_W, areaH / ROOM_H) * 0.98);
+    const halfH = height * 0.5;
+
+    // 1. Layar Atas (diputar 180° menghadap pemain di sisi atas)
+    this.drawHalfScreen(ctx, state, frame, 0, halfH, true);
+
+    // 2. Layar Bawah (normal 0° menghadap pemain di sisi bawah)
+    this.drawHalfScreen(ctx, state, frame, halfH, height - halfH, false);
+
+    // 3. Garis pemisah tipis di tengah layar (seperti referensi)
     ctx.save();
-    ctx.translate(
-      insets.left + (areaW - unit * ROOM_W) / 2,
-      insets.top + (areaH - unit * ROOM_H) / 2,
-    );
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, Math.round(halfH) + 0.5);
+    ctx.lineTo(width, Math.round(halfH) + 0.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawHalfScreen(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+    frame: FrameOptions,
+    topY: number,
+    halfH: number,
+    isTopHalf: boolean,
+  ): void {
+    const { width, insets, playerCount } = frame;
+    const sidePad = Math.max(insets.left, insets.right);
+    const padOuter = isTopHalf ? insets.top : insets.bottom;
+    const padCenter = 6;
+    const areaW = Math.max(40, width - sidePad * 2);
+    const areaH = Math.max(40, halfH - padOuter - padCenter);
+    const unit = Math.max(3, Math.min(areaW / ROOM_W, areaH / ROOM_H) * 0.98);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, topY, width, halfH);
+    ctx.clip();
+
+    if (isTopHalf) {
+      // Putar 180° terhadap pusat belahan atas sehingga papan soal menghadap ke atas & menempel garis tengah
+      ctx.translate(width * 0.5, topY + halfH * 0.5);
+      ctx.rotate(Math.PI);
+      ctx.translate(-width * 0.5, -halfH * 0.5);
+    } else {
+      ctx.translate(0, topY);
+    }
+
+    const offsetX = sidePad + (areaW - unit * ROOM_W) * 0.5;
+    const offsetY = padCenter + (areaH - unit * ROOM_H) * 0.5;
+    ctx.translate(offsetX, offsetY);
     ctx.scale(unit, unit);
+
     if (!frame.reducedMotion && state.shake > 0.05) {
       ctx.translate(
         (Math.sin(frame.time * 83) * state.shake) / unit,
@@ -79,8 +130,6 @@ export class QuizRenderer {
       );
     }
 
-    // Seberapa lebar lantai terbuka (0 tertutup, 1 terbuka penuh). Lantai tidak menutup
-    // lagi dengan menggeser pintu: ia dibangun ulang petak demi petak naik dari bawah.
     const open = state.phase === 'REVEAL' ? clamp(state.revealAge / 0.22, 0, 1) : 0;
 
     this.drawRoom(ctx, state, open, frame.time);
@@ -88,8 +137,11 @@ export class QuizRenderer {
     this.drawBoard(ctx, state);
     this.drawSigns(ctx, state);
 
-    for (const player of state.players) if (!player.alive) this.drawLost(ctx, player);
-    const alive = state.players.filter((p) => p.alive).sort((a, b) => a.y - b.y);
+    const halfPlayers = state.players.filter(
+      (p) => isTopHalfPlayer(p.id, playerCount) === isTopHalf,
+    );
+    for (const player of halfPlayers) if (!player.alive) this.drawLost(ctx, player);
+    const alive = halfPlayers.filter((p) => p.alive).sort((a, b) => a.y - b.y);
     for (const player of alive) this.drawPlayer(ctx, state, player, frame);
 
     for (const p of state.particles) {

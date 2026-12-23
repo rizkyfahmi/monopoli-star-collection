@@ -12,7 +12,7 @@ import { PauseMenu } from './PauseMenu';
 import { WinBoard } from './WinBoard';
 import type { GameEvent, MoveMap, PlayerId, UiState } from './types';
 import { QuizAudio } from './audio';
-import { MUSIC_STORAGE_KEY, VOLUME_STORAGE_KEY } from './config';
+import { MUSIC_STORAGE_KEY, VOLUME_STORAGE_KEY, isTopHalfPlayer } from './config';
 import { QuizEngine } from './engine';
 import { QuizRenderer } from './render';
 import { computeLayout, controlPosition } from './viewport';
@@ -118,11 +118,15 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
   }, []);
 
   // Keyboard (WASD/Panah/TFGH/IJKL) berdampingan dengan analog sentuh (last-input-wins per pemain).
+  // Untuk pemain di layar atas (diputar 180°), arah gerak dibalik 180° agar 1:1 dengan arah jari di layar.
   const input = usePlayerInput({
     enabled: overlay === 'none' && ui.phase !== 'FINISHED',
     playerCount,
     onMove: (slot, vector) => {
-      movesRef.current[slot as PlayerId] = vector;
+      const id = slot as PlayerId;
+      movesRef.current[id] = isTopHalfPlayer(id, playerCount)
+        ? { x: -vector.x, y: -vector.y }
+        : vector;
     },
     onActivity: unlockAudio,
   });
@@ -220,7 +224,7 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
         canvas.height = Math.round(height * dpr);
       }
 
-      if (overlayRef.current === 'none' && !activeLayout.portrait) {
+      if (overlayRef.current === 'none') {
         botRef.current?.(engine.state, movesRef.current, dt);
         for (const event of engine.update(dt, gateMoves(engine.state.phase, 'locked', movesRef.current))) play(event);
       }
@@ -232,6 +236,7 @@ export default function RuangKuisGame({ players: playerCount }: MiniGameProps) {
         time: now / 1000,
         insets: activeLayout.boardInsets,
         reducedMotion: motion.matches,
+        playerCount,
       });
       if (quality.level === 0) drawCinematic(context, canvas);
 

@@ -4,7 +4,7 @@ import type { MiniGameProps } from '../../src/types';
 import { useBotDriver } from '../../src/bot/useBot';
 import { usePlayerInput } from '../input';
 import type { PlayerInputController } from '../input';
-import { StartCountdown, StartHint } from '../StartCountdown';
+import { StartCountdown } from '../StartCountdown';
 import { controlsActive } from '../startSequence';
 import { BentengMeriamAudio } from './audio';
 import { MUSIC_STORAGE_KEY, VOLUME_STORAGE_KEY } from './config';
@@ -79,7 +79,10 @@ export default function BentengMeriamGame({ players: playerCount }: MiniGameProp
   volumeRef.current = volume;
   const musicRef = useRef(musicOn);
   musicRef.current = musicOn;
-  const castleXs = useMemo(() => engine.state.castles.map((castle) => castle.x), [engine]);
+  const castlePositions = useMemo(
+    () => engine.state.castles.map((castle) => ({ x: castle.x, y: castle.y })),
+    [engine],
+  );
 
   // ------------------------------------------------------------- audio
 
@@ -322,7 +325,7 @@ export default function BentengMeriamGame({ players: playerCount }: MiniGameProp
         dpr: window.devicePixelRatio || 1,
         time: now / 1000,
         reducedMotion: reducedMotionRef.current,
-        castleXs,
+        castles: castlePositions,
       };
       const size = renderer.pixelSize(info);
       if (canvas.width !== size.width || canvas.height !== size.height) {
@@ -342,7 +345,7 @@ export default function BentengMeriamGame({ players: playerCount }: MiniGameProp
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [engine, renderer, playEvents, applyAim, botRef, castleXs]);
+  }, [engine, renderer, playEvents, applyAim, botRef, castlePositions]);
 
   // ------------------------------------------------------------- render
 
@@ -388,25 +391,7 @@ export default function BentengMeriamGame({ players: playerCount }: MiniGameProp
         phase={ui.phase}
         countdown={ui.countdown}
         goFlash={ui.goFlash}
-        hint={
-          <div className="flex flex-col items-center gap-1.5">
-            <StartHint>Tahan &amp; geser analog untuk membidik · lepas untuk menembak</StartHint>
-            <StartHint>Raksasa 12 HP yang lewat memberi +5 poin</StartHint>
-          </div>
-        }
       />
-
-      {ui.phase === 'PLAYING' && ui.finishing ? (
-        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-          <span className="animate-toast-in border-y-[3px] border-ember-500 bg-lava-950 px-8 py-2 font-display text-[clamp(1.4rem,6vw,2.6rem)] font-extrabold uppercase tracking-[-0.02em] text-ash-100">
-            {ui.finishing === 'time'
-              ? 'Waktu habis!'
-              : ui.finishing === 'survivor'
-                ? 'Benteng terakhir bertahan!'
-                : 'Semua benteng hancur!'}
-          </span>
-        </div>
-      ) : null}
 
       {ui.phase === 'PAUSED' ? (
         <PauseMenu

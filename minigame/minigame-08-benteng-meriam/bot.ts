@@ -1,5 +1,6 @@
 import { makeRng, publishStatus, type BotDriver } from '../../src/bot/bridge';
 import { BALL_SPEED, FIRE_COOLDOWN } from './config';
+import { inForest } from './scene';
 import type { Castle, GameState, Monster } from './types';
 
 interface Memory {
@@ -22,8 +23,7 @@ export const createBot = (seed: number, skill: number): BotDriver => {
     let best: Monster | null = null;
     let bestScore = Infinity;
     for (const m of s.monsters) {
-      if (m.kind === 'normal' && m.y < 80) continue;
-      if (m.kind === 'special' && (m.x < 20 || m.x > 1580)) continue;
+      if (inForest(m.x, m.y, -28)) continue;
       const own = Math.hypot(m.x - me.x, m.y - me.y);
       let nearestCastle = Infinity;
       for (const c of s.castles) {
@@ -62,8 +62,8 @@ export const createBot = (seed: number, skill: number): BotDriver => {
         }
         const dist = Math.hypot(target.x - me.x, target.y - me.y);
         const lead = (dist / BALL_SPEED) * (0.35 + skill * 0.65);
-        const vx = target.kind === 'special' ? target.dir * target.speed : Math.cos(target.heading) * target.speed;
-        const vy = target.kind === 'special' ? 0 : Math.sin(target.heading) * target.speed;
+        const vx = Math.cos(target.heading) * target.speed;
+        const vy = Math.sin(target.heading) * target.speed;
         const miss = (rng() - 0.5) * (1 - skill) * 0.45;
         mem.angle = Math.atan2(target.y + vy * lead - me.y, target.x + vx * lead - me.x) + miss;
         mem.mode = 'aim';

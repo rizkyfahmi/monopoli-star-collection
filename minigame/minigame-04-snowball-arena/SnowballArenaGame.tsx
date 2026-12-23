@@ -6,9 +6,9 @@ import { getSlotColors } from '../../src/utils/playerColors'
 import { PLAYER_SLOTS, useKeyboardControls } from '../keyboardControls'
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup'
 import { RematchBanner } from '../RematchBanner'
-import { VirtualJoystick } from '../minigame-09-coin-collector/VirtualJoystick'
-import { PauseMenu } from '../minigame-09-coin-collector/PauseMenu'
-import '../minigame-09-coin-collector/theme.css'
+import { VirtualJoystick } from '../minigame-06-ruang-kuis/VirtualJoystick'
+import { PauseMenu } from '../minigame-06-ruang-kuis/PauseMenu'
+import '../minigame-06-ruang-kuis/theme.css'
 import { MAX_HP, STEP, createState, update } from './engine'
 import { draw } from './render'
 
@@ -107,8 +107,8 @@ export default function SnowballArenaGame({ players }: MiniGameProps) {
       )}
       {s.countdown > 0 && s.rematch && <RematchBanner names={s.rematch.map((i) => `P${i + 1}`)} />}
       {paused && (
-        <PauseMenu volume={volume} muted={muted} onResume={() => setPaused(false)} onMenu={() => navigate('/games')}
-          onRestart={restart} onVolumeChange={setVolume} onToggleMute={() => setMuted((m) => !m)} />
+        <PauseMenu volume={muted ? 0 : volume} music={!muted} onResume={() => setPaused(false)} onMenu={() => navigate('/games')}
+          onRestart={restart} onVolumeChange={(v) => { setMuted(v <= 0); setVolume(v); }} onToggleMusic={() => setMuted((m) => !m)} />
       )}
       {s.winners && (
         <WinPopup

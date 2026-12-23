@@ -1,4 +1,5 @@
 import { CASTLE_HP } from './config';
+import type { CastlePos } from './config';
 import type { GameState } from './types';
 import { drawAimLine, drawBall, drawCannon, drawCastleTag, drawMonster, drawMonsterBar } from './actors';
 import { CastleSprites, SPRITE_HALF } from './castleSprites';
@@ -12,8 +13,8 @@ export interface FrameInfo {
   dpr: number;
   time: number;
   reducedMotion: boolean;
-  /** Posisi x tiap benteng (bergantung jumlah pemain) untuk latar. */
-  castleXs: readonly number[];
+  /** Posisi tiap benteng di sudut layar (bergantung jumlah pemain) untuk latar. */
+  castles: readonly CastlePos[];
 }
 
 /**
@@ -29,7 +30,7 @@ export class BentengMeriamRenderer {
   private ensure(info: FrameInfo): { layout: Layout; env: Environment; sprites: CastleSprites } {
     const next = computeLayout(info.cssW, info.cssH, info.dpr);
     const cur = this.layout;
-    const key = info.castleXs.join(',');
+    const key = info.castles.map((c) => `${c.x}:${c.y}`).join(',');
     const changed =
       key !== this.castleKey ||
       !cur ||
@@ -41,7 +42,7 @@ export class BentengMeriamRenderer {
     if (changed) {
       this.layout = next;
       this.castleKey = key;
-      this.env = buildEnvironment(next, info.castleXs);
+      this.env = buildEnvironment(next, info.castles);
       this.sprites = new CastleSprites(next.scale * next.dpr);
     }
     return { layout: this.layout as Layout, env: this.env as Environment, sprites: this.sprites as CastleSprites };

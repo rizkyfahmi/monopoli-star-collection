@@ -17,20 +17,16 @@ export const LOBBY_PATHS: readonly string[] = ['/', '/games'];
 export const GAME_TRACKS: Readonly<Record<string, string>> = {
   'trap-arena': 'trap-arena',
   'fruit-memory': 'fruit-memory',
-  'petak-retak': 'petak-retak',
   'snowball-arena': 'snowball-arena',
   'armada-bajak-laut': 'armada-bajak-laut',
   'ruang-kuis': 'ruang-kuis',
   'pirate-sumo': 'pirate-sumo',
   'cannon-island': 'cannon-island',
-  'coin-collector': 'coin-collector',
-  'ice-drift': 'ice-drift',
-  'neon-territory': 'neon-territory',
   'lari-maut': 'lari-maut',
   'pulau-labirin': 'pulau-labirin',
-  'hungry-hippos': 'hungry-hippos',
   'gangsing-arena': 'gangsing-arena',
   'lane-switch': 'lane-switch',
+  'pirate-lane-battle': 'pirate-lane-battle',
 };
 
 const normalize = (pathname: string): string => {

@@ -1,16 +1,15 @@
-import { Heart, Pause, Route, Star } from 'lucide-react';
+import { Heart, Pause } from 'lucide-react';
 import type { PlayerHudInfo } from './types';
 
 interface HudProps {
   top: number;
   disabled: boolean;
-  distance: number;
   players: PlayerHudInfo[];
   onPause: () => void;
 }
 
-/** Tombol jeda bundar di tengah atas (sama dengan minigame lain) + jarak tempuh + skor dan nyawa tiap pemain. */
-export function Hud({ top, disabled, distance, players, onPause }: HudProps) {
+/** Tombol jeda bundar di tengah atas + nyawa (hati) tiap pemain. */
+export function Hud({ top, disabled, players, onPause }: HudProps) {
   return (
     <div className="pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1.5" style={{ top }}>
       <div className="flex items-center gap-2">
@@ -23,10 +22,6 @@ export function Hud({ top, disabled, distance, players, onPause }: HudProps) {
         >
           <Pause size={18} />
         </button>
-        <div className="flex h-10 items-center gap-1.5 rounded-full border border-white/[0.12] bg-lava-950 px-3.5 font-display text-lg font-extrabold tabular-nums text-ash-100 sm:h-11">
-          <Route size={15} />
-          {Math.floor(distance)} m
-        </div>
       </div>
       <div className="flex items-center gap-1.5">
         {players.map((p) => (
@@ -43,8 +38,6 @@ export function Hud({ top, disabled, distance, players, onPause }: HudProps) {
                 <Heart key={i} size={10} fill={i < p.hp ? 'currentColor' : 'none'} />
               ))}
             </span>
-            <Star size={11} fill="currentColor" />
-            {p.score}
           </div>
         ))}
       </div>

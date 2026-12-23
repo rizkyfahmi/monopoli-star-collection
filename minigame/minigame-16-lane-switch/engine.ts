@@ -52,7 +52,6 @@ export class LaneSwitchEngine {
   private nextWaveX = 0;
   /** Titik tengah koridor lolos gelombang terakhir (agar koridor berkelanjutan & dapat dijangkau). */
   private corridorY = 2;
-  private lastCameraX = 0;
   private pairs = new Map<number, PairState>();
   private credit: number[] = [0, 0, 0, 0];
   private skidTimer: number[] = [0, 0, 0, 0];
@@ -72,7 +71,6 @@ export class LaneSwitchEngine {
     this.nextEnemyId = 1;
     this.nextWaveX = 0;
     this.corridorY = 2;
-    this.lastCameraX = 0;
     this.pairs.clear();
     this.credit = [0, 0, 0, 0];
     this.skidTimer = [0, 0, 0, 0];
@@ -236,10 +234,10 @@ export class LaneSwitchEngine {
     this.resolveCarContacts(dt);
     this.spawnEnemies(k);
     this.updateEnemies(dt);
+    const aliveBefore = this.state.players.filter((p) => p.alive).map((p) => p.id);
     this.checkEnemyHits();
     this.updateParticles(dt);
-    this.updateDistanceAndScore();
-    this.checkGameOver();
+    this.checkGameOver(aliveBefore);
   }
 
   // --------------------------------------------------------------- pemain
@@ -644,8 +642,6 @@ export class LaneSwitchEngine {
         // Dihitung setelah rintangan lewat tanpa tersentuh.
         if ((e.closeMask & bit) !== 0 && (e.doneMask & bit) === 0 && e.x + hw < p.x - 0.05) {
           e.doneMask |= bit;
-          p.score += CONFIG.SCORE_NEAR_MISS;
-          this.events.push({ type: 'overtake', id: p.id, value: CONFIG.SCORE_NEAR_MISS });
         }
       }
     }
@@ -763,23 +759,9 @@ export class LaneSwitchEngine {
     s.particles.length = write;
   }
 
-  // ---------------------------------------------------------- skor & akhir
+  // ---------------------------------------------------------- akhir permainan (murni bertahan hidup)
 
-  private updateDistanceAndScore(): void {
-    const s = this.state;
-    for (const p of s.players) p.distance = p.x;
-    const cam = s.cameraX;
-    if (cam > this.lastCameraX) {
-      const gain = Math.floor(cam) - Math.floor(this.lastCameraX);
-      if (gain > 0) {
-        for (const p of s.players) if (p.alive) p.score += gain * CONFIG.SCORE_PER_METER;
-      }
-      this.lastCameraX = cam;
-    }
-    s.maxDistance = cam;
-  }
-
-  private checkGameOver(): void {
+  private checkGameOver(aliveBefore: PlayerId[]): void {
     const s = this.state;
     const alivePlayers = s.players.filter((p) => p.alive);
     if (alivePlayers.length > 1) return;
@@ -787,23 +769,16 @@ export class LaneSwitchEngine {
     s.phase = 'GAME_OVER';
     s.rematch = null;
     if (alivePlayers.length === 1) {
-      // Pemain terakhir yang bertahan menang, berapa pun skornya.
+      // Hanya 1 pemain terakhir yang berhasil bertahan menghindari rintangan yang menang.
       s.winnerId = alivePlayers[0].id;
       this.events.push({ type: 'victory', id: s.winnerId });
       return;
     }
 
-    // Semua gugur bersamaan: skor tertinggi menang, lalu jarak terjauh. Seri sungguhan -> rematch pemain yang seri.
-    const ranked = [...s.players].sort((a, b) => b.score - a.score || b.distance - a.distance);
-    const best = ranked[0];
-    const tied = ranked.filter((p) => p.score === best.score && Math.abs(p.distance - best.distance) < 0.05);
-    if (tied.length > 1) {
-      s.winnerId = null;
-      s.rematch = tied.map((p) => p.id);
-    } else {
-      s.winnerId = best.id;
-      this.events.push({ type: 'victory', id: best.id });
-    }
+    // Jika pemain terakhir gugur bersamaan, tidak ada perhitungan skor/jarak -> langsung rematch mereka.
+    const finalists = aliveBefore.length > 1 ? aliveBefore : s.players.map((p) => p.id);
+    s.winnerId = null;
+    s.rematch = finalists;
   }
 
   private cullEntities(): void {
@@ -824,4 +799,3 @@ export class LaneSwitchEngine {
 }
 
 export { createDefaultInput };
-

@@ -11,20 +11,28 @@ export const PLAYERS: readonly PlayerDef[] = [
   { id: 'player-4', index: 3, name: 'Player 4', shortName: 'P4', color: '#22C55E', deep: '#15803D', outline: '#DCFCE7', base: '#0B3018' },
 ];
 
-/** Posisi benteng saat 4 pemain: sejajar di bawah, urut kiri ke kanan P1..P4. */
-export const CASTLE_XS = [410, 670, 930, 1190] as const;
+/** Posisi benteng di 4 sudut layar (disesuaikan agar selaras dengan sudut analog masing-masing pemain). */
+export interface CastlePos {
+  x: number;
+  y: number;
+}
 
-/** Posisi benteng untuk 2 sampai 4 pemain: selalu rata di tengah arena. */
-export const castleXsFor = (count: number): number[] => {
+const CORNER_TL: CastlePos = { x: 305, y: 205 };
+const CORNER_TR: CastlePos = { x: 1295, y: 205 };
+const CORNER_BL: CastlePos = { x: 305, y: 695 };
+const CORNER_BR: CastlePos = { x: 1295, y: 695 };
+
+/** Posisi benteng untuk 2 sampai 4 pemain (selaras dengan posisi analog sudut di viewport.ts). */
+export const castlePositionsFor = (count: number): CastlePos[] => {
   const n = Math.min(4, Math.max(2, Math.round(count)));
-  const spacing = n >= 4 ? 260 : n === 3 ? 300 : 380;
-  return Array.from({ length: n }, (_, i) => Math.round(WORLD_W / 2 + (i - (n - 1) / 2) * spacing));
+  if (n === 2) return [CORNER_TL, CORNER_BR];
+  if (n === 3) return [CORNER_TL, CORNER_TR, CORNER_BL];
+  return [CORNER_TL, CORNER_TR, CORNER_BL, CORNER_BR];
 };
 
 /** Kunci penyimpanan lokal (tetap memakai kunci game meriam lama agar setelan volume pemain terbawa). */
 export const VOLUME_STORAGE_KEY = 'cannon-island:volume';
 export const MUSIC_STORAGE_KEY = 'cannon-island:music';
-export const CASTLE_Y = 770;
 /** Setengah sisi kotak tabrak benteng. */
 export const CASTLE_HALF = 76;
 export const CASTLE_HP = 3;
@@ -46,6 +54,7 @@ export const AIM_LINE_LENGTH = 560;
 // Monster
 export const NORMAL_HP = 3;
 export const NORMAL_RADIUS = 24;
+export const NORMAL_SCORE = 1;
 export const SPECIAL_HP_MULT = 4;
 export const SPECIAL_HP = NORMAL_HP * SPECIAL_HP_MULT;
 export const SPECIAL_RADIUS = 50;

@@ -272,22 +272,35 @@ export class MemoryArenaAudio {
   }
 
   playWrong(): void {
+    // Dentuman ledakan kapal tepat saat tentakel menghantam kapal (+0.25s)
     this.playTone({
-      frequency: 300,
-      endFrequency: 150,
-      duration: 0.18,
+      frequency: 145,
+      endFrequency: 34,
+      duration: 0.45,
       type: 'sawtooth',
-      volume: 0.045,
-      attack: 0.006,
+      volume: 0.11,
+      attack: 0.005,
+      delay: 0.24,
       bus: 'sfx',
     });
     this.playTone({
-      frequency: 210,
-      endFrequency: 120,
-      duration: 0.14,
+      frequency: 95,
+      endFrequency: 28,
+      duration: 0.52,
       type: 'triangle',
-      volume: 0.035,
-      delay: 0.05,
+      volume: 0.13,
+      attack: 0.004,
+      delay: 0.24,
+      bus: 'sfx',
+    });
+    this.playTone({
+      frequency: 240,
+      endFrequency: 75,
+      duration: 0.22,
+      type: 'square',
+      volume: 0.055,
+      attack: 0.004,
+      delay: 0.26,
       bus: 'sfx',
     });
   }

@@ -63,8 +63,18 @@ export interface Monster {
   heading: number;
   speed: number;
   target: number;
-  /** Arah lintasan monster khusus: 1 = kiri ke kanan, -1 = kanan ke kiri. */
+  /** Arah orbit monster khusus: 1 = searah jarum jam, -1 = berlawanan jarum jam. */
   dir: 1 | -1;
+  /** Sudut & fase lintasan monster khusus mengelilingi hutan tengah. */
+  orbitAngle?: number;
+  orbitProgress?: number;
+  orbitPhase?: 'enter' | 'orbit' | 'exit';
+  /** Titik pinggir (kiri/kanan/atas/bawah) untuk serangan melengkung monster kecil. */
+  flankX?: number;
+  flankY?: number;
+  flankDone?: boolean;
+  /** Bias lengkung halus agar lintasan serangan langsung tidak kaku lurus. */
+  curveBias?: number;
   age: number;
   flash: number;
   stun: number;

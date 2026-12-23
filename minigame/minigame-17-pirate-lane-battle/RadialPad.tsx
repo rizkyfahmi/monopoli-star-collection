@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
+import { toStageVector } from '../../src/utils/orientation';
+import { UNIT_LABELS } from './config';
+import type { PlayerMeta } from './config';
+import { getProceduralUnitIconUrl } from './proceduralAssets';
+import type { UnitType } from './types';
+
+interface RadialPadProps {
+  meta: PlayerMeta;
+  selectedType: UnitType;
+  size: number;
+  disabled: boolean;
+  cooldownRatio: number; // 0 = siap, 1 = baru mulai cooldown
+  cooldownSecondsLeft: number;
+  reserve: number;
+  onAimChange: (unitType: UnitType | null, dirX: number, dirY: number) => void;
+  onDispatch: (unitType: UnitType, dirX: number, dirY: number) => void;
+}
+
+/**
+ * Analog sentuh multi-touch untuk Pirate Lane Battle:
+ * - Jenis karakter (Infanteri / Kavaleri / Pemanah) dipilih lewat 3 tombol ikon pada kartu HUD.
+ * - Analog bulat ini murni untuk membidik arah zona tujuan: tekan & geser ke arah jalur target,
+ *   lalu lepaskan untuk mengirim pasukan yang sedang dipilih.
+ */
+export function RadialPad({
+  meta,
+  selectedType,
+  size,
+  disabled,
+  cooldownRatio,
+  cooldownSecondsLeft,
+  reserve,
+  onAimChange,
+  onDispatch,
+}: RadialPadProps) {
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const dirRef = useRef({ x: 0, y: 0 });
+  const selectedTypeRef = useRef(selectedType);
+  selectedTypeRef.current = selectedType;
+
+  const [active, setActive] = useState(false);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+
+  const resetPad = useCallback(() => {
+    pointerIdRef.current = null;
+    setActive(false);
+    setKnob({ x: 0, y: 0 });
+    dirRef.current = { x: 0, y: 0 };
+    onAimChange(null, 0, 0);
+  }, [onAimChange]);
+
+  useEffect(() => {
+    if (disabled) resetPad();
+  }, [disabled, resetPad]);
+
+  const evaluatePointer = useCallback(
+    (clientX: number, clientY: number) => {
+      const el = padRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const stageVec = toStageVector(clientX - cx, clientY - cy);
+
+      // Konversi vektor ke koordinat lokal HUD yang terotasi (180° untuk P1/P2 di sisi atas)
+      const rad = (-meta.hudRotationDeg * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const lx = stageVec.x * cos - stageVec.y * sin;
+      const ly = stageVec.x * sin + stageVec.y * cos;
+
+      const maxR = size * 0.34;
+      const dist = Math.hypot(lx, ly);
+      const clampedX = dist > maxR ? (lx / dist) * maxR : lx;
+      const clampedY = dist > maxR ? (ly / dist) * maxR : ly;
+      setKnob({ x: clampedX, y: clampedY });
+
+      // Arah bidikan dunia tetap memakai stageVec (mengarah ke tengah/zona lawan pada layar)
+      const worldDirX = dist > 8 ? stageVec.x : meta.corner.includes('left') ? 1 : -1;
+      const worldDirY = dist > 8 ? stageVec.y : meta.corner.includes('top') ? 1 : -1;
+      dirRef.current = { x: worldDirX, y: worldDirY };
+      onAimChange(selectedTypeRef.current, worldDirX, worldDirY);
+    },
+    [meta.corner, meta.hudRotationDeg, onAimChange, size],
+  );
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (disabled || cooldownRatio > 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    pointerIdRef.current = e.pointerId;
+    setActive(true);
+    evaluatePointer(e.clientX, e.clientY);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    evaluatePointer(e.clientX, e.clientY);
+  };
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    const { x, y } = dirRef.current;
+    const chosen = selectedTypeRef.current;
+    resetPad();
+    onDispatch(chosen, x, y);
+  };
+
+  const sweepDeg = Math.round(cooldownRatio * 360);
+  const activeIconUrl = getProceduralUnitIconUrl(meta.id, selectedType);
+
+  return (
+    <div
+      ref={padRef}
+      role="button"
+      tabIndex={disabled ? -1 : 0}
+      aria-label={`Analog ${meta.label} (${UNIT_LABELS[selectedType]}), cadangan ${reserve}`}
+      aria-disabled={disabled || cooldownRatio > 0}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={resetPad}
+      onLostPointerCapture={resetPad}
+      style={{
+        width: size,
+        height: size,
+        borderColor: meta.color,
+        background: `radial-gradient(circle at 35% 30%, ${meta.color}, ${meta.deepColor} 82%)`,
+      }}
+      className={`plb-pad ${active ? 'plb-pad--open' : ''} ${disabled ? 'plb-pad--disabled' : ''}`}
+    >
+      {/* Knob tengah analog menampilkan ikon unit aktif & jumlah cadangan */}
+      <div
+        className="plb-pad-knob"
+        style={{
+          transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+        }}
+      >
+        <img src={activeIconUrl} alt="" className="plb-pad-unit-icon" draggable={false} />
+        <span className="plb-pad-count">{reserve}</span>
+      </div>
+
+      {/* Visual radial cooldown sweep */}
+      {cooldownRatio > 0 ? (
+        <div
+          className="plb-pad-cooldown"
+          style={{
+            background: `conic-gradient(rgba(15, 23, 42, 0.78) ${sweepDeg}deg, transparent ${sweepDeg}deg)`,
+          }}
+        >
+          <span>{cooldownSecondsLeft.toFixed(1)}s</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}

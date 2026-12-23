@@ -1,33 +1,91 @@
 /**
  * Geometri lingkungan yang dipakai bersama oleh engine (jalur monster, riak sungai)
- * dan renderer (hutan, sungai, jalan setapak). Semua dalam koordinat dunia.
+ * dan renderer (hutan di tengah map, sungai melingkar, jalan setapak melingkar).
+ * Semua dalam koordinat dunia 1600×900.
  */
 
-export const RIVER_W = 78;
-export const PATH_W = 70;
+export const FOREST_CX = 800;
+export const FOREST_CY = 450;
 
-export const riverY = (x: number): number =>
-  338 + 38 * Math.sin(x / 230 + 0.6) + 14 * Math.sin(x / 83 + 2.1);
+/** Radius elips dasar hutan tengah. */
+export const FOREST_RX = 188;
+export const FOREST_RY = 148;
 
-/** Jalan setapak yang dilalui monster khusus dari hutan kiri ke hutan kanan. */
-export const pathY = (x: number): number => 556 + 22 * Math.sin(x / 260 + 1.3);
+/** Radius elips aliran sungai kecil mengelilingi hutan tengah. */
+export const RIVER_RX = 258;
+export const RIVER_RY = 198;
+export const RIVER_W = 46;
 
-export const topEdge = (x: number): number =>
-  168 + 24 * Math.sin(x / 150 + 0.4) + 12 * Math.sin(x / 53 + 1.7);
-export const leftEdge = (y: number): number =>
-  214 + 28 * Math.sin(y / 130 + 0.9) + 12 * Math.sin(y / 49 + 0.2);
-export const rightEdge = (y: number): number =>
-  1600 - (214 + 28 * Math.sin(y / 120 + 2.2) + 12 * Math.sin(y / 51 + 1.1));
+/** Radius elips jalan setapak tanah mengelilingi sungai (jalur patroli monster khusus). */
+export const PATH_RX = 342;
+export const PATH_RY = 258;
+export const PATH_W = 54;
 
-export const inForest = (x: number, y: number): boolean =>
-  y < topEdge(x) || x < leftEdge(y) || x > rightEdge(y);
+/** Faktor gelombang organik tepi hutan tengah pada sudut tertentu. */
+export const forestWave = (angle: number): number =>
+  1 +
+  0.065 * Math.sin(angle * 3 + 0.5) +
+  0.04 * Math.sin(angle * 5 - 1.2) +
+  0.025 * Math.cos(angle * 7 + 0.8);
 
-/** Lorong terbuka di hutan samping tempat jalan setapak masuk. */
-export const inPathTunnel = (x: number, y: number): boolean =>
-  Math.abs(y - pathY(x)) < 66 && (x < leftEdge(y) + 50 || x > rightEdge(y) - 50);
+export const forestEdgePoint = (angle: number, extra = 0): { x: number; y: number } => {
+  const w = forestWave(angle);
+  return {
+    x: FOREST_CX + Math.cos(angle) * (FOREST_RX * w + extra),
+    y: FOREST_CY + Math.sin(angle) * (FOREST_RY * w + extra),
+  };
+};
 
-export const inRiverCorridor = (x: number, y: number, margin = 0): boolean =>
-  Math.abs(y - riverY(x)) < RIVER_W / 2 + margin;
+/** Mengembalikan true jika titik berada di dalam area hutan tengah. */
+export const inForest = (x: number, y: number, margin = 0): boolean => {
+  const dx = x - FOREST_CX;
+  const dy = y - FOREST_CY;
+  const angle = Math.atan2(dy, dx);
+  const w = forestWave(angle);
+  const rx = Math.max(10, FOREST_RX * w + margin);
+  const ry = Math.max(10, FOREST_RY * w + margin);
+  return (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) <= 1;
+};
+
+/** Titik tengah aliran sungai melingkar pada sudut tertentu. */
+export const riverRingPoint = (angle: number): { x: number; y: number } => {
+  const w = 1 + 0.03 * Math.sin(angle * 4 + 0.9) + 0.02 * Math.cos(angle * 6 - 0.4);
+  return {
+    x: FOREST_CX + Math.cos(angle) * RIVER_RX * w,
+    y: FOREST_CY + Math.sin(angle) * RIVER_RY * w,
+  };
+};
+
+/** Mengembalikan true jika titik berada di koridor sungai melingkar. */
+export const inRiverCorridor = (x: number, y: number, margin = 0): boolean => {
+  const dx = x - FOREST_CX;
+  const dy = y - FOREST_CY;
+  const angle = Math.atan2(dy, dx);
+  const p = riverRingPoint(angle);
+  const targetR = Math.hypot(p.x - FOREST_CX, p.y - FOREST_CY);
+  const dist = Math.hypot(dx, dy);
+  return Math.abs(dist - targetR) < RIVER_W / 2 + margin;
+};
+
+/** Titik tengah jalan setapak melingkar pada sudut tertentu. */
+export const pathRingPoint = (angle: number): { x: number; y: number } => {
+  const w = 1 + 0.022 * Math.sin(angle * 3 + 1.4);
+  return {
+    x: FOREST_CX + Math.cos(angle) * PATH_RX * w,
+    y: FOREST_CY + Math.sin(angle) * PATH_RY * w,
+  };
+};
+
+/** Mengembalikan true jika titik berada di koridor jalan setapak melingkar. */
+export const inPathRing = (x: number, y: number, margin = 0): boolean => {
+  const dx = x - FOREST_CX;
+  const dy = y - FOREST_CY;
+  const angle = Math.atan2(dy, dx);
+  const p = pathRingPoint(angle);
+  const targetR = Math.hypot(p.x - FOREST_CX, p.y - FOREST_CY);
+  const dist = Math.hypot(dx, dy);
+  return Math.abs(dist - targetR) < PATH_W / 2 + margin;
+};
 
 export const mulberry32 = (seed: number): (() => number) => {
   let a = seed >>> 0;
@@ -47,5 +105,3 @@ export const hash2 = (ix: number, iy: number, salt = 0): number => {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
-
-

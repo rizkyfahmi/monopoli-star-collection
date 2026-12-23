@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type { PlayerId } from './types';
 
 /** Angka keseimbangan Lari Maut. Satuan: piksel dunia (tinggi jalur = WORLD_H). */
@@ -88,6 +89,8 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
   { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#EF4444', deepColor: '#B91C1C', outline: '#FEE2E2' },
   { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7' },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id);
 
@@ -97,3 +100,5 @@ export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id
 /** Kecepatan dasar raksasa pada detik ke-`seconds` (sama dengan pemain, lalu menanjak). */
 export const monsterSpeedAt = (seconds: number): number =>
   PLAYER_SPEED + Math.min(MONSTER_LATE_MAX_BONUS, Math.max(0, seconds - MONSTER_LATE_START_SECONDS) * MONSTER_LATE_ACCEL);
+
+

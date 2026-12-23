@@ -321,9 +321,9 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
       onPointerDownCapture={unlockAudio}
       onContextMenu={(event) => event.preventDefault()}
     >
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="Jalan raya, mobil bergerak bebas" />
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" aria-label="Lautan, kapal bergerak bebas" />
 
-      <Hud top={layout.safe.top + 8} disabled={!canPause} distance={ui.distance} players={ui.players} onPause={handlePause} />
+      <Hud top={layout.safe.top + 8} disabled={!canPause} players={ui.players} onPause={handlePause} />
 
       {ui.players.map((player) => (
         <div
@@ -338,7 +338,7 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
             outline={player.outline}
             size={layout.stickSize}
             disabled={!controlsActive(ui.phase) || !player.alive}
-            ariaLabel={`Analog mobil ${player.name}`}
+            ariaLabel={`Analog kapal ${player.name}`}
             slot={player.id}
           />
         </div>
@@ -353,7 +353,7 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
         goFlash={ui.goFlash}
         hint={
           <div className="flex flex-col items-center gap-1.5">
-            <StartHint>Geser analog ke segala arah · mobil mengikuti arah analog</StartHint>
+            <StartHint>Geser analog ke segala arah · kapal mengikuti arah analog</StartHint>
             <StartHint>Hindari rintangan, dorong lawan, pemain terakhir yang bertahan menang</StartHint>
           </div>
         }

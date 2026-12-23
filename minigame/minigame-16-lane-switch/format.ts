@@ -17,5 +17,3 @@ export const formatClock = (seconds: number): string => {
   const s = total % 60;
   return `${m}:${String(s).padStart(2, '0')}`;
 };
-
-

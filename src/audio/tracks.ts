@@ -62,22 +62,14 @@ export const TRACKS: Record<string, TrackDef> = {
     lead: { voice: 'saw', density: 0.28, octave: 1, seed: 23, gain: 0.22 },
     pad: { wave: 'sawtooth', gain: 0.06, cutoff: 500 },
   },
-  // Buah di Awan: riang, melayang, ceria.
+  // Persembahan Monster: riang, petualangan laut bersama monster gurita.
   'fruit-memory': {
-    id: 'fruit-memory', name: 'Buah di Awan', bpm: 112, swing: 0.1, root: 55, scale: SCALES.major, prog: [0, 3, 4, 0],
+    id: 'fruit-memory', name: 'Persembahan Monster', bpm: 112, swing: 0.1, root: 55, scale: SCALES.major, prog: [0, 3, 4, 0],
     drums: { kick: 'x.....x.x.......', snare: '....x.......x...', hat: 'o.o.o.o.o.o.o.o.', kind: 'soft', hatKind: 'shaker', gain: 0.75 },
     bass: { wave: 'triangle', pattern: '0..0..5.0..0..3.', cutoff: 1000, gain: 0.5, decay: 0.22 },
     lead: { voice: 'pluck', density: 0.55, octave: 1, seed: 37, gain: 0.34 },
     arp: { wave: 'sine', every: 4, shape: [2, 1, 0, 1], octave: 2, gain: 0.1, decay: 0.4 },
     pad: { wave: 'triangle', gain: 0.08, cutoff: 1600 },
-  },
-  // Jembatan Runtuh: tegang, kuil tua, tabuhan.
-  'petak-retak': {
-    id: 'petak-retak', name: 'Jembatan Runtuh', bpm: 116, root: 45, scale: SCALES.minor, prog: [0, 0, 5, 4],
-    drums: { kick: 'x.....x...x.....', snare: '........x.......', hat: 'o...o...o...o...', tom: '..x...o...o.x...', kind: 'hard', hatKind: 'closed', gain: 0.9 },
-    bass: { wave: 'sawtooth', pattern: '0..0.0..0..0.5..', cutoff: 420, gain: 0.5, decay: 0.2 },
-    lead: { voice: 'pluck', density: 0.3, octave: 1, seed: 41, gain: 0.3 },
-    pad: { wave: 'triangle', gain: 0.1, cutoff: 700 },
   },
   // Perang Salju: lonceng kereta luncur, playful.
   'snowball-arena': {
@@ -123,33 +115,6 @@ export const TRACKS: Record<string, TrackDef> = {
     lead: { voice: 'saw', density: 0.5, octave: 1, seed: 97, gain: 0.2 },
     pad: { wave: 'sawtooth', gain: 0.06, cutoff: 900 },
   },
-  // Rebut Harta: ceria seperti permainan arkade, bunyi koin.
-  'coin-collector': {
-    id: 'coin-collector', name: 'Rebut Harta', bpm: 134, root: 48, scale: SCALES.major, prog: [0, 4, 5, 3],
-    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...xx', kind: 'retro', hatKind: 'closed', gain: 0.75 },
-    bass: { wave: 'square', pattern: '0.0.5.0.0.0.5.3.', cutoff: 1100, gain: 0.3, decay: 0.12 },
-    lead: { voice: 'chip', density: 0.65, octave: 1, seed: 101, gain: 0.26 },
-    arp: { wave: 'square', every: 1, shape: [0, 1, 2, 1], octave: 2, gain: 0.05, decay: 0.07 },
-    pad: { wave: 'triangle', gain: 0.05, cutoff: 1800 },
-  },
-  // Balap Es Beku: balapan cepat, dingin, berkilau.
-  'ice-drift': {
-    id: 'ice-drift', name: 'Balap Es Beku', bpm: 140, root: 45, scale: SCALES.minor, prog: [0, 5, 2, 6],
-    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: 'xxxxxxxxxxxxxxxx', kind: 'hard', hatKind: 'closed', gain: 0.85 },
-    bass: { wave: 'sawtooth', pattern: '0.00.00.0.00.00.', cutoff: 650, gain: 0.45, decay: 0.12 },
-    lead: { voice: 'saw', density: 0.35, octave: 1, seed: 113, gain: 0.2 },
-    arp: { wave: 'sawtooth', every: 1, shape: [0, 1, 2, 1], octave: 2, gain: 0.05, decay: 0.1 },
-    pad: { wave: 'sawtooth', gain: 0.06, cutoff: 1100 },
-  },
-  // Perang Neon: synthwave malam kota.
-  'neon-territory': {
-    id: 'neon-territory', name: 'Perang Neon', bpm: 124, root: 54, scale: SCALES.minor, prog: [0, 5, 3, 6],
-    drums: { kick: 'x...x...x...x...', snare: '....X.......X...', hat: '..x...x...x...x.', clap: '....x.......x...', kind: 'retro', hatKind: 'closed', gain: 0.85 },
-    bass: { wave: 'sawtooth', pattern: '.0.0.0.0.0.0.0.0', cutoff: 520, gain: 0.5, decay: 0.15 },
-    lead: { voice: 'saw', density: 0.38, octave: 1, seed: 127, gain: 0.2 },
-    arp: { wave: 'sawtooth', every: 1, shape: [0, 1, 2, 1, 2, 1, 0, 1], octave: 1, gain: 0.07, decay: 0.12 },
-    pad: { wave: 'sawtooth', gain: 0.08, cutoff: 900 },
-  },
   // Kejaran Raksasa: cepat, genting, tabuhan langkah raksasa.
   'lari-maut': {
     id: 'lari-maut', name: 'Kejaran Raksasa', bpm: 164, root: 47, scale: SCALES.phrygian, prog: [0, 0, 1, 0],
@@ -166,15 +131,6 @@ export const TRACKS: Record<string, TrackDef> = {
     lead: { voice: 'pluck', density: 0.34, octave: 1, seed: 149, gain: 0.3 },
     pad: { wave: 'triangle', gain: 0.09, cutoff: 760 },
   },
-  // Hippo Rakus: konyol, bergoyang, tuba dan marimba.
-  'hungry-hippos': {
-    id: 'hungry-hippos', name: 'Hippo Rakus', bpm: 128, swing: 0.22, root: 48, scale: SCALES.mixolydian, prog: [0, 3, 0, 4],
-    drums: { kick: 'x.....x.x.....x.', snare: '....x.......x...', hat: 'o.o.o.o.o.o.o.o.', clap: '....o.......o...', kind: 'soft', hatKind: 'shaker', gain: 0.8 },
-    bass: { wave: 'square', pattern: '0...5...0...3...', cutoff: 500, gain: 0.32, decay: 0.16 },
-    lead: { voice: 'pluck', density: 0.55, octave: 1, seed: 163, gain: 0.34 },
-    arp: { wave: 'triangle', every: 2, shape: [0, 2, 1, 2], octave: 1, gain: 0.08, decay: 0.15 },
-    pad: { wave: 'triangle', gain: 0.06, cutoff: 1200 },
-  },
   // Gasing Galaksi: epik, luar angkasa, bentrokan.
   'gangsing-arena': {
     id: 'gangsing-arena', name: 'Gasing Galaksi', bpm: 152, root: 52, scale: SCALES.phrygian, prog: [0, 1, 0, 5],
@@ -184,14 +140,22 @@ export const TRACKS: Record<string, TrackDef> = {
     arp: { wave: 'sawtooth', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.09 },
     pad: { wave: 'sawtooth', gain: 0.08, cutoff: 800 },
   },
-  // Balap Empat Jalur: ngebut, malam hari, mesin menderu.
+  // Ekspedisi Bajak Laut: melaju kencang di lautan berarus deras.
   'lane-switch': {
-    id: 'lane-switch', name: 'Balap Empat Jalur', bpm: 138, root: 45, scale: SCALES.minor, prog: [0, 5, 3, 4],
+    id: 'lane-switch', name: 'Ekspedisi Bajak Laut', bpm: 138, root: 45, scale: SCALES.minor, prog: [0, 5, 3, 4],
     drums: { kick: 'x...x...x...x..x', snare: '....x.......x...', hat: 'x.xxx.xxx.xxx.xx', kind: 'hard', hatKind: 'closed', gain: 0.9 },
     bass: { wave: 'sawtooth', pattern: '0.0.0.00.0.0.0.5', cutoff: 700, gain: 0.45, decay: 0.14 },
     lead: { voice: 'square', density: 0.46, octave: 1, seed: 211, gain: 0.2 },
     arp: { wave: 'square', every: 1, shape: [0, 2, 1, 2], octave: 2, gain: 0.05, decay: 0.08 },
     pad: { wave: 'sawtooth', gain: 0.07, cutoff: 900 },
+  },
+  // Pirate Lane Battle: mars perang bajak laut heroik & ritmis.
+  'pirate-lane-battle': {
+    id: 'pirate-lane-battle', name: 'Pirate Lane Battle', bpm: 130, root: 50, scale: SCALES.dorian, prog: [0, 5, 3, 4],
+    drums: { kick: 'x...x..xx...x...', snare: '....X.......X...', hat: 'x.x.x.x.x.x.x.x.', tom: '......o.......xx', kind: 'hard', hatKind: 'closed', gain: 0.92 },
+    bass: { wave: 'triangle', pattern: '0.0.5.0.3.3.4.4.', cutoff: 580, gain: 0.58, decay: 0.18 },
+    lead: { voice: 'saw', density: 0.42, octave: 1, seed: 227, gain: 0.24 },
+    pad: { wave: 'triangle', gain: 0.08, cutoff: 820 },
   },
 };
 

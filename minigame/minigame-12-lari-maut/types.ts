@@ -34,6 +34,8 @@ export interface Player {
   deathAge: number;
   /** Jebakan yang menelan pemain ini (untuk animasi masuk lubang). */
   trap: { x: number; y: number; w: number; h: number } | null;
+  /** Sisa detik melayang setelah papan lompat; 0 = di air. */
+  jump: number;
 }
 
 export type ObstacleKind = 'crate' | 'rock' | 'log';
@@ -108,6 +110,7 @@ export interface GameState {
   players: Player[];
   obstacles: Obstacle[];
   hazards: Hazard[];
+  ramps: Array<{ id: number; x: number; y: number }>;
   particles: Particle[];
   result: MatchResult | null;
   shake: number;
@@ -136,4 +139,6 @@ export type GameEvent =
   | { type: 'victory' };
 
 export type MoveMap = Record<PlayerId, Vec2>;
+
+
 

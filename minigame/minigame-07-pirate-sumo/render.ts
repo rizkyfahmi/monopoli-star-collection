@@ -58,14 +58,19 @@ export class PirateSumoRenderer {
     octx.fillStyle = '#0369A1';
     octx.fillRect(0, 0, w, h);
     octx.imageSmoothingEnabled = true;
-    octx.imageSmoothingQuality = 'medium';
-    octx.drawImage(
-      this.mapImg,
-      offsetX,
-      offsetY,
-      WORLD_WIDTH * scale,
-      WORLD_HEIGHT * scale,
-    );
+    octx.imageSmoothingQuality = 'high';
+    const imgW = this.mapImg.naturalWidth || WORLD_WIDTH;
+    const imgH = this.mapImg.naturalHeight || WORLD_HEIGHT;
+    const worldW = WORLD_WIDTH * scale;
+    const worldH = WORLD_HEIGHT * scale;
+    // Pertahankan rasio aspek asli gambar (cover terpusat) agar ring lingkaran tidak gepeng/lonjong
+    const coverScale = Math.max(worldW / imgW, worldH / imgH);
+    const drawW = imgW * coverScale;
+    const drawH = imgH * coverScale;
+    const drawX = offsetX + (worldW - drawW) * 0.5;
+    const drawY = offsetY + (worldH - drawH) * 0.5;
+    octx.drawImage(this.mapImg, drawX, drawY, drawW, drawH);
+
     this.bgCache = off;
     this.bgCacheW = w;
     this.bgCacheH = h;

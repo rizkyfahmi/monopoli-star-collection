@@ -37,7 +37,38 @@ interface Metrics {
   dpr: number;
 }
 
+import islandsTopUrl from './assets/islands-top.webp?inline';
+import islandsBottomUrl from './assets/islands-bottom.webp?inline';
+import boat1Url from './assets/boat1.png';
+import boat2Url from './assets/boat2.png';
+import boat3Url from './assets/boat3.png';
+import boat4Url from './assets/boat4.png';
+import barrelUrl from './assets/barrel.webp?inline';
+import logUrl from './assets/log.webp?inline';
+import rockUrl from './assets/rock.webp?inline';
+import wakeUrl from './assets/wake.webp?inline';
 const TAU = Math.PI * 2;
+const load = (src: string): HTMLImageElement | null => {
+  if (typeof Image === 'undefined') return null;
+  const image = new Image();
+  image.src = src;
+  return image;
+};
+const ART = {
+  islandsTop: load(islandsTopUrl),
+  islandsBottom: load(islandsBottomUrl),
+  boat1: load(boat1Url),
+  boat2: load(boat2Url),
+  boat3: load(boat3Url),
+  boat4: load(boat4Url),
+  barrel: load(barrelUrl),
+  log: load(logUrl),
+  rock: load(rockUrl),
+  wake: load(wakeUrl),
+};
+const ready = (image: HTMLImageElement | null): image is HTMLImageElement => !!image && image.complete && image.naturalWidth > 0;
+/** Skala gambar referensi: piksel gambar per unit dunia. */
+const REF = 82;
 
 /** Jarak vertikal yang disisihkan untuk HUD (tombol jeda, jarak, nyawa) di tengah atas. */
 const HUD_SPACE = 88;
@@ -46,7 +77,6 @@ const VIEW_UNITS = 13.5;
 /** Periode ubin bergulir (satuan dunia). Semua unsur berulang membagi periode ini. */
 const STEP = 1.4; // jarak tiang pagar / pohon
 const ROAD_PERIOD = STEP * 4; // 5.6: lampu jalan tiap 4 langkah, marka tiap 2 langkah
-const SCENERY_PERIOD = STEP * 12; // 16.8: 12 langkah pemandangan acak
 const MAX_TILE_PX = 4096;
 
 const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
@@ -55,22 +85,6 @@ const hash = (n: number): number => {
   const v = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
   return v - Math.floor(v);
 };
-
-const rgb = (hex: string): [number, number, number] => {
-  const n = parseInt(hex.slice(1), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-};
-
-/** Mengalikan kecerahan warna #rrggbb. */
-const shade = (hex: string, f: number): string => {
-  const [r, g, b] = rgb(hex);
-  const c = (v: number): number => clamp(Math.round(v * f), 0, 255);
-  return `rgb(${c(r)},${c(g)},${c(b)})`;
-};
-
-/** Warna mobil lalu lintas: netral (abu / perak / putih / hitam) agar tidak tertukar dengan merah, kuning, hijau, biru milik pemain. */
-const TRAFFIC = ['#94a3b8', '#e5e7eb', '#475569', '#1f2937', '#a8a29e', '#78716c'] as const;
-const trafficColor = (id: number): string => TRAFFIC[Math.floor(hash(id * 3.17) * TRAFFIC.length) % TRAFFIC.length] as string;
 
 const computeMetrics = (width: number, height: number, insets: SafeInsets, dpr: number): Metrics => {
   const availW = Math.max(160, width - insets.left - insets.right);
@@ -145,131 +159,6 @@ const wrap = (periodPx: number, fn: (dx: number) => void): void => {
   fn(periodPx);
 };
 
-// ------------------------------------------------------------------ gambar kendaraan
-
-interface CarStyle {
-  body: string;
-  edge: string;
-  stripe: boolean;
-}
-
-/** Mobil sedan menghadap kanan, berpusat di (0, 0). */
-const paintCar = (g: CanvasRenderingContext2D, len: number, wid: number, style: CarStyle): void => {
-  const hl = len / 2;
-  const hw = wid / 2;
-  const r = hw * 0.55;
-
-  // Bodi.
-  const body = g.createLinearGradient(0, -hw, 0, hw);
-  body.addColorStop(0, shade(style.body, 1.22));
-  body.addColorStop(0.5, style.body);
-  body.addColorStop(1, shade(style.body, 0.68));
-  g.fillStyle = body;
-  g.beginPath();
-  g.roundRect(-hl, -hw, len, wid, r);
-  g.fill();
-  g.lineWidth = Math.max(1, wid * 0.05);
-  g.strokeStyle = style.edge;
-  g.stroke();
-
-  // Kilau kap mesin / bagasi.
-  const sheen = g.createLinearGradient(-hl, 0, hl, 0);
-  sheen.addColorStop(0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.55, 'rgba(255,255,255,0.12)');
-  sheen.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = sheen;
-  g.beginPath();
-  g.roundRect(-hl, -hw, len, wid * 0.46, r);
-  g.fill();
-
-  // Garis balap.
-  if (style.stripe) {
-    g.fillStyle = 'rgba(255,255,255,0.3)';
-    g.fillRect(-hl + len * 0.05, -wid * 0.055, len * 0.9, wid * 0.11);
-  }
-
-  // Kabin: kaca gelap + atap berwarna.
-  g.fillStyle = '#0a1020';
-  g.beginPath();
-  g.roundRect(-len * 0.22, -hw * 0.74, len * 0.48, wid * 0.74, wid * 0.14);
-  g.fill();
-  g.fillStyle = shade(style.body, 1.08);
-  g.beginPath();
-  g.roundRect(-len * 0.11, -hw * 0.74, len * 0.25, wid * 0.74, wid * 0.08);
-  g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.2)';
-  g.fillRect(len * 0.2, -hw * 0.6, len * 0.025, wid * 0.6);
-
-  // Lampu depan dan belakang.
-  const headX = hl - len * 0.07;
-  const tailX = -hl + len * 0.05;
-  g.fillStyle = '#fffbe0';
-  for (const sign of [-1, 1]) {
-    g.beginPath();
-    g.ellipse(headX, sign * hw * 0.6, len * 0.055, wid * 0.12, 0, 0, TAU);
-    g.fill();
-  }
-  g.fillStyle = '#ff2d2d';
-  for (const sign of [-1, 1]) {
-    g.beginPath();
-    g.ellipse(tailX, sign * hw * 0.6, len * 0.04, wid * 0.12, 0, 0, TAU);
-    g.fill();
-  }
-};
-
-/** Truk: bak panjang di belakang, kabin berwarna di depan. */
-const paintTruck = (g: CanvasRenderingContext2D, len: number, wid: number, color: string): void => {
-  const hl = len / 2;
-  const hw = wid / 2;
-  const trailer = g.createLinearGradient(0, -hw, 0, hw);
-  trailer.addColorStop(0, '#e2e8f0');
-  trailer.addColorStop(1, '#94a3b8');
-  g.fillStyle = trailer;
-  g.beginPath();
-  g.roundRect(-hl, -hw, len * 0.66, wid, 3);
-  g.fill();
-  g.strokeStyle = 'rgba(15,23,42,0.28)';
-  g.lineWidth = 1;
-  for (let i = 1; i < 5; i += 1) {
-    const x = -hl + (len * 0.66 * i) / 5;
-    g.beginPath();
-    g.moveTo(x, -hw + 1);
-    g.lineTo(x, hw - 1);
-    g.stroke();
-  }
-  const cab = g.createLinearGradient(0, -hw, 0, hw);
-  cab.addColorStop(0, shade(color, 1.25));
-  cab.addColorStop(1, shade(color, 0.7));
-  g.fillStyle = cab;
-  g.beginPath();
-  g.roundRect(-hl + len * 0.68, -hw * 0.92, len * 0.32, wid * 0.92, wid * 0.18);
-  g.fill();
-  g.fillStyle = '#0a1020';
-  g.fillRect(hl - len * 0.14, -hw * 0.7, len * 0.09, wid * 0.7);
-  g.fillStyle = '#ff2d2d';
-  g.fillRect(-hl, -hw * 0.8, 2, wid * 0.3);
-  g.fillRect(-hl, hw * 0.5, 2, wid * 0.3);
-};
-
-/** Motor: badan ramping dengan pengendara. */
-const paintBike = (g: CanvasRenderingContext2D, len: number, wid: number, color: string): void => {
-  const hl = len / 2;
-  g.fillStyle = '#0f172a';
-  g.beginPath();
-  g.roundRect(-hl, -wid * 0.12, len, wid * 0.24, wid * 0.12);
-  g.fill();
-  g.fillStyle = shade(color, 1.4);
-  g.beginPath();
-  g.ellipse(-len * 0.04, 0, len * 0.26, wid * 0.3, 0, 0, TAU);
-  g.fill();
-  g.fillStyle = '#e2e8f0';
-  g.beginPath();
-  g.arc(len * 0.08, 0, wid * 0.2, 0, TAU);
-  g.fill();
-  g.fillStyle = '#fffbe0';
-  g.fillRect(hl - 2, -wid * 0.06, 3, wid * 0.12);
-};
-
 interface Popup {
   id: PlayerId;
   text: string;
@@ -293,9 +182,6 @@ export class LaneSwitchRenderer {
   private readonly bgLayer = new LayerCache();
   private tilesKey = '';
   private roadTile: Tile | null = null;
-  private railTile: Tile | null = null;
-  private sceneryTop: Tile | null = null;
-  private sceneryBottom: Tile | null = null;
   private sprites = new Map<string, HTMLCanvasElement>();
   private spritesKey = '';
 
@@ -322,7 +208,6 @@ export class LaneSwitchRenderer {
     this.drawBackground(ctx, m, cam, time);
     this.drawStartLine(ctx, m, cam);
     this.drawSkids(ctx, m, state.particles, cam);
-    this.drawHeadlights(ctx, m, state);
     this.drawTraffic(ctx, m, state);
     this.drawPlayers(ctx, m, state, time, reducedMotion);
     this.drawParticles(ctx, m, state.particles, cam);
@@ -342,12 +227,8 @@ export class LaneSwitchRenderer {
     const next = new Map<PlayerId, { hp: number; score: number }>();
     for (const p of state.players) {
       const before = this.prev.get(p.id);
-      if (before) {
-        if (p.hp < before.hp) {
-          this.crashes.push({ id: p.id, wx: p.x + Math.cos(p.angle) * 0.5, wy: p.y + Math.sin(p.angle) * 0.5, born: time });
-        } else if (p.alive && p.score - before.score >= CONFIG.SCORE_NEAR_MISS - 1) {
-          this.popups.push({ id: p.id, text: `+${CONFIG.SCORE_NEAR_MISS}`, born: time });
-        }
+      if (before && p.hp < before.hp) {
+        this.crashes.push({ id: p.id, wx: p.x + Math.cos(p.angle) * 0.5, wy: p.y + Math.sin(p.angle) * 0.5, born: time });
       }
       next.set(p.id, { hp: p.hp, score: p.score });
     }
@@ -365,268 +246,75 @@ export class LaneSwitchRenderer {
     this.tilesKey = key;
     const { s, dpr } = m;
     const roadH = s * WORLD_H;
-    const railH = Math.max(4, s * 0.11);
-
-    // Ubin jalan: bercak aspal, marka jalur putus-putus, kolam cahaya lampu jalan.
     this.roadTile = buildTile(ROAD_PERIOD * s, roadH, dpr, (g) => this.paintRoadTile(g, s, roadH));
-
-    // Ubin pagar pengaman: tiang + lampu pantul (dipakai di sisi atas dan bawah).
-    this.railTile = buildTile(ROAD_PERIOD * s, railH + s * 0.04, dpr, (g) => this.paintRailTile(g, s, railH));
-
-    // Ubin pemandangan tepi jalan (acak berulang tiap 16,8 satuan): atas dan bawah.
-    const topH = Math.max(1, m.roadTop - railH - s * 0.04);
-    const botH = Math.max(1, m.height - m.roadBottom - railH - s * 0.04);
-    this.sceneryTop = buildTile(SCENERY_PERIOD * s, topH, dpr, (g) => this.paintScenery(g, s, topH, -1));
-    this.sceneryBottom = buildTile(SCENERY_PERIOD * s, botH, dpr, (g) => this.paintScenery(g, s, botH, 1));
   }
 
   private paintRoadTile(g: CanvasRenderingContext2D, s: number, roadH: number): void {
     const period = ROAD_PERIOD * s;
     // Bercak aspal.
-    for (let i = 0; i < 14; i += 1) {
-      const r = hash(i * 4.31 + 1.7);
-      const lane = Math.floor(hash(i * 1.77) * 4);
-      const sx = (i / 14 + hash(i * 9.3) / 14) * period;
-      const sy = (lane + 0.2 + hash(i * 6.1) * 0.6) * s;
-      g.fillStyle = r > 0.78 ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.035)';
+    g.strokeStyle = 'rgba(215,245,255,0.42)';
+    g.lineWidth = Math.max(1, s * 0.03);
+    g.lineCap = 'round';
+    for (let i = 0; i < 26; i += 1) {
+      const sx = hash(i * 9.3) * period;
+      const sy = hash(i * 6.1 + 2) * roadH;
+      const w = s * (0.25 + hash(i) * 0.4);
       wrap(period, (dx) => {
         g.beginPath();
-        g.ellipse(sx + dx, sy, s * (0.2 + r * 0.35), s * 0.07, 0, 0, TAU);
-        g.fill();
-      });
-    }
-
-    // Kolam cahaya lampu jalan di aspal (atas dan bawah).
-    for (const side of [-1, 1]) {
-      const cy = side < 0 ? 0.5 * s : roadH - 0.5 * s;
-      const cx = period * 0.25;
-      wrap(period, (dx) => {
-        const pool = g.createRadialGradient(cx + dx, cy, 0, cx + dx, cy, s * 2.2);
-        pool.addColorStop(0, 'rgba(253,224,138,0.2)');
-        pool.addColorStop(1, 'rgba(253,224,138,0)');
-        g.fillStyle = pool;
-        g.fillRect(cx + dx - s * 2.2, 0, s * 4.4, roadH);
-      });
-    }
-
-    // Marka jalur: putus-putus tiap 2 langkah (2,8), garis tengah kuning.
-    const dashPeriod = STEP * 2 * s;
-    const lineH = Math.max(2, s * 0.05);
-    for (let b = 1; b < 4; b += 1) {
-      g.fillStyle = b === 2 ? 'rgba(251,191,36,0.78)' : 'rgba(255,255,255,0.5)';
-      for (let k = 0; k < 2; k += 1) {
-        g.fillRect(k * dashPeriod + dashPeriod * 0.1, b * s - lineH / 2, s * 0.95, lineH);
-      }
-    }
-  }
-
-  private paintRailTile(g: CanvasRenderingContext2D, s: number, railH: number): void {
-    const period = ROAD_PERIOD * s;
-    const postStep = STEP * s;
-    for (let k = 0; k < 4; k += 1) {
-      const px = k * postStep + postStep * 0.5;
-      g.fillStyle = '#334155';
-      g.fillRect(px - s * 0.03, 0, s * 0.06, railH + s * 0.04);
-      if (k % 2 === 0) {
-        g.fillStyle = '#ff8a3d';
-        g.fillRect(px - s * 0.05, s * 0.02 + railH * 0.25, s * 0.1, railH * 0.5);
-      }
-    }
-    void period;
-  }
-
-  private paintScenery(g: CanvasRenderingContext2D, s: number, h: number, side: -1 | 1): void {
-    const period = SCENERY_PERIOD * s;
-    // Strip rumput terang-gelap: petunjuk gerak (periode 2 langkah).
-    g.fillStyle = 'rgba(255,255,255,0.035)';
-    for (let k = 0; k < 6; k += 1) g.fillRect(k * STEP * 2 * s, 0, STEP * s, h);
-
-    // Garis dasar tepi jalan: sisi atas tepi di y = h, sisi bawah tepi di y = 0.
-    const edge = side < 0 ? h : 0;
-    const detailed = fx.level >= 1;
-
-    for (let i = 0; i < 12; i += 1) {
-      const seed = i * 7.13 + side * 31.7;
-      const r1 = hash(seed);
-      const r2 = hash(seed + 5.5);
-      const r3 = hash(seed + 9.1);
-      const sx = (i * STEP + r1 * 0.8) * s;
-
-      // Tiang lampu jalan tiap 4 langkah (dua kali di sepanjang ubin tidak; 3 kali per ubin).
-      if (i % 4 === 0) {
-        const lx = i * STEP * s + (ROAD_PERIOD * s * 0.25);
-        const poleY = edge + side * 0.3 * s;
-        g.strokeStyle = '#475569';
-        g.lineWidth = Math.max(2, s * 0.05);
-        g.beginPath();
-        g.moveTo(lx, poleY);
-        g.lineTo(lx, edge - side * 0.05 * s);
+        g.moveTo(sx + dx, sy);
+        g.quadraticCurveTo(sx + dx + w / 2, sy - s * 0.09, sx + dx + w, sy);
         g.stroke();
-        g.fillStyle = '#1e293b';
-        g.beginPath();
-        g.arc(lx, poleY, s * 0.09, 0, TAU);
-        g.fill();
-        const halo = g.createRadialGradient(lx, edge - side * 0.05 * s, 0, lx, edge - side * 0.05 * s, s * 0.9);
-        halo.addColorStop(0, 'rgba(253,224,138,0.35)');
-        halo.addColorStop(1, 'rgba(253,224,138,0)');
-        g.fillStyle = halo;
-        g.fillRect(lx - s * 0.9, edge - side * 0.95 * s, s * 1.8, s * 1.8);
-        g.fillStyle = '#fde68a';
-        g.beginPath();
-        g.arc(lx, edge - side * 0.05 * s, s * 0.07, 0, TAU);
-        g.fill();
-        continue;
-      }
-
-      const dist = (0.55 + r3 * 0.95) * s;
-      const cy = edge + side * (0.22 * s + dist);
-      if (r2 < 0.6) {
-        const radius = (0.34 + r1 * 0.26) * s;
-        if (cy + radius < 0 || cy - radius > h) continue;
-        wrap(period, (dx) => {
-          g.fillStyle = 'rgba(0,0,0,0.35)';
-          g.beginPath();
-          g.arc(sx + dx + 4, cy + 5, radius, 0, TAU);
-          g.fill();
-          if (detailed) {
-            const canopy = g.createRadialGradient(sx + dx - radius * 0.3, cy - radius * 0.3, radius * 0.1, sx + dx, cy, radius);
-            canopy.addColorStop(0, '#3b9255');
-            canopy.addColorStop(1, '#14532d');
-            g.fillStyle = canopy;
-          } else {
-            g.fillStyle = '#1f7040';
-          }
-          g.beginPath();
-          g.arc(sx + dx, cy, radius, 0, TAU);
-          g.fill();
-        });
-      } else if (r2 < 0.84) {
-        const radius = (0.2 + r1 * 0.14) * s;
-        if (cy + radius < 0 || cy - radius > h) continue;
-        wrap(period, (dx) => {
-          g.fillStyle = '#1b6137';
-          g.beginPath();
-          g.arc(sx + dx, cy, radius, 0, TAU);
-          g.fill();
-          g.fillStyle = 'rgba(134,239,172,0.2)';
-          g.beginPath();
-          g.arc(sx + dx - radius * 0.3, cy - radius * 0.3, radius * 0.45, 0, TAU);
-          g.fill();
-        });
-      } else if (r2 > 0.9) {
-        // Papan reklame bercahaya.
-        const bw = 1.3 * s;
-        const bh = 0.46 * s;
-        if (cy + bh < 0 || cy - bh > h) continue;
-        wrap(period, (dx) => {
-          g.fillStyle = '#1e293b';
-          g.fillRect(sx + dx - bw * 0.35, cy - bh * 0.1, s * 0.06, bh * 1.1);
-          g.fillRect(sx + dx + bw * 0.3, cy - bh * 0.1, s * 0.06, bh * 1.1);
-          const panel = g.createLinearGradient(sx + dx - bw / 2, 0, sx + dx + bw / 2, 0);
-          panel.addColorStop(0, '#ec4899');
-          panel.addColorStop(1, '#ff6b35');
-          g.fillStyle = panel;
-          g.beginPath();
-          g.roundRect(sx + dx - bw / 2, cy - bh / 2, bw, bh, 4);
-          g.fill();
-          g.fillStyle = 'rgba(255,255,255,0.75)';
-          g.fillRect(sx + dx - bw * 0.36, cy - bh * 0.12, bw * 0.72, bh * 0.1);
-          g.fillRect(sx + dx - bw * 0.36, cy + bh * 0.1, bw * 0.46, bh * 0.1);
-        });
-      }
+      });
     }
   }
-
-  // ------------------------------------------------------------ latar
 
   private drawBackground(ctx: CanvasRenderingContext2D, m: Metrics, cam: number, time: number): void {
     const { width, height, roadTop, roadBottom, s } = m;
-    const roadH = roadBottom - roadTop;
-    const railH = Math.max(4, s * 0.11);
-    const railGap = s * 0.04;
-
-    // 1. Lapisan statis (disalin sekali per frame dari canvas luar-layar). Isi dasar menutup tepi saat kamera bergetar.
-    ctx.fillStyle = '#0a1013';
+    ctx.fillStyle = '#07628d';
     ctx.fillRect(-8, -8, width + 16, height + 16);
-    const key = `${Math.round(roadTop)}|${Math.round(roadBottom)}|${Math.round(s * 100)}|${fx.level >= 1 ? 1 : 0}`;
+    const key = `sea|${Math.round(roadTop)}|${Math.round(roadBottom)}|${Math.round(s * 100)}`;
     const ok = this.bgLayer.draw(ctx, width, height, key, (g) => this.paintStaticBackground(g, m));
     if (!ok) this.paintStaticBackground(ctx, m);
-
-    // 2. Ubin bergulir: pemandangan, jalan, pagar.
-    if (this.sceneryTop) drawTiled(ctx, this.sceneryTop, m, cam, SCENERY_PERIOD, 0);
-    if (this.sceneryBottom) drawTiled(ctx, this.sceneryBottom, m, cam, SCENERY_PERIOD, roadBottom + railGap + railH);
     if (this.roadTile) drawTiled(ctx, this.roadTile, m, cam, ROAD_PERIOD, roadTop);
-    if (this.railTile) {
-      drawTiled(ctx, this.railTile, m, cam, ROAD_PERIOD, roadTop - railH - railGap);
-      drawTiled(ctx, this.railTile, m, cam, ROAD_PERIOD, roadBottom);
+    // Gugusan pulau: satu skala seragam, bergeser mengikuti kamera.
+    const k = s / REF;
+    const strip = (image: HTMLImageElement | null, y: (h: number) => number): void => {
+      if (!ready(image)) return;
+      const h = image.naturalHeight * k;
+      drawTiled(ctx, { canvas: image as unknown as HTMLCanvasElement, w: image.naturalWidth * k, h }, m, cam, image.naturalWidth / REF, y(h));
+    };
+    strip(ART.islandsTop, (h) => roadTop - h + s * 0.2);
+    strip(ART.islandsBottom, () => roadBottom - s * 0.1);
+    // Burung camar.
+    ctx.strokeStyle = '#f8fdff';
+    ctx.lineWidth = Math.max(1.5, s * 0.035);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i += 1) {
+      const span = width + 200;
+      const x = ((((hash(i + 3) * span - (cam * s * 0.8 + time * 14)) % span) + span) % span) - 100;
+      const y = (i % 2 ? roadBottom + s * 0.25 : roadTop - s * 1.9) + Math.sin(time + i) * s * 0.15;
+      const flap = Math.sin(time * 7 + i * 2) * s * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(x - s * 0.13, y - flap);
+      ctx.quadraticCurveTo(x - s * 0.05, y - s * 0.07, x, y);
+      ctx.quadraticCurveTo(x + s * 0.05, y - s * 0.07, x + s * 0.13, y - flap);
+      ctx.stroke();
     }
-
-    // 3. Denyut neon tipis di tepi jalan (hanya alpha, tanpa menggambar ulang gradien).
-    if (fx.level >= 1) {
-      const pulse = 0.5 + 0.5 * Math.sin(time * 2);
-      ctx.fillStyle = `rgba(255,107,53,${0.05 + pulse * 0.03})`;
-      ctx.fillRect(0, roadTop - s * 0.4, width, s * 0.4);
-      ctx.fillRect(0, roadBottom, width, s * 0.4);
-    }
-    void roadH;
   }
 
-  /** Bagian latar yang tidak bergulir: tanah, aspal dasar, garis tepi, batang pagar. */
   private paintStaticBackground(g: CanvasRenderingContext2D, m: Metrics): void {
-    const { width, height, roadTop, roadBottom, s } = m;
-    const roadH = roadBottom - roadTop;
-
-    g.fillStyle = '#0a1013';
+    const { width, height, roadTop, roadBottom } = m;
+    const at = (y: number): number => clamp(y / height, 0, 1);
+    const sea = g.createLinearGradient(0, 0, 0, height);
+    // Biru tua di tengah, toska tipis mendekati pantai.
+    sea.addColorStop(0, '#0b6c92');
+    sea.addColorStop(at(roadTop - 10), '#0a6b91');
+    sea.addColorStop(at((roadTop + roadBottom) / 2), '#046190');
+    sea.addColorStop(at(roadBottom - 24), '#055a80');
+    sea.addColorStop(at(roadBottom + 6), '#0d7c8f');
+    sea.addColorStop(1, '#10838f');
+    g.fillStyle = sea;
     g.fillRect(-8, -8, width + 16, height + 16);
-
-    const top = g.createLinearGradient(0, 0, 0, roadTop);
-    top.addColorStop(0, '#0a1013');
-    top.addColorStop(1, '#173023');
-    g.fillStyle = top;
-    g.fillRect(-8, -8, width + 16, roadTop + 8);
-
-    const bottom = g.createLinearGradient(0, roadBottom, 0, height);
-    bottom.addColorStop(0, '#173023');
-    bottom.addColorStop(1, '#0a1013');
-    g.fillStyle = bottom;
-    g.fillRect(-8, roadBottom, width + 16, height - roadBottom + 8);
-
-    // Aspal.
-    const asphalt = g.createLinearGradient(0, roadTop, 0, roadBottom);
-    asphalt.addColorStop(0, '#272433');
-    asphalt.addColorStop(0.5, '#2e2a3c');
-    asphalt.addColorStop(1, '#232030');
-    g.fillStyle = asphalt;
-    g.fillRect(-8, roadTop, width + 16, roadH);
-
-    // Bayangan lembut pagar jatuh ke aspal.
-    const shadowTop = g.createLinearGradient(0, roadTop, 0, roadTop + s * 0.35);
-    shadowTop.addColorStop(0, 'rgba(0,0,0,0.35)');
-    shadowTop.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = shadowTop;
-    g.fillRect(-8, roadTop, width + 16, s * 0.35);
-    const shadowBottom = g.createLinearGradient(0, roadBottom - s * 0.35, 0, roadBottom);
-    shadowBottom.addColorStop(0, 'rgba(0,0,0,0)');
-    shadowBottom.addColorStop(1, 'rgba(0,0,0,0.35)');
-    g.fillStyle = shadowBottom;
-    g.fillRect(-8, roadBottom - s * 0.35, width + 16, s * 0.35);
-
-    // Garis tepi jalan.
-    const edgeH = Math.max(2, s * 0.07);
-    g.fillStyle = 'rgba(255,255,255,0.82)';
-    g.fillRect(-8, roadTop + s * 0.04, width + 16, edgeH);
-    g.fillRect(-8, roadBottom - s * 0.04 - edgeH, width + 16, edgeH);
-
-    // Batang pagar pengaman (tiang dan lampu pantul ada di ubin bergulir).
-    const railH = Math.max(4, s * 0.11);
-    for (const side of [-1, 1]) {
-      const yRail = side < 0 ? roadTop - railH - s * 0.04 : roadBottom + s * 0.04;
-      const rail = g.createLinearGradient(0, yRail, 0, yRail + railH);
-      rail.addColorStop(0, '#e2e8f0');
-      rail.addColorStop(1, '#64748b');
-      g.fillStyle = rail;
-      g.fillRect(-8, yRail, width + 16, railH);
-    }
   }
 
   private drawStartLine(ctx: CanvasRenderingContext2D, m: Metrics, cam: number): void {
@@ -719,89 +407,109 @@ export class LaneSwitchRenderer {
   }
 
   private drawEnemy(ctx: CanvasRenderingContext2D, m: Metrics, enemy: Enemy, sx: number, sy: number): void {
-    const { s, dpr } = m;
+    const { s } = m;
     const len = enemy.width * s;
     const wid = enemy.height * s;
-    const pad = Math.max(len, wid) * 0.12;
-    const wCss = len + pad * 2;
-    const hCss = wid + pad * 2;
 
     // Bayangan lembut di bawah bodi (digeser sedikit ke bawah-kanan).
     const shadow = this.shadowSprite(m, len, wid);
     this.drawSprite(ctx, shadow, sx + s * 0.03, sy + s * 0.05, 0, len + Math.max(len, wid), wid + Math.max(len, wid), 0.9);
 
-    let body: string = enemy.color;
-    let kind: string = enemy.type;
-    if (enemy.type === 'car') {
-      body = trafficColor(enemy.id);
-      kind = `car-${body}`;
-    }
-    const sprite = this.sprite(kind, `${len.toFixed(1)}`, wCss, hCss, dpr, (g) => {
-      if (enemy.type === 'truck') paintTruck(g, len, wid, enemy.color);
-      else if (enemy.type === 'motorcycle') paintBike(g, len, wid, enemy.color);
-      else paintCar(g, len, wid, { body, edge: shade(body, 0.4), stripe: false });
-    });
-    this.drawSprite(ctx, sprite, sx, sy, 0, wCss, hCss);
+    const art = enemy.type === 'truck' ? ART.log : enemy.type === 'motorcycle' ? ART.rock : ART.barrel;
+    const time = performance.now() / 1000 + enemy.id;
+    const drawW = len * (enemy.type === 'motorcycle' ? 1.35 : 1.08);
+    this.drawRipple(ctx, sx, sy + wid * 0.22, drawW * 0.6, wid * 0.55, time);
+    if (!ready(art)) return;
+    const float = enemy.type === 'motorcycle' ? 0 : 1;
+    const drawH = (drawW * art.naturalHeight) / art.naturalWidth;
+    this.drawSprite(ctx, art as unknown as HTMLCanvasElement, sx, sy + Math.sin(time * 2.5) * s * 0.025 * float, Math.sin(time * 1.7) * 0.05 * float, drawW, drawH);
   }
 
-  /** Sorot lampu depan di bawah mobil pemain, mengikuti arah hadap. */
-  private drawHeadlights(ctx: CanvasRenderingContext2D, m: Metrics, state: GameState): void {
-    if (fx.level < 1) return;
-    const { s, x0, roadTop, dpr } = m;
-    const reach = s * 3.2;
-    const beam = this.sprite('beam', '', reach, s * 1.1, dpr, (g) => {
-      g.translate(-reach / 2, 0);
-      const grad = g.createLinearGradient(0, 0, reach, 0);
-      grad.addColorStop(0, 'rgba(255,244,190,0.26)');
-      grad.addColorStop(1, 'rgba(255,244,190,0)');
-      g.fillStyle = grad;
-      g.beginPath();
-      g.moveTo(0, -s * 0.14);
-      g.lineTo(reach, -s * 0.5);
-      g.lineTo(reach, s * 0.5);
-      g.lineTo(0, s * 0.14);
-      g.closePath();
-      g.fill();
-    });
-    const front = s * CONFIG.CAR_LENGTH * 0.5;
-    for (const p of state.players) {
-      if (!p.alive) continue;
-      const cx = x0 + (p.x - state.cameraX) * s;
-      const cy = roadTop + p.y * s;
-      const bx = cx + Math.cos(p.angle) * (front + reach / 2);
-      const by = cy + Math.sin(p.angle) * (front + reach / 2);
-      this.drawSprite(ctx, beam, bx, by, p.angle, reach, s * 1.1);
+  private drawRipple(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, time: number): void {
+    for (let i = 0; i < 2; i += 1) {
+      const t = (time * 0.6 + i / 2) % 1;
+      ctx.strokeStyle = `rgba(220,248,255,${0.6 * (1 - t)})`;
+      ctx.lineWidth = Math.max(1, ry * 0.1);
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx * (0.9 + t * 0.35), ry * (0.9 + t * 0.35), 0, 0, TAU);
+      ctx.stroke();
     }
   }
 
-  /** Lampu rem menyala terang di bagian belakang mobil (ikut kemiringan badan). */
-  private drawBrakeLights(ctx: CanvasRenderingContext2D, cx: number, cy: number, angle: number, len: number, wid: number, brake: number): void {
-    if (brake < 0.05) return;
-    const tailX = -len / 2 + len * 0.05;
-    const side = wid / 2 * 0.6;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(angle);
-    for (const sign of [-1, 1]) {
-      // Cahaya merah menyebar ke belakang.
-      const glow = ctx.createRadialGradient(tailX, sign * side, 0, tailX, sign * side, len * 0.5);
-      glow.addColorStop(0, `rgba(255,40,40,${0.75 * brake})`);
-      glow.addColorStop(1, 'rgba(255,40,40,0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(tailX - len * 0.5, sign * side - len * 0.5, len * 0.9, len);
-      // Lampu rem terang.
-      ctx.globalAlpha = Math.min(1, 0.4 + brake);
-      ctx.fillStyle = '#ff4a3d';
-      ctx.beginPath();
-      ctx.ellipse(tailX, sign * side, len * 0.055, wid * 0.14, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#ffd0c8';
-      ctx.beginPath();
-      ctx.ellipse(tailX, sign * side, len * 0.025, wid * 0.07, 0, 0, TAU);
-      ctx.fill();
-      ctx.globalAlpha = 1;
+  /**
+   * Membangun sprite kapal beresolusi tajam (progressive multi-step downscale + unsharp mask halus)
+   * dan menyimpannya di cache agar tidak blur saat diskalakan kecil di layar.
+   */
+  private sharpBoatSprite(
+    m: Metrics,
+    slotIndex: number,
+    boat: HTMLImageElement,
+    drawW: number,
+    drawH: number,
+  ): HTMLCanvasElement | null {
+    if (typeof document === 'undefined') return null;
+    const superScale = Math.max(m.dpr, 2);
+    const targetW = Math.max(2, Math.round(drawW * superScale));
+    const targetH = Math.max(2, Math.round(drawH * superScale));
+    const key = `boat-sharp:${slotIndex}:${targetW}x${targetH}`;
+    const cached = this.sprites.get(key);
+    if (cached) return cached;
+
+    // 1. Progressive halving downscale agar garis tepi & detail layar tetap tajam
+    let curW = boat.naturalWidth;
+    let curH = boat.naturalHeight;
+    let src: CanvasImageSource = boat;
+    while (curW * 0.5 > targetW && curH * 0.5 > targetH) {
+      curW = Math.max(targetW, Math.round(curW * 0.5));
+      curH = Math.max(targetH, Math.round(curH * 0.5));
+      const step = document.createElement('canvas');
+      step.width = curW;
+      step.height = curH;
+      const sg = step.getContext('2d');
+      if (!sg) break;
+      sg.imageSmoothingEnabled = true;
+      sg.imageSmoothingQuality = 'high';
+      sg.drawImage(src, 0, 0, curW, curH);
+      src = step;
     }
-    ctx.restore();
+
+    const out = document.createElement('canvas');
+    out.width = targetW;
+    out.height = targetH;
+    const og = out.getContext('2d');
+    if (!og) return null;
+    og.imageSmoothingEnabled = true;
+    og.imageSmoothingQuality = 'high';
+    og.drawImage(src, 0, 0, targetW, targetH);
+
+    // 2. Penajaman unsharp-mask halus (3x3) khusus RGB agar outline & detail kapal sangat jelas
+    try {
+      const img = og.getImageData(0, 0, targetW, targetH);
+      const d = img.data;
+      const copy = new Uint8ClampedArray(d);
+      const amount = 0.45;
+      for (let y = 1; y < targetH - 1; y += 1) {
+        for (let x = 1; x < targetW - 1; x += 1) {
+          const i = (y * targetW + x) * 4;
+          if (copy[i + 3] < 24) continue;
+          const up = i - targetW * 4;
+          const dn = i + targetW * 4;
+          const lf = i - 4;
+          const rt = i + 4;
+          for (let c = 0; c < 3; c += 1) {
+            const center = copy[i + c];
+            const blur = (copy[up + c] + copy[dn + c] + copy[lf + c] + copy[rt + c]) * 0.25;
+            d[i + c] = Math.max(0, Math.min(255, Math.round(center + (center - blur) * amount)));
+          }
+        }
+      }
+      og.putImageData(img, 0, 0);
+    } catch {
+      // Abaikan bila lingkungan tidak mengizinkan getImageData
+    }
+
+    this.sprites.set(key, out);
+    return out;
   }
 
   private drawPlayers(
@@ -811,16 +519,9 @@ export class LaneSwitchRenderer {
     time: number,
     reducedMotion: boolean,
   ): void {
-    const { s, x0, roadTop, roadBottom, dpr } = m;
+    const { s, x0, roadTop, roadBottom } = m;
     const alive = state.players.filter((p) => p.alive).sort((a, b) => a.y - b.y);
     const len = s * CONFIG.CAR_LENGTH;
-    const wid = s * CONFIG.CAR_WIDTH;
-    const pad = Math.max(len, wid) * 0.12;
-    const wCss = len + pad * 2;
-    const hCss = wid + pad * 2;
-    const shadow = this.shadowSprite(m, len, wid);
-    const animate = state.phase === 'PLAYING' && !reducedMotion;
-    const glow = fx.level >= 1;
 
     ctx.save();
     ctx.beginPath();
@@ -832,36 +533,25 @@ export class LaneSwitchRenderer {
       const cy = roadTop + p.y * s;
 
       // Asap knalpot / semprotan tipis di belakang mobil.
-      if (glow && animate && p.speed > 0.25) {
-        const back = p.angle + Math.PI;
-        for (let k = 0; k < 3; k += 1) {
-          const phase = (time * 3 + k / 3) % 1;
-          const dist = len / 2 + phase * len * 0.7;
-          ctx.fillStyle = `rgba(226,232,240,${0.16 * (1 - phase) * Math.min(1, p.speed)})`;
-          ctx.beginPath();
-          ctx.arc(cx + Math.cos(back) * dist, cy + Math.sin(back) * dist, wid * (0.08 + phase * 0.12), 0, TAU);
-          ctx.fill();
-        }
-      }
-
-      // Bayangan lembut + cincin warna pemain di bawah mobil agar mudah dikenali.
-      this.drawSprite(ctx, shadow, cx + s * 0.03, cy + s * 0.05, p.angle, len + Math.max(len, wid), wid + Math.max(len, wid), 0.95);
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = 0.2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, len * 0.62, 0, TAU);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      // Berkedip saat kebal setelah menabrak rintangan.
       const blink = p.invuln > 0 && Math.floor(time * 14) % 2 === 0 ? 0.45 : 1;
-      const sprite = this.sprite(`player-${p.id}`, p.color, wCss, hCss, dpr, (g) => {
-        paintCar(g, len, wid, { body: p.color, edge: p.outline, stripe: true });
-      });
-      // Mengerem: badan sedikit "menunduk" (memendek) agar terasa menahan laju.
-      const dip = 1 - 0.06 * p.brake;
-      this.drawSprite(ctx, sprite, cx, cy, p.angle, wCss * dip, hCss, blink);
-      this.drawBrakeLights(ctx, cx, cy, p.angle, len * dip, wid, p.brake);
+      const slotIndex = Number(p.id.slice(-1)) - 1;
+      const boat = [ART.boat1, ART.boat2, ART.boat3, ART.boat4][slotIndex] ?? ART.boat1;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(p.angle);
+      if (ready(ART.wake)) {
+        const w = s * 1.6 * clamp(0.45 + p.speed * 0.4, 0.45, 1.2);
+        const h = s * 0.62 * (reducedMotion ? 1 : 1 + Math.sin(time * 13 + p.y * 5) * 0.08);
+        ctx.drawImage(ART.wake, -len * 0.5 - w, -h / 2, w, h);
+      }
+      if (ready(boat)) {
+        const w = len * 1.72;
+        const h = (w * boat.naturalHeight) / boat.naturalWidth;
+        const sharp = this.sharpBoatSprite(m, slotIndex, boat, w, h);
+        ctx.globalAlpha = blink;
+        ctx.drawImage(sharp ?? boat, -w / 2, -h / 2, w, h);
+      }
+      ctx.restore();
     }
     ctx.restore();
 
@@ -874,7 +564,7 @@ export class LaneSwitchRenderer {
       const cy = roadTop + p.y * s;
       const tagW = s * 0.42;
       const tagH = s * 0.22;
-      const ty = cy - Math.max(len, wid) * 0.62 - tagH * 0.6;
+      const ty = cy - len * 0.66 - tagH * 0.4;
       ctx.fillStyle = 'rgba(8,6,14,0.78)';
       ctx.beginPath();
       ctx.roundRect(cx - tagW / 2 - 1, ty - tagH / 2 - 1, tagW + 2, tagH + 2, tagH / 2 + 1);
@@ -894,7 +584,7 @@ export class LaneSwitchRenderer {
   private drawSkids(ctx: CanvasRenderingContext2D, m: Metrics, particles: readonly Particle[], cam: number): void {
     if (fx.level < 1) return;
     const { s, x0, roadTop, width } = m;
-    ctx.fillStyle = '#05060a';
+    ctx.fillStyle = '#e8fbff';
     for (const p of particles) {
       if (p.kind !== 'skid') continue;
       const x = x0 + (p.x - cam) * s;
@@ -903,7 +593,7 @@ export class LaneSwitchRenderer {
       const life = clamp(p.life / p.maxLife, 0, 1);
       ctx.globalAlpha = 0.42 * life;
       const len = s * 0.16;
-      const thick = Math.max(1.5, s * 0.03);
+      const thick = Math.max(2, s * 0.06);
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(p.rot);
@@ -981,4 +671,3 @@ export class LaneSwitchRenderer {
 }
 
 export type { Player };
-
