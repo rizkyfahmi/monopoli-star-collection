@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import LandscapeStage from '../../src/components/LandscapeStage';
 import type { MiniGameProps } from '../../src/types';
+import { getStageSize } from '../../src/utils/orientation';
 import { PiratePauseMenu } from '../PiratePauseMenu';
 import { StartCountdown } from '../StartCountdown';
 import { WinPopup } from '../WinPopup';
@@ -71,15 +71,22 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     };
   }, [activeCount]);
 
-  // Ukuran pad responsif
+  // Ukuran pad responsif mengikuti dimensi stage aktual (HP, tablet, komputer)
   useEffect(() => {
     const updateSize = () => {
-      const minSide = Math.min(window.innerWidth, window.innerHeight);
-      setPadSize(Math.round(Math.max(66, Math.min(92, minSide * 0.16))));
+      const { width, height } = getStageSize();
+      const minSide = Math.min(width, height);
+      setPadSize(Math.round(Math.max(54, Math.min(96, minSide * 0.145))));
     };
     updateSize();
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    window.addEventListener('orientationchange', updateSize);
+    window.visualViewport?.addEventListener('resize', updateSize);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      window.removeEventListener('orientationchange', updateSize);
+      window.visualViewport?.removeEventListener('resize', updateSize);
+    };
   }, []);
 
   // Auto-pause saat tab disembunyikan
@@ -277,7 +284,6 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     : '';
 
   return (
-    <LandscapeStage>
       <div ref={stageRef} className="pirate-lane-battle">
         <canvas ref={canvasRef} className="plb-canvas" />
 
@@ -427,6 +433,5 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
           />
         ) : null}
       </div>
-    </LandscapeStage>
   );
 }

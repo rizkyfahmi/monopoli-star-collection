@@ -1,6 +1,7 @@
 /* Pirate Lane Battle — gaya scoped (.pirate-lane-battle) */
 
 .pirate-lane-battle {
+  container-type: size;
   position: relative;
   width: 100%;
   height: 100%;
@@ -37,7 +38,7 @@
 }
 
 .pirate-lane-battle .plb-timer-clock {
-  font-size: clamp(16px, 2.2vw, 24px);
+  font-size: clamp(14px, 2.2cqw, 24px);
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
@@ -49,7 +50,7 @@
   border-radius: 999px;
   background: rgba(15, 23, 42, 0.65);
   border: 1.5px solid rgba(250, 204, 21, 0.6);
-  font-size: clamp(11px, 1.3vw, 13px);
+  font-size: clamp(10px, 1.3cqw, 13px);
   font-weight: 800;
   color: #fde68a;
 }
@@ -368,4 +369,112 @@
 
 .pirate-lane-battle .plb-pause-btn-item--primary {
   background: linear-gradient(180deg, #facc15, #f59e0b);
+}
+
+/* ---------- Responsif: HP, Tablet, & Komputer (@container) ---------- */
+@container (max-height: 540px) {
+  .pirate-lane-battle .plb-timer-bar {
+    top: max(4px, env(safe-area-inset-top));
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    border-width: 2px;
+  }
+
+  .pirate-lane-battle .plb-pause-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+
+  .pirate-lane-battle .plb-corner {
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .pirate-lane-battle .plb-corner--top-left {
+    left: max(6px, env(safe-area-inset-left));
+    top: max(6px, env(safe-area-inset-top));
+  }
+
+  .pirate-lane-battle .plb-corner--top-right {
+    right: max(6px, env(safe-area-inset-right));
+    top: max(6px, env(safe-area-inset-top));
+  }
+
+  .pirate-lane-battle .plb-corner--bottom-left {
+    left: max(6px, env(safe-area-inset-left));
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+
+  .pirate-lane-battle .plb-corner--bottom-right {
+    right: max(6px, env(safe-area-inset-right));
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+
+  .pirate-lane-battle .plb-hud-card {
+    padding: 4px 6px;
+    border-radius: 10px;
+    border-width: 2px;
+    min-width: 96px;
+    gap: 3px;
+  }
+
+  .pirate-lane-battle .plb-portrait {
+    width: 20px;
+    height: 20px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+
+  .pirate-lane-battle .plb-player-badge {
+    padding: 0 5px;
+    font-size: 10px;
+  }
+
+  .pirate-lane-battle .plb-score-mini,
+  .pirate-lane-battle .plb-stats-line {
+    font-size: 9px;
+  }
+
+  .pirate-lane-battle .plb-unit-chip {
+    width: 28px;
+    height: 26px;
+    border-radius: 7px;
+  }
+
+  .pirate-lane-battle .plb-unit-img {
+    width: 19px;
+    height: 19px;
+  }
+
+  .pirate-lane-battle .plb-pad {
+    border-width: 3px;
+  }
+
+  .pirate-lane-battle .plb-pad-unit-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .pirate-lane-battle .plb-pad-count {
+    font-size: 9px;
+  }
+}
+
+@container (min-width: 1200px) and (min-height: 740px) {
+  .pirate-lane-battle .plb-corner--top-left { left: 18px; top: 18px; }
+  .pirate-lane-battle .plb-corner--top-right { right: 18px; top: 18px; }
+  .pirate-lane-battle .plb-corner--bottom-left { left: 18px; bottom: 18px; }
+  .pirate-lane-battle .plb-corner--bottom-right { right: 18px; bottom: 18px; }
+
+  .pirate-lane-battle .plb-hud-card {
+    padding: 8px 10px;
+    min-width: 136px;
+  }
+
+  .pirate-lane-battle .plb-unit-chip {
+    width: 42px;
+    height: 38px;
+  }
 }

@@ -8,8 +8,10 @@ import piratePillStar from '../assets/pirate-pill-star.png'
 import BgmController from '../audio/BgmController'
 import { PirateCatalogLogo, PirateHomeIcon } from '../components/PirateCatalogArt'
 import PortraitNotice from '../components/PortraitNotice'
+import PlayerSetupPicker from '../components/PlayerSetupPicker'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { usePlayers } from '../hooks/usePlayers'
+import { writeSetup } from '../utils/playerSetup'
 
 const PLAYER_COUNT_OPTIONS = Array.from(
   { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
@@ -17,10 +19,11 @@ const PLAYER_COUNT_OPTIONS = Array.from(
 )
 
 export default function AppLayout() {
-  const { players, setPlayers } = usePlayers()
+  const { players, setPlayers, playerColors, setPlayerColors } = usePlayers()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [pendingCount, setPendingCount] = useState<number | null>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   const isPlayerSelection = pathname === '/' || pathname === '/warna'
@@ -139,8 +142,8 @@ export default function AppLayout() {
                               type="button"
                               role="menuitem"
                               onClick={() => {
-                                setPlayers(count)
                                 setMenuOpen(false)
+                                setPendingCount(count)
                               }}
                               className={`font-pirate-display flex min-h-[44px] w-full items-center justify-between rounded-xl px-3 py-2 text-sm tracking-tight transition active:scale-95 ${
                                 isCurrent
@@ -193,6 +196,32 @@ export default function AppLayout() {
             <Outlet />
           </main>
         </div>
+        {pendingCount !== null && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Pilih warna dan sudut untuk ${pendingCount} pemain`}
+            className="color-page fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-3 backdrop-blur-sm"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setPendingCount(null)
+            }}
+          >
+            <PlayerSetupPicker
+              key={pendingCount}
+              count={pendingCount}
+              initialColors={pendingCount === players ? playerColors : null}
+              ctaLabel="SIMPAN"
+              isModal
+              onSave={(colors, seats) => {
+                setPlayers(pendingCount)
+                setPlayerColors(colors)
+                writeSetup({ colors, seats })
+                setPendingCount(null)
+              }}
+              onCancel={() => setPendingCount(null)}
+            />
+          </div>
+        )}
         <PortraitNotice />
       </div>
     )

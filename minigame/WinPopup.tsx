@@ -56,10 +56,11 @@ export function WinPopup({
       role="dialog"
       aria-modal="true"
       aria-label={`Selamat, ${winnerName}`}
-      className="@container absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-5"
+      style={{ containerType: 'size' }}
+      className="absolute inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-xs sm:p-5"
     >
       <div
-        className="@container relative w-[min(92cqw,calc(86cqh*1.5823),700px)] select-none"
+        className="@container relative w-[min(80cqw,calc(74cqh*1.5823),620px)] select-none"
         style={{ aspectRatio: '2000 / 1264' }}
       >
         <img
@@ -72,10 +73,10 @@ export function WinPopup({
 
         {/* Teks pemenang di area perkamen tengah */}
         <div className="pointer-events-none absolute inset-x-[18%] top-[54%] bottom-[26%] flex flex-col items-center justify-center text-center">
-          <h2 className="font-display text-[clamp(1rem,5.4cqw,2.35rem)] font-black uppercase leading-tight tracking-tight text-[#111111]">
+          <h2 className="font-display text-[clamp(0.95rem,5.2cqw,2.2rem)] font-black uppercase leading-tight tracking-tight text-[#111111]">
             {winnerName}
           </h2>
-          <p className="mt-[1%] font-sans text-[clamp(0.58rem,2.35cqw,1.02rem)] font-bold leading-snug text-[#1a140f]">
+          <p className="mt-[1%] font-sans text-[clamp(0.55rem,2.3cqw,0.98rem)] font-bold leading-snug text-[#1a140f]">
             {description}
           </p>
         </div>

@@ -12,8 +12,7 @@ import {
 import { GAME_QUERY_KEY, MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { usePlayers } from '../hooks/usePlayers'
 import { findGame, supportsPlayers } from '../utils/games'
-import { DEFAULT_COLOR_ORDER, needsColorPick } from '../utils/playerColors'
-import { defaultSeats, writeSetup } from '../utils/playerSetup'
+import { needsColorPick } from '../utils/playerColors'
 
 const options = Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => MIN_PLAYERS + i)
 
@@ -60,7 +59,6 @@ export default function PlayerSelectionPage() {
       navigate(target && supportsPlayers(target, selected) ? `/warna?${GAME_QUERY_KEY}=${target.slug}` : '/warna')
     } else {
       setPlayerColors(null)
-      writeSetup({ colors: [...DEFAULT_COLOR_ORDER.slice(0, selected)], seats: defaultSeats(selected) })
       navigate(target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games')
     }
   }

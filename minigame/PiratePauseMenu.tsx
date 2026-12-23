@@ -60,9 +60,10 @@ export function PiratePauseMenu({
       role="dialog"
       aria-modal="true"
       aria-label="Jeda permainan"
-      className="pirate-pause-overlay @container absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm"
+      style={{ containerType: 'size' }}
+      className="pirate-pause-overlay absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm"
     >
-      <div className="pirate-pause-frame @container relative aspect-square w-[min(88cqmin,430px)] select-none">
+      <div className="pirate-pause-frame @container relative aspect-square w-[min(82cqmin,410px)] select-none">
         <img
           src={pauseFrameUrl}
           alt=""

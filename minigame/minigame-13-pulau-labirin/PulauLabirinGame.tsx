@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import pulauLabirinMapImg from '../../src/assets/pulau-labirin-map.jpg';
-import LandscapeStage from '../../src/components/LandscapeStage';
 import type { MiniGameProps } from '../../src/types';
 import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup } from '../WinPopup';
@@ -264,7 +263,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
     : PIRATE_VARIANTS[0];
 
   return (
-    <LandscapeStage>
       <div ref={stageRef} className="pulau-labirin">
         <canvas ref={canvasRef} className="pl-canvas" />
 
@@ -344,6 +342,5 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
           />
         ) : null}
       </div>
-    </LandscapeStage>
   );
 }

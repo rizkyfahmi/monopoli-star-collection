@@ -36,8 +36,8 @@ export const DEFAULT_COLOR_ORDER: readonly PlayerColor[] = ['yellow', 'blue', 'r
 export const isPlayerColor = (value: unknown): value is PlayerColor =>
   typeof value === 'string' && Object.prototype.hasOwnProperty.call(PLAYER_COLOR_PALETTE, value)
 
-/** Pilih warna hanya untuk 2 atau 3 pemain. Dengan 4 pemain semua warna terpakai. */
-export const needsColorPick = (playerCount: number): boolean => playerCount === 2 || playerCount === 3
+/** Pilih warna & sudut untuk 2, 3, maupun 4 pemain. */
+export const needsColorPick = (playerCount: number): boolean => playerCount >= 2 && playerCount <= 4
 
 /** Pilihan sah: panjang = jumlah pemain, semua warna dikenal dan tidak kembar. */
 export function isValidColorChoice(playerCount: number, chosen: unknown): chosen is PlayerColor[] {
