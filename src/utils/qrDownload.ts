@@ -94,7 +94,7 @@ function buildZip(entries: Array<{ name: string; data: Uint8Array }>): Blob {
 /** Menggambar 1 kartu QR Code PNG lengkap dengan teks judul mini game di bawahnya. */
 async function renderGameQrPng(game: MiniGame, origin: string): Promise<Uint8Array> {
   const cardW = 640
-  const cardH = 740
+  const cardH = 690
   const qrSize = 520
 
   const qrCanvas = document.createElement('canvas')
@@ -140,20 +140,13 @@ async function renderGameQrPng(game: MiniGame, origin: string): Promise<Uint8Arr
   ctx.fillStyle = '#1c0b02'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  let fontSize = 40
+  let fontSize = 42
   while (fontSize > 22) {
     ctx.font = `800 ${fontSize}px "Fredoka", "Space Grotesk", system-ui, sans-serif`
     if (ctx.measureText(game.title).width <= cardW - 72) break
     fontSize -= 2
   }
   ctx.fillText(game.title, cardW / 2, qrY + qrSize + 72)
-
-  // Keterangan jumlah pemain kecil di bawah judul
-  const minP = game.minPlayers ?? 2
-  const maxP = game.maxPlayers ?? 4
-  ctx.fillStyle = '#78350f'
-  ctx.font = '600 22px "Fredoka", system-ui, sans-serif'
-  ctx.fillText(`${minP}–${maxP} Pemain`, cardW / 2, qrY + qrSize + 118)
 
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Gagal membuat PNG'))), 'image/png')

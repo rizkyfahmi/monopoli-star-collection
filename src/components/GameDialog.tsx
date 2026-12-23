@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
-import { TriangleAlert, Users, VideoOff } from 'lucide-react'
+import { TriangleAlert, Users } from 'lucide-react'
 import popUpCard from '../assets/pop-up-card.png'
 import type { MiniGame } from '../types'
 import { playerRangeLabel, supportsPlayers } from '../utils/games'
@@ -106,12 +106,6 @@ export function GameClip({ game }: { game: MiniGame }) {
   return (
     <div className={frame}>
       <GameCover game={game} plain className="size-full object-cover object-[50%_38%]" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-2 flex justify-center px-3 sm:bottom-3">
-        <span className="font-pirate-ui inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[clamp(9.5px,1.5vw,13px)] font-semibold text-white/95 shadow-md backdrop-blur-[2px]">
-          <VideoOff className="size-3.5 shrink-0 sm:size-4" aria-hidden />
-          Klip contoh permainan belum tersedia
-        </span>
-      </div>
     </div>
   )
 }

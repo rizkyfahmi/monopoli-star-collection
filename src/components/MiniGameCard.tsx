@@ -53,14 +53,11 @@ export default function MiniGameCard({ game, players, onOpen }: Props) {
         }`}
       />
 
-      {/* Judul & Deskripsi Singkat di Perkamen Kiri Bawah */}
-      <div className="pointer-events-none absolute bottom-[5.5%] left-[6.8%] right-[41.8%] top-[71.5%] z-20 flex flex-col justify-center">
-        <h2 className="font-pirate-display truncate text-[clamp(12px,5.2cqw,18px)] leading-[1.12] tracking-tight text-[#1c0b02]">
+      {/* Judul Mini Game di Perkamen Kiri Bawah */}
+      <div className="pointer-events-none absolute bottom-[5.5%] left-[6.8%] right-[41.8%] top-[71.5%] z-20 flex items-center">
+        <h2 className="font-pirate-display truncate text-[clamp(13px,5.6cqw,19px)] leading-[1.15] tracking-tight text-[#1c0b02]">
           {game.title}
         </h2>
-        <p className="font-pirate-ui mt-0.5 line-clamp-1 text-[clamp(9.5px,3.3cqw,12px)] font-bold leading-tight text-[#2b1404]/90">
-          {game.description}
-        </p>
       </div>
 
       {/* Tombol CTA "▶ Mainkan" bergaya ilustrasi di Kanan Bawah */}
