@@ -243,7 +243,7 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
       // clientWidth/Height tidak terpengaruh rotasi stage.
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = quality.dpr(width, height);
+      const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1), Math.sqrt(8_300_000 / Math.max(1, width * height))); // HD
       if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
         canvas.width = Math.round(width * dpr);
         canvas.height = Math.round(height * dpr);
@@ -365,7 +365,3 @@ export default function LariMautGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
-
-
-
-
