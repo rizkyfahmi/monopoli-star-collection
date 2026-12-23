@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { TriangleAlert, Users } from 'lucide-react'
 import popUpCard from '../assets/pop-up-card.png'
 import type { MiniGame } from '../types'
 import { playerRangeLabel, supportsPlayers } from '../utils/games'
-import { clipsOf, coverOf, youtubeId } from '../utils/media'
 import GameCover from './GameCover'
 
 interface Props {
@@ -14,7 +13,7 @@ interface Props {
   onClose: () => void
 }
 
-const FOCUSABLE = 'a[href], button:not([disabled]), video[controls], iframe'
+const FOCUSABLE = 'a[href], button:not([disabled])'
 
 function getTitleFontSize(title: string): number {
   const len = title.trim().length
@@ -22,92 +21,6 @@ function getTitleFontSize(title: string): number {
   if (len <= 14) return 60
   if (len <= 15) return 55
   return Math.max(44, Math.round(830 / len))
-}
-
-/** Klip contoh permainan: sampai 3 klip (tab Klip 1-3) diputar berurutan, muted, lanjut otomatis. */
-export function GameClip({ game }: { game: MiniGame }) {
-  const clips = clipsOf(game)
-  const [index, setIndex] = useState(0)
-  const [failed, setFailed] = useState<number[]>([])
-  const frame = 'relative h-full w-full overflow-hidden bg-black'
-
-  const playable = clips.map((_, i) => i).filter((i) => !failed.includes(i))
-  const current = playable.includes(index) ? index : playable[0]
-  const clip = current === undefined ? undefined : clips[current]
-  const youtube = clip ? youtubeId(clip) : null
-
-  const advance = () => {
-    if (playable.length === 0) return
-    const pos = playable.indexOf(current as number)
-    setIndex(playable[(pos + 1) % playable.length])
-  }
-
-  if (clip && youtube) {
-    return (
-      <div className={frame}>
-        <iframe
-          title={`Klip contoh permainan ${game.title}`}
-          src={`https://www.youtube-nocookie.com/embed/${youtube}?rel=0&playsinline=1`}
-          allow="accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
-          className="absolute inset-0 size-full border-0"
-        />
-      </div>
-    )
-  }
-
-  if (clip) {
-    return (
-      <div className={frame}>
-        <video
-          key={clip}
-          src={clip}
-          poster={coverOf(game)}
-          aria-label={`Klip ${(current as number) + 1} contoh permainan ${game.title}`}
-          controls
-          autoPlay
-          muted
-          loop={playable.length === 1}
-          playsInline
-          preload="auto"
-          onEnded={advance}
-          onError={() => setFailed((list) => [...list, current as number])}
-          className="size-full object-contain"
-        />
-        {clips.length > 1 && (
-          <div
-            role="tablist"
-            aria-label="Klip contoh permainan"
-            className="absolute left-3 top-2.5 z-20 flex gap-1.5"
-          >
-            {clips.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                role="tab"
-                aria-selected={i === current}
-                disabled={failed.includes(i)}
-                onClick={() => setIndex(i)}
-                className={`font-pirate-ui rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow transition disabled:opacity-40 ${
-                  i === current
-                    ? 'border-[#3b1503] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] text-[#2b1404]'
-                    : 'border-amber-200/40 bg-[#1a0a02]/80 text-amber-100 hover:bg-[#3b1503]'
-                }`}
-              >
-                Klip {i + 1}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div className={frame}>
-      <GameCover game={game} plain className="size-full object-cover object-[50%_38%]" />
-    </div>
-  )
 }
 
 /**
@@ -180,9 +93,9 @@ export default function GameDialog({ game, players, onClose }: Props) {
         tabIndex={-1}
         className="@container animate-rise relative my-auto aspect-[3/2] w-[min(96dvw,calc(90dvh*1.5))] max-w-[900px] select-none outline-none drop-shadow-[0_24px_48px_rgba(2,8,22,0.78)]"
       >
-        {/* Layer 1 (Belakang): Jendela Gameplay / Klip tepat di belakang lubang transparan */}
+        {/* Layer 1 (Belakang): Sampul Gambar Mini Game tepat di belakang lubang transparan */}
         <div className="absolute left-[12.6%] right-[12.7%] top-[18.6%] z-0 h-[32.2%] overflow-hidden rounded-lg bg-ink-950">
-          <GameClip key={game.slug} game={game} />
+          <GameCover game={game} plain className="size-full object-cover object-[50%_38%]" />
         </div>
 
         {/* Layer 2 (Bingkai Utama): Aset HD pop-up-card.png */}
