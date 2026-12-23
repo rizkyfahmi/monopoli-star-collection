@@ -1,4 +1,3 @@
-import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type { EnemyType, PlayerId, Vec2 } from './types';
 
 export const VOLUME_STORAGE_KEY = 'lane-switch:volume';
@@ -150,8 +149,6 @@ export const PLAYER_BLUEPRINTS: ReadonlyArray<{
   { id: 'player-3', name: 'Pemain 3', color: '#ef4444', outline: '#fecaca', deepColor: '#b91c1c', shortName: 'P3' }, // merah
   { id: 'player-4', name: 'Pemain 4', color: '#22c55e', outline: '#bbf7d0', deepColor: '#15803d', shortName: 'P4' }, // hijau
 ];
-// Warna mengikuti pilihan pemain di halaman /atur.
-withPlayerSetup(PLAYER_BLUEPRINTS);
 
 /** Clamp utility */
 export const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));
@@ -210,6 +207,3 @@ export function createDefaultInput(): Record<PlayerId, Vec2> {
 }
 
 export { ROAD_TOP, ROAD_BOTTOM, WORLD_H } from './types';
-
-
-

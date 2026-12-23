@@ -150,4 +150,3 @@ export interface LaneSwitchUiState {
   winnerId: PlayerId | null;
   rematch: PlayerId[] | null;
 }
-

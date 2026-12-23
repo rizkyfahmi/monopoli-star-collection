@@ -1,4 +1,3 @@
-import { seatFor } from '../../src/utils/playerSetup';
 import type { CSSProperties } from 'react';
 import type { PlayerId } from './types';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
@@ -63,13 +62,10 @@ export const controlPosition = (
   { safe, cornerX, cornerY }: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
-  const seat = seatFor(playerId);
-  const left = seat ? seat.endsWith('left') : playerId === 'player-1' || playerId === 'player-3';
-  const top = seat ? seat.startsWith('top') : playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
+  const left = playerId === 'player-1' || playerId === 'player-3';
+  const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return {
     ...(left ? { left: safe.left + cornerX } : { right: safe.right + cornerX }),
     ...(top ? { top: safe.top + cornerY } : { bottom: safe.bottom + cornerY }),
   };
 };
-
-
