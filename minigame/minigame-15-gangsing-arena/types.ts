@@ -1,5 +1,5 @@
 /**
- * Domain types for Gangsing Arena (gangsing-arena) — Octagon Spinning Top Brawler.
+ * Domain types for Gangsing Arena (gangsing-arena) — Tropical Island Spinning Top Brawler.
  *
  * Simulation runs in a resolution-independent 2D coordinate space centered at (0, 0).
  */
@@ -8,43 +8,11 @@ export type PlayerId = 'player-1' | 'player-2' | 'player-3' | 'player-4';
 
 export type GamePhase = 'COUNTDOWN' | 'PLAYING' | 'PAUSED' | 'FINISHED';
 
-export type WallId =
-  | 'top'
-  | 'top-right'
-  | 'right'
-  | 'bottom-right'
-  | 'bottom'
-  | 'bottom-left'
-  | 'left'
-  | 'top-left';
-
-export type SpikeState = 'IDLE' | 'WARNING' | 'ACTIVE' | 'RETRACTING';
-
-export type ParticleKind = 'trail' | 'spark' | 'explosion' | 'shard' | 'ring' | 'confetti';
+export type ParticleKind = 'trail' | 'spark' | 'explosion' | 'shard' | 'ring' | 'confetti' | 'splash';
 
 export interface Vec2 {
   x: number;
   y: number;
-}
-
-export interface OctagonWall {
-  id: WallId;
-  ax: number;
-  ay: number;
-  bx: number;
-  by: number;
-  /** Unit normal pointing INWARD toward arena center (0, 0). */
-  nx: number;
-  ny: number;
-  length: number;
-  isDiagonal: boolean;
-  /** Color theme for diagonal player bumper walls, or null for metallic cardinal walls. */
-  accentColor: string | null;
-  deepColor: string | null;
-  spikeCount: number;
-  spikeState: SpikeState;
-  /** 0 = fully retracted, ~0.25 = warning peek, 1 = full deadly extension. */
-  spikeExtension: number;
 }
 
 export interface GangsingTop {
@@ -61,21 +29,24 @@ export interface GangsingTop {
   vx: number;
   vy: number;
   radius: number;
-  hp: number;
-  maxHp: number;
+  /** Kekuatan putaran gangsing (0..100%). Berkurang saat menyentuh air. */
+  spinPower: number;
+  maxSpinPower: number;
+  /** True saat gangsing sedang menyentuh/berada di air laut luar pulau. */
+  inWater: boolean;
   alive: boolean;
   /** Continuous high-speed blade rotation angle in radians. */
   spinAngle: number;
   /** Angular velocity in rad/s. */
   spinSpeed: number;
-  /** Phase accumulator for low-HP wobble precession when hp <= 2. */
+  /** Phase accumulator for low-spin wobble precession when spinPower <= 30. */
   wobblePhase: number;
-  /** Remaining invulnerability seconds after taking spike damage. */
-  invulnTimer: number;
   /** Brief white flash timer on hit/clash. */
   hitFlash: number;
   /** Timer controlling trail particle emission cadence. */
   trailTimer: number;
+  /** Timer controlling water splash particle emission cadence. */
+  splashTimer: number;
   eliminatedOrder: number;
   knockouts: number;
   lastClashedBy: PlayerId | null;
@@ -104,10 +75,10 @@ export interface PlayerHudInfo {
   color: string;
   deepColor: string;
   lightColor: string;
-  hp: number;
-  maxHp: number;
+  spinPower: number;
+  maxSpinPower: number;
+  inWater: boolean;
   alive: boolean;
-  invulnerable: boolean;
 }
 
 export interface GangsingStanding {
@@ -117,8 +88,8 @@ export interface GangsingStanding {
   shortName: string;
   color: string;
   lightColor: string;
-  hp: number;
-  maxHp: number;
+  spinPower: number;
+  maxSpinPower: number;
   knockouts: number;
   isWinner: boolean;
 }
@@ -128,7 +99,6 @@ export interface GangsingArenaUiState {
   countdown: number;
   goFlash: number;
   elapsed: number;
-  diagonalSpikesUnlocked: boolean;
   players: PlayerHudInfo[];
   winnerId: PlayerId | null;
   rematch: string[] | null;
@@ -140,9 +110,7 @@ export type GameEvent =
   | { type: 'go' }
   | { type: 'clash'; intensity: number }
   | { type: 'wall-bounce' }
-  | { type: 'spike-warning' }
-  | { type: 'spike-extend' }
-  | { type: 'spike-hit'; playerId: PlayerId; hpLeft: number }
+  | { type: 'water-splash'; playerId: PlayerId }
   | { type: 'eliminate'; playerId: PlayerId }
   | { type: 'rematch'; names: string[] }
   | { type: 'finish'; winnerId: PlayerId };
@@ -160,8 +128,8 @@ export interface GameState {
   goFlash: number;
   elapsed: number;
   screenShake: number;
-  diagonalSpikesUnlocked: boolean;
-  walls: OctagonWall[];
+  islandRadius: number;
+  centerObstacleRadius: number;
   players: GangsingTop[];
   particles: Particle[];
   winnerId: PlayerId | null;
@@ -176,4 +144,3 @@ export interface ArenaViewport {
   width: number;
   height: number;
 }
-

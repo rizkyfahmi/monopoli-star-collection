@@ -1,9 +1,9 @@
 import {
-  Heart,
   Menu as MenuIcon,
   Pause,
   Play,
   RotateCcw,
+  RotateCw,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -331,14 +331,8 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         case 'wall-bounce':
           audio.playWallBounce();
           break;
-        case 'spike-warning':
+        case 'water-splash':
           audio.playSpikeWarning();
-          break;
-        case 'spike-extend':
-          audio.playSpikeExtend();
-          break;
-        case 'spike-hit':
-          audio.playSpikeHit();
           break;
         case 'eliminate':
           audio.playEliminate();
@@ -419,7 +413,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
       const phase = engine.state.phase;
       const hasImportantEvent = events.some(
         (e) =>
-          e.type === 'spike-hit' ||
+          e.type === 'water-splash' ||
           e.type === 'eliminate' ||
           e.type === 'rematch' ||
           e.type === 'finish',
@@ -500,7 +494,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
   return (
     <main
       ref={mainRef}
-      className="gangsing-arena fixed inset-0 z-50 select-none overflow-hidden bg-[#040710] text-slate-50"
+      className="gangsing-arena fixed inset-0 z-50 select-none overflow-hidden bg-[#0c4a6e] text-slate-50"
       onPointerDownCapture={unlockAudio}
       onContextMenu={(event) => event.preventDefault()}
     >
@@ -563,85 +557,54 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         </div>
       </div>
 
-      {/* 4 Sci-Fi Trapezoidal Circuit HUD Heart Panels (Yellow TL, Blue TR, Red BL, Green BR) */}
+      {/* 4 Panel Kekuatan Putaran 100% di 4 Sudut */}
       {ui.players.map((player: PlayerHudInfo) => {
         const corner = getPlayerCorner(player.id);
-        const isTop = corner === 'top-left' || corner === 'top-right';
+        const pct = Math.round(clamp((player.spinPower / player.maxSpinPower) * 100, 0, 100));
         const dimmed = !player.alive || ui.phase === 'FINISHED';
 
         return (
           <div
             key={player.id}
             className={[
-              'pointer-events-none absolute z-20 flex items-center justify-center px-4 py-1.5 transition-opacity sm:px-6 sm:py-2',
-              dimmed && player.hp <= 0 ? 'opacity-35' : 'opacity-100',
+              'pointer-events-none absolute z-20 flex items-center gap-2 rounded-full border-2 bg-slate-950/80 px-3 py-1.5 shadow-lg backdrop-blur-sm transition-opacity sm:px-3.5 sm:py-1.5',
+              dimmed && pct <= 0 ? 'opacity-35' : 'opacity-100',
             ].join(' ')}
-            style={heartPanelPosition(corner, layout.safe)}
-            aria-label={`${player.name}: ${player.hp} nyawa`}
+            style={{
+              ...heartPanelPosition(corner, layout.safe),
+              borderColor: player.inWater ? '#38BDF8' : player.color,
+              boxShadow: player.inWater
+                ? '0 0 14px rgba(56, 189, 248, 0.75)'
+                : `0 4px 12px rgba(0, 0, 0, 0.35), 0 0 8px ${player.color}55`,
+            }}
+            aria-label={`${player.name}: kekuatan putaran ${pct}%`}
           >
-            {/* Glowing Sci-Fi Trapezoid & Circuit Trace Frame */}
-            <svg
-              viewBox="0 0 220 44"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-              style={{ filter: `drop-shadow(0 0 6px ${player.color}88)` }}
-              aria-hidden="true"
-            >
-              {isTop ? (
-                <>
-                  <polygon
-                    points="14,0 206,0 184,38 36,38"
-                    fill="rgba(7, 13, 26, 0.78)"
-                    stroke={player.color}
-                    strokeWidth="2"
-                  />
-                  <polyline
-                    points="0,4 14,4 36,41 184,41 206,4 220,4"
-                    fill="none"
-                    stroke={player.lightColor}
-                    strokeOpacity="0.55"
-                    strokeWidth="1"
-                  />
-                </>
-              ) : (
-                <>
-                  <polygon
-                    points="36,6 184,6 206,44 14,44"
-                    fill="rgba(7, 13, 26, 0.78)"
-                    stroke={player.color}
-                    strokeWidth="2"
-                  />
-                  <polyline
-                    points="0,40 14,40 36,3 184,3 206,40 220,40"
-                    fill="none"
-                    stroke={player.lightColor}
-                    strokeOpacity="0.55"
-                    strokeWidth="1"
-                  />
-                </>
-              )}
-            </svg>
-
-            {/* 5 Upright Glowing Hearts */}
-            <div className="relative z-10 flex items-center gap-1 sm:gap-1.5">
-              {Array.from({ length: player.maxHp }, (_, idx) => {
-                const filled = idx < player.hp;
-                return (
-                  <Heart
-                    key={idx}
-                    size={16}
-                    strokeWidth={2.2}
-                    className="sm:size-[18px]"
-                    style={{
-                      color: filled ? player.lightColor : player.color,
-                      fill: filled ? player.color : 'transparent',
-                      filter: filled ? `drop-shadow(0 0 6px ${player.color})` : 'none',
-                      opacity: filled ? 1 : 0.35,
-                    }}
-                  />
-                );
-              })}
+            <RotateCw
+              size={15}
+              strokeWidth={2.6}
+              className={player.alive ? 'animate-spin' : ''}
+              style={{
+                color: player.inWater ? '#7DD3FC' : player.lightColor,
+                animationDuration: `${Math.max(0.45, 2.2 - (pct / 100) * 1.6)}s`,
+              }}
+            />
+            <div className="h-2.5 w-20 overflow-hidden rounded-full bg-white/15 sm:w-24">
+              <div
+                className="h-full rounded-full transition-[width] duration-75"
+                style={{
+                  width: `${pct}%`,
+                  background: player.inWater
+                    ? 'linear-gradient(90deg, #38BDF8, #BAE6FD)'
+                    : `linear-gradient(90deg, ${player.deepColor}, ${player.color}, ${player.lightColor})`,
+                }}
+              />
             </div>
+            <span
+              className="min-w-[3.1ch] text-right text-xs font-black tabular-nums sm:text-sm"
+              style={{ color: player.inWater ? '#BAE6FD' : '#FFFFFF' }}
+            >
+              {pct}%
+            </span>
           </div>
         );
       })}

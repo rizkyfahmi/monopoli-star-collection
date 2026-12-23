@@ -1,9 +1,8 @@
-import { OCTAGON_VERTICES, OCT_HALF_H, OCT_HALF_W, SPIKE_LENGTH } from './engine';
+import { CENTER_OBSTACLE_RADIUS, ISLAND_RADIUS } from './engine';
 import type {
   ArenaViewport,
   GameState,
   GangsingTop,
-  OctagonWall,
   Particle,
   PlayerId,
   Vec2,
@@ -21,8 +20,8 @@ export interface GangsingArenaRenderOptions {
 }
 
 const TAU = Math.PI * 2;
-const WORLD_SPAN_X = (OCT_HALF_W + 1.55) * 2;
-const WORLD_SPAN_Y = (OCT_HALF_H + 1.25) * 2;
+const WORLD_SPAN_X = 14.4;
+const WORLD_SPAN_Y = 12.2;
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -32,36 +31,283 @@ const hash = (seed: number): number => {
   return v - Math.floor(v);
 };
 
-interface StarSpec {
-  nx: number;
-  ny: number;
-  r: number;
-  alpha: number;
-  flare: boolean;
-  phase: number;
-}
+/** Bentuk kontur pantai pulau pasir yang sedikit organik mengelilingi ISLAND_RADIUS. */
+const islandEdgeRadius = (angle: number): number =>
+  ISLAND_RADIUS +
+  Math.sin(angle * 3 + 0.6) * 0.08 +
+  Math.cos(angle * 5 - 1.2) * 0.055 +
+  Math.sin(angle * 8 + 2.1) * 0.03;
 
-const STARFIELD: readonly StarSpec[] = Array.from({ length: 165 }, (_, i) => ({
-  nx: hash(i * 17 + 5),
-  ny: hash(i * 31 + 11),
-  r: 0.5 + hash(i * 43 + 7) * 1.35,
-  alpha: 0.25 + hash(i * 59 + 13) * 0.75,
-  flare: i % 27 === 0,
-  phase: hash(i * 71 + 19) * TAU,
-}));
+const traceIslandPath = (
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  s: number,
+  radialOffset = 0,
+): void => {
+  const steps = 96;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i += 1) {
+    const a = (i / steps) * TAU;
+    const r = (islandEdgeRadius(a) + radialOffset) * s;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+};
 
-const TURBINE_SPOTS: ReadonlyArray<{
-  x: number;
-  y: number;
-  glow: string;
-  outX: number;
-  outY: number;
-}> = [
-  { x: -5.32, y: -3.68, glow: '#38BDF8', outX: -0.75, outY: -0.66 },
-  { x: 5.32, y: -3.68, glow: '#38BDF8', outX: 0.75, outY: -0.66 },
-  { x: 5.32, y: 3.68, glow: '#34D399', outX: 0.75, outY: 0.66 },
-  { x: -5.32, y: 3.68, glow: '#38BDF8', outX: -0.75, outY: 0.66 },
-];
+const drawRock = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  seed: number,
+  submerged = false,
+): void => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(hash(seed * 3.1) * TAU);
+
+  // Bayangan batu
+  if (!submerged) {
+    ctx.fillStyle = 'rgba(42, 30, 18, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(rx * 0.18, ry * 0.24, rx * 1.05, ry * 0.92, 0, 0, TAU);
+    ctx.fill();
+  }
+
+  const pts = 8;
+  ctx.beginPath();
+  for (let i = 0; i < pts; i += 1) {
+    const a = (i / pts) * TAU;
+    const k = 0.78 + hash(seed + i * 7.3) * 0.36;
+    const px = Math.cos(a) * rx * k;
+    const py = Math.sin(a) * ry * k;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(-rx, -ry, rx, ry);
+  if (submerged) {
+    grad.addColorStop(0, 'rgba(32, 92, 108, 0.55)');
+    grad.addColorStop(0.55, 'rgba(18, 66, 86, 0.5)');
+    grad.addColorStop(1, 'rgba(10, 42, 62, 0.45)');
+  } else {
+    grad.addColorStop(0, '#cfc8bc');
+    grad.addColorStop(0.45, '#8c887f');
+    grad.addColorStop(1, '#4b4944');
+  }
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  if (!submerged) {
+    ctx.strokeStyle = 'rgba(38, 34, 28, 0.65)';
+    ctx.lineWidth = Math.max(1, rx * 0.08);
+    ctx.stroke();
+
+    // Faset terang sinar matahari di sisi atas-kiri
+    ctx.fillStyle = 'rgba(255, 250, 240, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-rx * 0.22, -ry * 0.22, rx * 0.42, ry * 0.26, -0.4, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+};
+
+const drawBush = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  seed: number,
+): void => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = 'rgba(28, 34, 16, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(r * 0.16, r * 0.22, r * 1.05, r * 0.9, 0, 0, TAU);
+  ctx.fill();
+
+  const tufts = 7;
+  for (let i = 0; i < tufts; i += 1) {
+    const a = (i / tufts) * TAU + hash(seed + i) * 0.4;
+    const dist = i === 0 ? 0 : r * (0.35 + hash(seed + i * 5) * 0.35);
+    const lx = Math.cos(a) * dist;
+    const ly = Math.sin(a) * dist;
+    const lr = r * (0.42 + hash(seed + i * 9) * 0.25);
+
+    const g = ctx.createRadialGradient(lx - lr * 0.25, ly - lr * 0.25, lr * 0.1, lx, ly, lr);
+    g.addColorStop(0, i % 2 === 0 ? '#9be043' : '#7ac936');
+    g.addColorStop(0.65, '#3e8e26');
+    g.addColorStop(1, '#1e5415');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(lx, ly, lr, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+};
+
+const drawPalmCanopy = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  time: number,
+  seed: number,
+  shadowOnly = false,
+): void => {
+  ctx.save();
+  ctx.translate(x, y);
+  const fronds = 9;
+  const sway = Math.sin(time * 1.45 + seed) * 0.055;
+
+  for (let i = 0; i < fronds; i += 1) {
+    const a = (i / fronds) * TAU + seed + sway * (i % 2 === 0 ? 1 : -0.7);
+    const len = radius * (0.86 + hash(seed + i * 11) * 0.24);
+    const w = len * 0.22;
+
+    ctx.save();
+    ctx.rotate(a);
+
+    if (shadowOnly) {
+      ctx.fillStyle = 'rgba(42, 34, 22, 0.24)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.45, -w, len, 0);
+      ctx.quadraticCurveTo(len * 0.45, w, 0, 0);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    // Daun pelepah kelapa berlapis
+    const leafGrad = ctx.createLinearGradient(0, -w, len, w);
+    leafGrad.addColorStop(0, '#2a6b1b');
+    leafGrad.addColorStop(0.45, i % 2 === 0 ? '#5bb82e' : '#4ba626');
+    leafGrad.addColorStop(0.85, '#8ad943');
+    leafGrad.addColorStop(1, '#3d7d1e');
+    ctx.fillStyle = leafGrad;
+    ctx.strokeStyle = 'rgba(20, 48, 12, 0.55)';
+    ctx.lineWidth = Math.max(0.8, radius * 0.02);
+
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(len * 0.42, -w * 1.05, len, 0);
+    ctx.quadraticCurveTo(len * 0.42, w * 1.05, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Tulang daun tengah terang
+    ctx.strokeStyle = 'rgba(212, 245, 130, 0.65)';
+    ctx.lineWidth = Math.max(1, radius * 0.028);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(len * 0.88, 0);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  if (!shadowOnly) {
+    // Buah kelapa kecil di pusat mahkota
+    for (let c = 0; c < 3; c += 1) {
+      const ca = (c / 3) * TAU + seed;
+      ctx.fillStyle = '#5c3a1e';
+      ctx.strokeStyle = '#2e1a0b';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ca) * radius * 0.12, Math.sin(ca) * radius * 0.12, radius * 0.09, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+};
+
+const drawShipwreck = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+): void => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(0.56);
+
+  const L = scale * 2.35;
+  const W = scale * 0.72;
+
+  // Buih ombak di sekitar bangkai kapal
+  ctx.strokeStyle = 'rgba(224, 250, 255, 0.45)';
+  ctx.lineWidth = Math.max(1.5, scale * 0.06);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, L * 0.6, W * 0.75, 0, 0, TAU);
+  ctx.stroke();
+
+  // Bayangan lambung di dalam air
+  ctx.fillStyle = 'rgba(6, 36, 54, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(scale * 0.1, scale * 0.14, L * 0.54, W * 0.58, 0, 0, TAU);
+  ctx.fill();
+
+  // Lambung kayu tua
+  const hullGrad = ctx.createLinearGradient(-L * 0.5, -W * 0.5, L * 0.5, W * 0.5);
+  hullGrad.addColorStop(0, '#4e311c');
+  hullGrad.addColorStop(0.5, '#7c5333');
+  hullGrad.addColorStop(1, '#3b2413');
+  ctx.fillStyle = hullGrad;
+  ctx.strokeStyle = '#24140a';
+  ctx.lineWidth = Math.max(1.2, scale * 0.04);
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.5, -W * 0.42);
+  ctx.lineTo(L * 0.2, -W * 0.48);
+  ctx.quadraticCurveTo(L * 0.52, -W * 0.3, L * 0.56, 0);
+  ctx.quadraticCurveTo(L * 0.52, W * 0.3, L * 0.2, W * 0.48);
+  ctx.lineTo(-L * 0.5, W * 0.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Dek bagian dalam & rusuk kayu
+  ctx.fillStyle = '#382213';
+  ctx.beginPath();
+  ctx.ellipse(-L * 0.04, 0, L * 0.38, W * 0.32, 0, 0, TAU);
+  ctx.fill();
+
+  ctx.strokeStyle = '#9a6e48';
+  ctx.lineWidth = Math.max(1, scale * 0.035);
+  for (let i = -3; i <= 3; i += 1) {
+    const rx = i * L * 0.1;
+    ctx.beginPath();
+    ctx.moveTo(rx, -W * 0.36);
+    ctx.lineTo(rx, W * 0.36);
+    ctx.stroke();
+  }
+
+  // Tiang haluan (bowsprit) & sisa layar sobek
+  ctx.strokeStyle = '#6c4728';
+  ctx.lineWidth = Math.max(2, scale * 0.06);
+  ctx.beginPath();
+  ctx.moveTo(L * 0.42, 0);
+  ctx.lineTo(L * 0.86, 0);
+  ctx.stroke();
+
+  ctx.fillStyle = 'rgba(235, 228, 212, 0.78)';
+  ctx.beginPath();
+  ctx.moveTo(L * 0.2, -W * 0.32);
+  ctx.quadraticCurveTo(L * 0.38, -W * 0.05, L * 0.48, W * 0.22);
+  ctx.lineTo(L * 0.16, W * 0.18);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+};
 
 export class GangsingArenaRenderer {
   private staticCanvas: HTMLCanvasElement | null = null;
@@ -99,38 +345,32 @@ export class GangsingArenaRenderer {
       ctx.drawImage(this.staticCanvas, 0, 0, width, height);
     }
 
-    // Subtle twinkling flare stars in outer space
-    this.drawSpaceFlareStars(ctx, vp, time, reducedMotion);
-
     ctx.save();
     if (state.screenShake > 0 && !reducedMotion) {
       const mag = state.screenShake * vp.scale * 0.18;
       ctx.translate(Math.sin(time * 68) * mag, Math.cos(time * 59) * mag);
     }
 
-    // 1. Drifting Exhaust Steam/Smoke Wisps & Rotating Industrial Corner Fans
-    this.drawCornerSteamAndFanBlades(ctx, vp, time, reducedMotion);
+    // 1. Ombak pantai berbusa & riak laut dinamis di sekitar pulau
+    this.drawAnimatedOceanFoam(ctx, vp, time, reducedMotion);
 
-    // 2. Colored Neon Floor Light Spill from the 4 Diagonal Plasma Tubes
-    this.drawDiagonalNeonFloorSpill(ctx, state.walls, vp, time, reducedMotion);
+    // 2. Bayangan lembut pohon kelapa tengah di atas pasir (di bawah gangsing)
+    this.drawCenterPalmShadows(ctx, vp, time, reducedMotion);
 
-    // 3. Dynamic 3D Brushed-Steel Spikes & Warning Hazard Glow
-    this.drawWallSpikes(ctx, state.walls, vp, time, reducedMotion);
-
-    // 4. Heavy Industrial Steel Girders, Hazard Stripes & Blazing Neon Plasma Tubes
-    this.drawIndustrialWallsAndPlasmaTubes(ctx, state.walls, vp, time, reducedMotion);
-
-    // 5. Sweeping Curved Glowing Ribbon Trails & Background Spark Motes
+    // 3. Jejak lintasan & partikel latar belakang
     this.updateAndDrawRibbonTrails(ctx, state, vp, reducedMotion);
     this.drawParticlesLayer(ctx, state.particles, vp, true);
 
-    // 6. Hyper-Detailed 3D Metallic Beyblade Gangsing
+    // 4. Gangsing metalik 3D realistis
     for (const top of state.players) {
       if (!top.alive) continue;
       this.drawRealisticMetallicGangsing(ctx, top, vp, time, reducedMotion);
     }
 
-    // 7. High-Velocity Fiery Clash Sparks, Blade Shards & Explosions
+    // 5. Pangkal batu, batang, dan kanopi 2 pohon kelapa tropis di tengah pulau
+    this.drawCenterPalmTrees(ctx, vp, time, reducedMotion);
+
+    // 6. Partikel percikan api benturan, cipratan air, & konfeti
     this.drawParticlesLayer(ctx, state.particles, vp, false);
 
     ctx.restore();
@@ -158,1008 +398,275 @@ export class GangsingArenaRenderer {
   }
 
   private renderStaticScene(ctx: CanvasRenderingContext2D, vp: ArenaViewport): void {
-    const { width, height, centerX, centerY, scale: s } = vp;
+    const { centerX: cx, centerY: cy, scale: s, width, height } = vp;
 
-    // 1. Deep Cosmic Void & Diagonal Dusty Milky Way Nebula
-    const spaceGrad = ctx.createRadialGradient(
-      centerX,
-      centerY,
-      Math.min(width, height) * 0.1,
-      centerX,
-      centerY,
-      Math.max(width, height) * 0.85,
-    );
-    spaceGrad.addColorStop(0, '#0D172A');
-    spaceGrad.addColorStop(0.55, '#070C18');
-    spaceGrad.addColorStop(1, '#03050B');
-    ctx.fillStyle = spaceGrad;
+    // 1. Lautan Tropis (Biru dalam di tepi -> Pirus jernih di sekitar pulau)
+    const oceanGrad = ctx.createRadialGradient(cx, cy, ISLAND_RADIUS * s * 0.88, cx, cy, Math.max(width, height) * 0.72);
+    oceanGrad.addColorStop(0, '#5eead4');
+    oceanGrad.addColorStop(0.18, '#22c1d6');
+    oceanGrad.addColorStop(0.42, '#0891b2');
+    oceanGrad.addColorStop(0.74, '#0369a1');
+    oceanGrad.addColorStop(1, '#0c4a6e');
+    ctx.fillStyle = oceanGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Diagonal Milky Way dust clouds running bottom-left to top-right
+    // 2. Tekstur gelombang & kilau air halus di lautan
     ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.rotate(-0.46);
-    const nebulaGrad = ctx.createLinearGradient(0, -height * 0.28, 0, height * 0.28);
-    nebulaGrad.addColorStop(0, 'rgba(30, 58, 95, 0)');
-    nebulaGrad.addColorStop(0.35, 'rgba(56, 98, 148, 0.14)');
-    nebulaGrad.addColorStop(0.5, 'rgba(125, 168, 212, 0.2)');
-    nebulaGrad.addColorStop(0.65, 'rgba(45, 82, 128, 0.13)');
-    nebulaGrad.addColorStop(1, 'rgba(30, 58, 95, 0)');
-    ctx.fillStyle = nebulaGrad;
-    ctx.fillRect(-width, -height * 0.28, width * 2, height * 0.56);
-
-    for (let c = 0; c < 24; c += 1) {
-      const cx = (hash(c * 19 + 3) - 0.5) * width * 1.25;
-      const cy = (hash(c * 29 + 7) - 0.5) * height * 0.34;
-      const cr = (0.9 + hash(c * 41 + 11) * 2.2) * s;
-      const puff = ctx.createRadialGradient(cx, cy, 0, cx, cy, cr);
-      puff.addColorStop(0, 'rgba(148, 185, 225, 0.09)');
-      puff.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = puff;
+    for (let i = 0; i < 160; i += 1) {
+      const wx = hash(i * 19.3 + 2) * width;
+      const wy = hash(i * 31.7 + 5) * height;
+      const wl = (14 + hash(i * 43.1) * 32) * (s / 70);
+      ctx.strokeStyle = i % 3 === 0 ? 'rgba(207, 250, 254, 0.16)' : 'rgba(6, 54, 84, 0.14)';
+      ctx.lineWidth = Math.max(1, s * 0.025);
       ctx.beginPath();
-      ctx.ellipse(cx, cy, cr * 1.5, cr * 0.75, 0.15, 0, TAU);
+      ctx.moveTo(wx, wy);
+      ctx.quadraticCurveTo(wx + wl * 0.5, wy - wl * 0.18, wx + wl, wy);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 3. Batu karang bawah laut (terlihat samar di air pirus jernih)
+    for (let i = 0; i < 22; i += 1) {
+      const a = (i / 22) * TAU + hash(i * 9.7) * 0.25;
+      const dist = (ISLAND_RADIUS + 0.75 + hash(i * 13.3) * 2.5) * s;
+      const rx = (0.28 + hash(i * 5.9) * 0.36) * s;
+      const ry = rx * (0.68 + hash(i * 11.1) * 0.3);
+      drawRock(ctx, cx + Math.cos(a) * dist, cy + Math.sin(a) * dist, rx, ry, i * 17 + 3, true);
+    }
+
+    // 4. Pulau-pulau kecil berbatu di sudut lautan (seperti gambar referensi)
+    const cornerIslets = [
+      { x: cx - 7.9 * s, y: cy - 5.3 * s, r: 2.1 * s, palm: true },
+      { x: cx + 8.0 * s, y: cy - 5.2 * s, r: 2.2 * s, palm: true },
+      { x: cx + 7.8 * s, y: cy + 5.4 * s, r: 2.0 * s, palm: true },
+    ];
+    for (let idx = 0; idx < cornerIslets.length; idx += 1) {
+      const isl = cornerIslets[idx];
+      // Halo air dangkal di sekitar pulau sudut
+      const shallow = ctx.createRadialGradient(isl.x, isl.y, isl.r * 0.7, isl.x, isl.y, isl.r * 1.65);
+      shallow.addColorStop(0, 'rgba(94, 234, 212, 0.55)');
+      shallow.addColorStop(1, 'rgba(94, 234, 212, 0)');
+      ctx.fillStyle = shallow;
+      ctx.beginPath();
+      ctx.arc(isl.x, isl.y, isl.r * 1.65, 0, TAU);
+      ctx.fill();
+
+      // Pasir pulau sudut
+      ctx.fillStyle = '#ebd0a2';
+      ctx.beginPath();
+      ctx.arc(isl.x, isl.y, isl.r, 0, TAU);
+      ctx.fill();
+
+      // Bebatuan & semak tropis di pulau sudut
+      for (let b = 0; b < 5; b += 1) {
+        const ba = (b / 5) * TAU + idx;
+        drawRock(
+          ctx,
+          isl.x + Math.cos(ba) * isl.r * 0.72,
+          isl.y + Math.sin(ba) * isl.r * 0.72,
+          s * 0.36,
+          s * 0.28,
+          idx * 40 + b * 7,
+        );
+      }
+      drawBush(ctx, isl.x, isl.y, isl.r * 0.62, idx * 23 + 9);
+      if (isl.palm) {
+        drawPalmCanopy(ctx, isl.x, isl.y, s * 1.05, 0, idx * 1.9 + 0.4);
+      }
+    }
+
+    // 5. Bangkai kapal bajak laut kayu di laut kiri-bawah (seperti referensi)
+    drawShipwreck(ctx, cx - 6.95 * s, cy + 4.05 * s, s * 1.1);
+    drawRock(ctx, cx - 7.2 * s, cy + 5.15 * s, s * 0.44, s * 0.34, 912);
+
+    // 6. Ring air dangkal & tepian pasir basah Pulau Utama
+    const lagoonGrad = ctx.createRadialGradient(cx, cy, (ISLAND_RADIUS - 0.1) * s, cx, cy, (ISLAND_RADIUS + 1.25) * s);
+    lagoonGrad.addColorStop(0, 'rgba(204, 251, 241, 0.72)');
+    lagoonGrad.addColorStop(0.45, 'rgba(45, 212, 191, 0.35)');
+    lagoonGrad.addColorStop(1, 'rgba(45, 212, 191, 0)');
+    ctx.fillStyle = lagoonGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, (ISLAND_RADIUS + 1.25) * s, 0, TAU);
+    ctx.fill();
+
+    // Pasir basah luar
+    traceIslandPath(ctx, cx, cy, s, 0.1);
+    ctx.fillStyle = '#c8a36c';
+    ctx.fill();
+
+    // Pasir pantai utama hangat keemasan
+    traceIslandPath(ctx, cx, cy, s, -0.02);
+    const sandGrad = ctx.createRadialGradient(cx - s * 0.9, cy - s * 0.8, s * 0.4, cx, cy, ISLAND_RADIUS * s);
+    sandGrad.addColorStop(0, '#faebd0');
+    sandGrad.addColorStop(0.55, '#f0d3a5');
+    sandGrad.addColorStop(0.88, '#dfb982');
+    sandGrad.addColorStop(1, '#c99f65');
+    ctx.fillStyle = sandGrad;
+    ctx.fill();
+
+    // Tekstur butiran pasir & gelombang pasir halus
+    ctx.save();
+    traceIslandPath(ctx, cx, cy, s, -0.06);
+    ctx.clip();
+    for (let i = 0; i < 420; i += 1) {
+      const a = hash(i * 17.7) * TAU;
+      const dist = Math.sqrt(hash(i * 29.3)) * (ISLAND_RADIUS - 0.15) * s;
+      const sx = cx + Math.cos(a) * dist;
+      const sy = cy + Math.sin(a) * dist;
+      const sr = (0.025 + hash(i * 41.1) * 0.045) * s;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 252, 240, 0.32)' : 'rgba(154, 114, 62, 0.18)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
 
-    // Crisp pinpoint background stars
-    for (const st of STARFIELD) {
-      if (st.flare) continue;
-      ctx.fillStyle = `rgba(226, 236, 255, ${st.alpha * 0.75})`;
-      ctx.beginPath();
-      ctx.arc(st.nx * width, st.ny * height, st.r, 0, TAU);
-      ctx.fill();
+    // 7. Dekorasi batu pantai, semak kecil, & kayu apung di tepian pasir
+    const rimDecor = [
+      { a: -2.45, dist: ISLAND_RADIUS - 0.26, kind: 'rock', r: 0.36 },
+      { a: -2.28, dist: ISLAND_RADIUS - 0.44, kind: 'bush', r: 0.34 },
+      { a: -0.78, dist: ISLAND_RADIUS - 0.28, kind: 'rock', r: 0.44 },
+      { a: -0.98, dist: ISLAND_RADIUS - 0.46, kind: 'bush', r: 0.4 },
+      { a: -0.22, dist: ISLAND_RADIUS - 0.38, kind: 'bush', r: 0.36 },
+      { a: 0.65, dist: ISLAND_RADIUS - 0.28, kind: 'rock', r: 0.4 },
+      { a: 0.82, dist: ISLAND_RADIUS - 0.48, kind: 'bush', r: 0.36 },
+      { a: 2.38, dist: ISLAND_RADIUS - 0.28, kind: 'rock', r: 0.46 },
+      { a: 2.15, dist: ISLAND_RADIUS - 0.26, kind: 'rock', r: 0.32 },
+      { a: 2.52, dist: ISLAND_RADIUS - 0.48, kind: 'bush', r: 0.4 },
+      { a: 2.95, dist: ISLAND_RADIUS - 0.26, kind: 'rock', r: 0.34 },
+    ] as const;
+
+    for (let i = 0; i < rimDecor.length; i += 1) {
+      const d = rimDecor[i];
+      const dx = cx + Math.cos(d.a) * d.dist * s;
+      const dy = cy + Math.sin(d.a) * d.dist * s;
+      if (d.kind === 'rock') {
+        drawRock(ctx, dx, dy, d.r * s, d.r * 0.78 * s, 300 + i * 19);
+      } else {
+        drawBush(ctx, dx, dy, d.r * s, 500 + i * 23);
+      }
     }
 
-    // 2. Curved Steel Conduit Pipes & 4 Corner Turbine Fan Shrouds
-    this.drawStaticTurbineHousings(ctx, vp);
-
-    // 3. Brushed Dark-Steel Octagon Stadium Floor, Seams, Spiral Grooves & Crown Medallion
-    this.drawStaticMetallicFloorAndMedallion(ctx, vp);
-  }
-
-  private drawStaticTurbineHousings(ctx: CanvasRenderingContext2D, vp: ArenaViewport): void {
-    const { centerX, centerY, scale: s } = vp;
-
-    for (const pod of TURBINE_SPOTS) {
-      const px = centerX + pod.x * s;
-      const py = centerY + pod.y * s;
-      const r = s * 1.08;
-      const sx = pod.x < 0 ? -1 : 1;
-      const sy = pod.y < 0 ? -1 : 1;
-
+    // Batang kayu apung kecil di tepi pantai
+    for (const [a, dist, rot] of [[-2.7, ISLAND_RADIUS - 0.52, -0.3], [1.85, ISLAND_RADIUS - 0.44, 0.7]] as const) {
       ctx.save();
-
-      // Heavy curved ribbed steel pipes linking fan housing to octagon frame joints
-      ctx.strokeStyle = '#1E2530';
-      ctx.lineWidth = s * 0.34;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(px - sx * r * 0.82, py + sy * r * 0.3);
-      ctx.quadraticCurveTo(
-        px - sx * r * 0.95,
-        py + sy * r * 1.15,
-        centerX + sx * 6.2 * s,
-        centerY + sy * 1.85 * s,
-      );
-      ctx.moveTo(px + sx * r * 0.3, py - sy * r * 0.82);
-      ctx.quadraticCurveTo(
-        px + sx * r * 1.15,
-        py - sy * r * 0.95,
-        centerX + sx * 2.95 * s,
-        centerY + sy * 4.55 * s,
-      );
-      ctx.stroke();
-
-      ctx.strokeStyle = '#525E70';
-      ctx.lineWidth = s * 0.2;
-      ctx.stroke();
-
-      ctx.strokeStyle = '#8996A8';
-      ctx.lineWidth = s * 0.06;
-      ctx.stroke();
-
-      // Outer cast-steel circular fan housing
-      ctx.translate(px, py);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
-      ctx.beginPath();
-      ctx.arc(s * 0.08, s * 0.12, r * 1.05, 0, TAU);
-      ctx.fill();
-
-      const shroudGrad = ctx.createLinearGradient(-r, -r, r, r);
-      shroudGrad.addColorStop(0, '#788496');
-      shroudGrad.addColorStop(0.45, '#434D5C');
-      shroudGrad.addColorStop(1, '#1C222B');
-      ctx.fillStyle = shroudGrad;
-      ctx.strokeStyle = '#0F141C';
-      ctx.lineWidth = Math.max(1.5, s * 0.05);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, TAU);
-      ctx.fill();
-      ctx.stroke();
-
-      // Deep dark turbine well + colored internal reactor glow
-      const wellGrad = ctx.createRadialGradient(0, 0, r * 0.1, 0, 0, r * 0.82);
-      wellGrad.addColorStop(0, `${pod.glow}66`);
-      wellGrad.addColorStop(0.65, '#0F1B2D');
-      wellGrad.addColorStop(1, '#060A12');
-      ctx.fillStyle = wellGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.8, 0, TAU);
-      ctx.fill();
-
-      // 8 Perimeter rivets on fan bezel
-      ctx.fillStyle = '#9AA6B8';
-      for (let b = 0; b < 8; b += 1) {
-        const ba = (b / 8) * TAU + 0.2;
-        ctx.beginPath();
-        ctx.arc(Math.cos(ba) * r * 0.9, Math.sin(ba) * r * 0.9, Math.max(1.2, s * 0.04), 0, TAU);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-  }
-
-  private traceOctagonPath(ctx: CanvasRenderingContext2D, vp: ArenaViewport): void {
-    const { centerX, centerY, scale } = vp;
-    ctx.beginPath();
-    for (let i = 0; i < OCTAGON_VERTICES.length; i += 1) {
-      const v = OCTAGON_VERTICES[i];
-      const px = centerX + v.x * scale;
-      const py = centerY + v.y * scale;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-  }
-
-  private drawStaticMetallicFloorAndMedallion(
-    ctx: CanvasRenderingContext2D,
-    vp: ArenaViewport,
-  ): void {
-    const { centerX, centerY, scale: s } = vp;
-    const maxR = OCT_HALF_W * s * 1.08;
-
-    ctx.save();
-    this.traceOctagonPath(ctx, vp);
-    ctx.clip();
-
-    // 1. Brushed Dark Navy-Slate Steel Stadium Bowl
-    const bowlGrad = ctx.createRadialGradient(
-      centerX - s * 0.6,
-      centerY - s * 0.5,
-      s * 0.4,
-      centerX,
-      centerY,
-      maxR,
-    );
-    bowlGrad.addColorStop(0, '#274366');
-    bowlGrad.addColorStop(0.42, '#1A2F4A');
-    bowlGrad.addColorStop(0.8, '#112034');
-    bowlGrad.addColorStop(1, '#091220');
-    ctx.fillStyle = bowlGrad;
-    ctx.fillRect(centerX - maxR, centerY - maxR, maxR * 2, maxR * 2);
-
-    // 2. Crosshair Steel Plate Seams (horizontal & vertical panel joints + rivets)
-    ctx.strokeStyle = 'rgba(5, 10, 20, 0.82)';
-    ctx.lineWidth = Math.max(1.4, s * 0.045);
-    ctx.beginPath();
-    ctx.moveTo(centerX - maxR, centerY);
-    ctx.lineTo(centerX + maxR, centerY);
-    ctx.moveTo(centerX, centerY - maxR);
-    ctx.lineTo(centerX, centerY + maxR);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(148, 186, 230, 0.16)';
-    ctx.lineWidth = Math.max(1, s * 0.025);
-    ctx.beginPath();
-    ctx.moveTo(centerX - maxR, centerY + 1.5);
-    ctx.lineTo(centerX + maxR, centerY + 1.5);
-    ctx.moveTo(centerX + 1.5, centerY - maxR);
-    ctx.lineTo(centerX + 1.5, centerY + maxR);
-    ctx.stroke();
-
-    // Small recessed rivets flanking the steel floor seams
-    ctx.fillStyle = 'rgba(12, 20, 34, 0.85)';
-    for (let d = 1.6; d <= 5.6; d += 0.95) {
-      for (const sign of [-1, 1]) {
-        for (const offset of [-0.14, 0.14]) {
-          ctx.beginPath();
-          ctx.arc(centerX + sign * d * s, centerY + offset * s, Math.max(1, s * 0.03), 0, TAU);
-          ctx.arc(centerX + offset * s, centerY + sign * d * s, Math.max(1, s * 0.03), 0, TAU);
-          ctx.fill();
-        }
-      }
-    }
-
-    // 3. 6 Engraved Spiral Vortex Grooves carved into the steel floor (matching Reference!)
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    for (let arm = 0; arm < 6; arm += 1) {
-      const baseAng = (arm / 6) * TAU + 0.25;
-
-      // Dark recessed groove channel
-      ctx.strokeStyle = 'rgba(6, 13, 24, 0.72)';
-      ctx.lineWidth = Math.max(2, s * 0.085);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (let step = 0; step <= 28; step += 1) {
-        const t = step / 28;
-        const rad = s * (1.18 + t * 5.2);
-        const ang = baseAng + t * 1.48;
-        const px = Math.cos(ang) * rad;
-        const py = Math.sin(ang) * rad * 0.86;
-        if (step === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-
-      // Specular metallic bevel lip right beside each groove
-      ctx.strokeStyle = 'rgba(135, 178, 224, 0.2)';
-      ctx.lineWidth = Math.max(1, s * 0.03);
-      ctx.beginPath();
-      for (let step = 0; step <= 28; step += 1) {
-        const t = step / 28;
-        const rad = s * (1.22 + t * 5.2);
-        const ang = baseAng + t * 1.48 + 0.018;
-        const px = Math.cos(ang) * rad;
-        const py = Math.sin(ang) * rad * 0.86;
-        if (step === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.stroke();
-    }
-
-    // 4. Fine Brushed-Metal Battle Scratches & Scorched Gouges
-    for (let i = 0; i < 68; i += 1) {
-      const rArc = s * (1.35 + hash(i * 13 + 7) * 4.4);
-      const aStart = hash(i * 29 + 3) * TAU;
-      const aSpan = 0.18 + hash(i * 37 + 11) * 0.48;
-      ctx.strokeStyle =
-        i % 4 === 0 ? 'rgba(8, 15, 26, 0.5)' : 'rgba(180, 210, 245, 0.11)';
-      ctx.lineWidth = Math.max(0.7, s * (0.015 + hash(i * 19) * 0.02));
-      ctx.beginPath();
-      ctx.arc(0, 0, rArc, aStart, aStart + aSpan);
-      ctx.stroke();
-    }
-
-    // Perforated side floor grates near left & right walls
-    for (const side of [-1, 1]) {
-      const gx = side * 5.55 * s - s * 0.22;
-      const gy = -s * 1.25;
-      ctx.fillStyle = 'rgba(9, 17, 29, 0.72)';
-      ctx.strokeStyle = 'rgba(100, 125, 155, 0.28)';
-      ctx.lineWidth = Math.max(1, s * 0.025);
-      ctx.fillRect(gx, gy, s * 0.44, s * 2.5);
-      ctx.strokeRect(gx, gy, s * 0.44, s * 2.5);
-
-      ctx.fillStyle = 'rgba(4, 8, 16, 0.9)';
-      for (let r = 0; r < 10; r += 1) {
-        for (let c = 0; c < 2; c += 1) {
-          ctx.beginPath();
-          ctx.arc(
-            gx + s * (0.14 + c * 0.16),
-            gy + s * (0.18 + r * 0.24),
-            Math.max(1.1, s * 0.035),
-            0,
-            TAU,
-          );
-          ctx.fill();
-        }
-      }
-    }
-
-    // 5. Realistic Central 4-Color Glowing Glass & Machined Silver Crown Medallion!
-    const outerBezelR = s * 1.24;
-    const ledOuterR = s * 1.09;
-    const ledInnerR = s * 0.56;
-    const hubR = s * 0.5;
-
-    // Drop shadow around center medallion
-    ctx.fillStyle = 'rgba(3, 8, 16, 0.75)';
-    ctx.beginPath();
-    ctx.arc(s * 0.04, s * 0.07, outerBezelR * 1.04, 0, TAU);
-    ctx.fill();
-
-    // Brushed gunmetal-silver outer collar ring
-    const bezelGrad = ctx.createLinearGradient(-outerBezelR, -outerBezelR, outerBezelR, outerBezelR);
-    bezelGrad.addColorStop(0, '#94A3B8');
-    bezelGrad.addColorStop(0.5, '#475569');
-    bezelGrad.addColorStop(1, '#1E293B');
-    ctx.fillStyle = bezelGrad;
-    ctx.strokeStyle = '#0B111E';
-    ctx.lineWidth = Math.max(1.5, s * 0.045);
-    ctx.beginPath();
-    ctx.arc(0, 0, outerBezelR, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    // Dark recessed channel housing the 4 glowing glass segments
-    ctx.fillStyle = '#0B1320';
-    ctx.beginPath();
-    ctx.arc(0, 0, ledOuterR + s * 0.03, 0, TAU);
-    ctx.fill();
-
-    const gap = 0.055;
-    const quadrants: ReadonlyArray<{
-      a0: number;
-      a1: number;
-      core: string;
-      mid: string;
-      edge: string;
-      mx: number;
-      my: number;
-    }> = [
-      {
-        a0: Math.PI + gap,
-        a1: Math.PI * 1.5 - gap,
-        core: '#FEF9C3',
-        mid: '#FACC15',
-        edge: '#B45309',
-        mx: -0.58,
-        my: -0.58,
-      },
-      {
-        a0: Math.PI * 1.5 + gap,
-        a1: TAU - gap,
-        core: '#E0F2FE',
-        mid: '#38BDF8',
-        edge: '#0369A1',
-        mx: 0.58,
-        my: -0.58,
-      },
-      {
-        a0: gap,
-        a1: Math.PI * 0.5 - gap,
-        core: '#DCFCE7',
-        mid: '#22C55E',
-        edge: '#15803D',
-        mx: 0.58,
-        my: 0.58,
-      },
-      {
-        a0: Math.PI * 0.5 + gap,
-        a1: Math.PI - gap,
-        core: '#FEE2E2',
-        mid: '#EF4444',
-        edge: '#991B1B',
-        mx: -0.58,
-        my: 0.58,
-      },
-    ];
-
-    for (const q of quadrants) {
-      const gx = q.mx * s;
-      const gy = q.my * s;
-      const qGrad = ctx.createRadialGradient(gx, gy, s * 0.04, gx, gy, s * 0.85);
-      qGrad.addColorStop(0, q.core);
-      qGrad.addColorStop(0.45, q.mid);
-      qGrad.addColorStop(1, q.edge);
-
-      ctx.save();
-      ctx.shadowColor = q.mid;
-      ctx.shadowBlur = s * 0.25;
-      ctx.fillStyle = qGrad;
-      ctx.beginPath();
-      ctx.arc(0, 0, ledOuterR, q.a0, q.a1);
-      ctx.arc(0, 0, ledInnerR, q.a1, q.a0, true);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      // Glossy curved glass highlight line
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = Math.max(1, s * 0.035);
-      ctx.beginPath();
-      ctx.arc(0, 0, ledOuterR - s * 0.07, q.a0 + 0.06, q.a1 - 0.06);
-      ctx.stroke();
-    }
-
-    // Center Brushed Gunmetal Hub Cap
-    const hubGrad = ctx.createLinearGradient(-hubR, -hubR, hubR, hubR);
-    hubGrad.addColorStop(0, '#64748B');
-    hubGrad.addColorStop(0.5, '#334155');
-    hubGrad.addColorStop(1, '#1E293B');
-    ctx.fillStyle = hubGrad;
-    ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = Math.max(1.2, s * 0.04);
-    ctx.beginPath();
-    ctx.arc(0, 0, hubR, 0, TAU);
-    ctx.fill();
-    ctx.stroke();
-
-    // Sculpted 3D Silver Metallic Crown Emblem in exact center!
-    const cw = hubR * 0.56;
-    const ch = hubR * 0.44;
-    const crownGrad = ctx.createLinearGradient(-cw, -ch, cw, ch);
-    crownGrad.addColorStop(0, '#F8FAFC');
-    crownGrad.addColorStop(0.5, '#CBD5E1');
-    crownGrad.addColorStop(1, '#64748B');
-
-    ctx.fillStyle = 'rgba(5, 10, 20, 0.65)';
-    ctx.beginPath();
-    ctx.moveTo(-cw * 0.85, ch * 0.48 + 1.5);
-    ctx.lineTo(-cw, -ch * 0.35 + 1.5);
-    ctx.lineTo(-cw * 0.42, ch * 0.08 + 1.5);
-    ctx.lineTo(0, -ch * 0.58 + 1.5);
-    ctx.lineTo(cw * 0.42, ch * 0.08 + 1.5);
-    ctx.lineTo(cw, -ch * 0.35 + 1.5);
-    ctx.lineTo(cw * 0.85, ch * 0.48 + 1.5);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = crownGrad;
-    ctx.strokeStyle = '#1E293B';
-    ctx.lineWidth = Math.max(0.9, s * 0.025);
-    ctx.beginPath();
-    ctx.moveTo(-cw * 0.85, ch * 0.36);
-    ctx.lineTo(-cw, -ch * 0.38);
-    ctx.lineTo(-cw * 0.42, ch * 0.06);
-    ctx.lineTo(0, -ch * 0.6);
-    ctx.lineTo(cw * 0.42, ch * 0.06);
-    ctx.lineTo(cw, -ch * 0.38);
-    ctx.lineTo(cw * 0.85, ch * 0.36);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Crown base band
-    ctx.fillRect(-cw * 0.84, ch * 0.44, cw * 1.68, ch * 0.18);
-    ctx.strokeRect(-cw * 0.84, ch * 0.44, cw * 1.68, ch * 0.18);
-
-    ctx.restore(); // end center translation
-
-    // Deep ambient inner wall shadow around octagon perimeter
-    ctx.strokeStyle = 'rgba(2, 6, 15, 0.78)';
-    ctx.lineWidth = s * 0.36;
-    this.traceOctagonPath(ctx, vp);
-    ctx.stroke();
-
-    ctx.restore(); // end octagon clip
-  }
-
-  private drawSpaceFlareStars(
-    ctx: CanvasRenderingContext2D,
-    vp: ArenaViewport,
-    time: number,
-    reducedMotion: boolean,
-  ): void {
-    const { width, height } = vp;
-    ctx.save();
-    for (const st of STARFIELD) {
-      if (!st.flare) continue;
-      const sx = st.nx * width;
-      const sy = st.ny * height;
-      const pulse = reducedMotion
-        ? 0.85
-        : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(time * 2.2 + st.phase));
-      const len = (6 + st.r * 5) * pulse;
-
-      const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, len);
-      glow.addColorStop(0, `rgba(255, 255, 255, ${0.9 * pulse})`);
-      glow.addColorStop(0.35, `rgba(186, 230, 253, ${0.35 * pulse})`);
-      glow.addColorStop(1, 'rgba(186, 230, 253, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(sx, sy, len, 0, TAU);
-      ctx.fill();
-
-      ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 * pulse})`;
+      ctx.translate(cx + Math.cos(a) * dist * s, cy + Math.sin(a) * dist * s);
+      ctx.rotate(rot);
+      ctx.fillStyle = '#8b6848';
+      ctx.strokeStyle = '#4a3522';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(sx - len, sy);
-      ctx.lineTo(sx + len, sy);
-      ctx.moveTo(sx, sy - len);
-      ctx.lineTo(sx, sy + len);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  private drawCornerSteamAndFanBlades(
-    ctx: CanvasRenderingContext2D,
-    vp: ArenaViewport,
-    time: number,
-    reducedMotion: boolean,
-  ): void {
-    const { centerX, centerY, scale: s } = vp;
-
-    for (let idx = 0; idx < TURBINE_SPOTS.length; idx += 1) {
-      const pod = TURBINE_SPOTS[idx];
-      const px = centerX + pod.x * s;
-      const py = centerY + pod.y * s;
-      const r = s * 1.08;
-
-      // 1. Soft Drifting Exhaust Steam / Smoke Wisps puffing out from the corner vents
-      ctx.save();
-      for (let w = 0; w < 4; w += 1) {
-        const cycle = reducedMotion
-          ? (w + 0.3) / 4
-          : ((time * 0.28 + idx * 0.31 + w * 0.25) % 1);
-        const dist = s * (0.65 + cycle * 1.45);
-        const spread = (w - 1.5) * 0.28;
-        const wx = px + (pod.outX + spread * -pod.outY) * dist;
-        const wy = py + (pod.outY + spread * pod.outX) * dist;
-        const puffR = s * (0.45 + cycle * 0.72);
-        const alpha = Math.sin(cycle * Math.PI) * 0.16;
-
-        const steamGrad = ctx.createRadialGradient(wx, wy, 0, wx, wy, puffR);
-        steamGrad.addColorStop(0, `rgba(203, 213, 225, ${alpha})`);
-        steamGrad.addColorStop(1, 'rgba(148, 163, 184, 0)');
-        ctx.fillStyle = steamGrad;
-        ctx.beginPath();
-        ctx.arc(wx, wy, puffR, 0, TAU);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // 2. Rotating 9-Blade Metallic Industrial Fan + Bronze Center Hubcap
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(reducedMotion ? idx * 0.4 : time * 2.6 * (idx % 2 === 0 ? 1 : -1));
-
-      const blades = 9;
-      for (let b = 0; b < blades; b += 1) {
-        ctx.save();
-        ctx.rotate((b / blades) * TAU);
-        const bGrad = ctx.createLinearGradient(0, -r * 0.14, r * 0.74, r * 0.16);
-        bGrad.addColorStop(0, '#94A3B8');
-        bGrad.addColorStop(0.55, '#64748B');
-        bGrad.addColorStop(1, '#334155');
-        ctx.fillStyle = bGrad;
-        ctx.strokeStyle = '#0F172A';
-        ctx.lineWidth = Math.max(0.9, s * 0.025);
-        ctx.beginPath();
-        ctx.moveTo(r * 0.16, -r * 0.06);
-        ctx.quadraticCurveTo(r * 0.52, -r * 0.22, r * 0.75, -r * 0.04);
-        ctx.quadraticCurveTo(r * 0.54, r * 0.16, r * 0.16, r * 0.08);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Bronze/Copper Industrial Hubcap
-      const hubGrad = ctx.createRadialGradient(-r * 0.06, -r * 0.06, r * 0.02, 0, 0, r * 0.22);
-      hubGrad.addColorStop(0, '#FCD34D');
-      hubGrad.addColorStop(0.5, '#B45309');
-      hubGrad.addColorStop(1, '#451A03');
-      ctx.fillStyle = hubGrad;
-      ctx.strokeStyle = '#1E293B';
-      ctx.lineWidth = Math.max(1, s * 0.03);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.21, 0, TAU);
+      ctx.roundRect(-0.34 * s, -0.055 * s, 0.68 * s, 0.11 * s, 0.05 * s);
       ctx.fill();
       ctx.stroke();
-
       ctx.restore();
     }
   }
 
-  private drawDiagonalNeonFloorSpill(
+  private drawAnimatedOceanFoam(
     ctx: CanvasRenderingContext2D,
-    walls: readonly OctagonWall[],
     vp: ArenaViewport,
     time: number,
     reducedMotion: boolean,
   ): void {
-    const { centerX, centerY, scale: s } = vp;
-    const pulse = reducedMotion ? 1 : 0.92 + Math.sin(time * 5) * 0.08;
+    const { centerX: cx, centerY: cy, scale: s } = vp;
+    const t = reducedMotion ? 0 : time;
 
     ctx.save();
-    this.traceOctagonPath(ctx, vp);
-    ctx.clip();
+    // 2 lapis ombak buih putih yang menyapu lembut tepi pantai pulau
+    for (let wave = 0; wave < 2; wave += 1) {
+      const phase = (t * 0.42 + wave * 0.5) % 1;
+      const offset = 0.06 + Math.sin(phase * Math.PI) * 0.24;
+      const alpha = (1 - Math.abs(phase - 0.5) * 1.65) * 0.68;
+      if (alpha <= 0.02) continue;
 
-    for (const wall of walls) {
-      if (!wall.isDiagonal || !wall.accentColor) continue;
-      const mx = centerX + (wall.ax + wall.bx) * 0.5 * s;
-      const my = centerY + (wall.ay + wall.by) * 0.5 * s;
-      const spillR = s * 2.4;
-
-      const spill = ctx.createRadialGradient(mx, my, s * 0.1, mx, my, spillR);
-      spill.addColorStop(0, `${wall.accentColor}4A`);
-      spill.addColorStop(0.5, `${wall.accentColor}1C`);
-      spill.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.globalAlpha = pulse;
-      ctx.fillStyle = spill;
-      ctx.beginPath();
-      ctx.arc(mx, my, spillR, 0, TAU);
-      ctx.fill();
+      traceIslandPath(ctx, cx, cy, s, offset);
+      ctx.strokeStyle = `rgba(240, 253, 255, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = Math.max(2, s * (0.095 - wave * 0.03));
+      ctx.setLineDash([s * 0.45, s * 0.18, s * 0.22, s * 0.16]);
+      ctx.lineDashOffset = -t * s * (0.28 + wave * 0.14);
+      ctx.stroke();
     }
+    ctx.setLineDash([]);
 
+    // Garis buih tipis tepat di batas air pulau
+    traceIslandPath(ctx, cx, cy, s, 0.04);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = Math.max(1.5, s * 0.045);
+    ctx.stroke();
     ctx.restore();
   }
 
-  private drawWallSpikes(
+  private drawCenterPalmShadows(
     ctx: CanvasRenderingContext2D,
-    walls: readonly OctagonWall[],
     vp: ArenaViewport,
     time: number,
     reducedMotion: boolean,
   ): void {
-    const { centerX, centerY, scale: s } = vp;
-
-    for (const wall of walls) {
-      if (wall.spikeExtension <= 0.01 && wall.spikeState === 'IDLE') continue;
-
-      const ax = centerX + wall.ax * s;
-      const ay = centerY + wall.ay * s;
-      const bx = centerX + wall.bx * s;
-      const by = centerY + wall.by * s;
-      const tx = (bx - ax) / (wall.length * s);
-      const ty = (by - ay) / (wall.length * s);
-
-      if (wall.spikeState === 'WARNING') {
-        const blink = reducedMotion ? 0.8 : 0.35 + 0.65 * Math.abs(Math.sin(time * 18));
-        ctx.save();
-        ctx.strokeStyle = `rgba(245, 158, 11, ${blink})`;
-        ctx.shadowColor = '#EF4444';
-        ctx.shadowBlur = s * 0.32;
-        ctx.lineWidth = Math.max(2, s * 0.1);
-        ctx.setLineDash([s * 0.2, s * 0.14]);
-        ctx.beginPath();
-        ctx.moveTo(ax + tx * s * 0.35, ay + ty * s * 0.35);
-        ctx.lineTo(bx - tx * s * 0.35, by - ty * s * 0.35);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-      }
-
-      if (wall.spikeExtension <= 0.01) continue;
-
-      const reachPx = SPIKE_LENGTH * wall.spikeExtension * s;
-      const halfBasePx = s * 0.19;
-      const count = wall.spikeCount;
-
-      ctx.save();
-      for (let i = 0; i < count; i += 1) {
-        const frac = 0.12 + (i / Math.max(1, count - 1)) * 0.76;
-        const rootX = ax + (bx - ax) * frac;
-        const rootY = ay + (by - ay) * frac;
-        const tipX = rootX + wall.nx * reachPx;
-        const tipY = rootY + wall.ny * reachPx;
-
-        // Cast floor shadow beneath extended steel spike
-        ctx.fillStyle = 'rgba(2, 6, 14, 0.55)';
-        ctx.beginPath();
-        ctx.moveTo(rootX - tx * halfBasePx + 2, rootY - ty * halfBasePx + 4);
-        ctx.lineTo(tipX + 2, tipY + 4);
-        ctx.lineTo(rootX + tx * halfBasePx + 2, rootY + ty * halfBasePx + 4);
-        ctx.closePath();
-        ctx.fill();
-
-        // Sunlit Machined-Steel Facet
-        const leftGrad = ctx.createLinearGradient(rootX, rootY, tipX, tipY);
-        leftGrad.addColorStop(0, '#64748B');
-        leftGrad.addColorStop(0.55, '#CBD5E1');
-        leftGrad.addColorStop(1, '#F8FAFC');
-        ctx.fillStyle = leftGrad;
-        ctx.beginPath();
-        ctx.moveTo(rootX - tx * halfBasePx, rootY - ty * halfBasePx);
-        ctx.lineTo(tipX, tipY);
-        ctx.lineTo(rootX, rootY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Shaded Gunmetal-Steel Facet
-        const rightGrad = ctx.createLinearGradient(rootX, rootY, tipX, tipY);
-        rightGrad.addColorStop(0, '#1E293B');
-        rightGrad.addColorStop(0.6, '#475569');
-        rightGrad.addColorStop(1, '#94A3B8');
-        ctx.fillStyle = rightGrad;
-        ctx.beginPath();
-        ctx.moveTo(rootX, rootY);
-        ctx.lineTo(tipX, tipY);
-        ctx.lineTo(rootX + tx * halfBasePx, rootY + ty * halfBasePx);
-        ctx.closePath();
-        ctx.fill();
-
-        // Razor-sharp center bevel ridge
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-        ctx.lineWidth = Math.max(0.8, s * 0.022);
-        ctx.beginPath();
-        ctx.moveTo(rootX, rootY);
-        ctx.lineTo(tipX, tipY);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    const { centerX: cx, centerY: cy, scale: s } = vp;
+    const t = reducedMotion ? 0 : time;
+    drawPalmCanopy(ctx, cx - 0.72 * s, cy + 0.52 * s, s * 1.05, t, 0.4, true);
+    drawPalmCanopy(ctx, cx + 0.15 * s, cy + 0.62 * s, s * 1.0, t, 2.2, true);
   }
 
-  private drawHazardStripePatch(
+  private drawCenterPalmTrees(
     ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    scale: number,
-  ): void {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(x, y, w, h);
-    ctx.clip();
-
-    ctx.fillStyle = '#181C22';
-    ctx.fillRect(x, y, w, h);
-
-    ctx.strokeStyle = '#D99B16';
-    ctx.lineWidth = Math.max(2, scale * 0.085);
-    const step = scale * 0.22;
-    for (let d = -h; d < w + h; d += step) {
-      ctx.beginPath();
-      ctx.moveTo(x + d, y + h);
-      ctx.lineTo(x + d + h, y);
-      ctx.stroke();
-    }
-
-    ctx.strokeStyle = 'rgba(15, 20, 28, 0.85)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x, y, w, h);
-    ctx.restore();
-  }
-
-  private drawIndustrialWallsAndPlasmaTubes(
-    ctx: CanvasRenderingContext2D,
-    walls: readonly OctagonWall[],
     vp: ArenaViewport,
     time: number,
     reducedMotion: boolean,
   ): void {
-    const { centerX, centerY, scale: s } = vp;
-    const thickness = s * 0.74;
+    const { centerX: cx, centerY: cy, scale: s } = vp;
+    const t = reducedMotion ? 0 : time;
+    const r = CENTER_OBSTACLE_RADIUS * s;
 
-    // 1. 4 Heavy Weathered Steel Cardinal Girders (Top, Bottom, Left, Right)
-    for (const wall of walls) {
-      if (wall.isDiagonal) continue;
+    // Batu & semak hijau di pangkal pohon kelapa tengah (rintangan tengah)
+    drawBush(ctx, cx - r * 0.35, cy + r * 0.25, r * 0.62, 701);
+    drawBush(ctx, cx + r * 0.38, cy + r * 0.18, r * 0.56, 702);
+    drawBush(ctx, cx, cy - r * 0.32, r * 0.52, 703);
 
-      const ax = centerX + wall.ax * s;
-      const ay = centerY + wall.ay * s;
-      const bx = centerX + wall.bx * s;
-      const by = centerY + wall.by * s;
-      const ox = -wall.nx * thickness;
-      const oy = -wall.ny * thickness;
+    drawRock(ctx, cx - r * 0.42, cy - r * 0.12, r * 0.42, r * 0.34, 801);
+    drawRock(ctx, cx + r * 0.46, cy + r * 0.22, r * 0.46, r * 0.36, 802);
+    drawRock(ctx, cx - r * 0.05, cy + r * 0.46, r * 0.38, r * 0.3, 803);
 
+    // Dua batang pohon kelapa melengkung ke kiri-atas dan kanan-atas
+    const trunks = [
+      { bx: cx - r * 0.12, by: cy + r * 0.04, tx: cx - s * 0.46, ty: cy - s * 0.74, cpx: cx - s * 0.16, cpy: cy - s * 0.45 },
+      { bx: cx + r * 0.14, by: cy + r * 0.06, tx: cx + s * 0.44, ty: cy - s * 0.7, cpx: cx + s * 0.2, cpy: cy - s * 0.42 },
+    ];
+
+    for (const tr of trunks) {
       ctx.save();
-      const steelGrad = ctx.createLinearGradient(ax, ay, ax + ox, ay + oy);
-      steelGrad.addColorStop(0, '#303844');
-      steelGrad.addColorStop(0.25, '#687385');
-      steelGrad.addColorStop(0.65, '#46505E');
-      steelGrad.addColorStop(1, '#1E242D');
-      ctx.fillStyle = steelGrad;
-      ctx.strokeStyle = '#0D1117';
-      ctx.lineWidth = Math.max(1.5, s * 0.045);
-
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.lineTo(bx + ox, by + oy);
-      ctx.lineTo(ax + ox, ay + oy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner chamfered steel lip highlight
-      ctx.strokeStyle = 'rgba(203, 213, 225, 0.35)';
-      ctx.lineWidth = Math.max(1, s * 0.03);
-      ctx.beginPath();
-      ctx.moveTo(ax + ox * 0.22, ay + oy * 0.22);
-      ctx.lineTo(bx + ox * 0.22, by + oy * 0.22);
-      ctx.stroke();
-
-      if (wall.id === 'top' || wall.id === 'bottom') {
-        const minX = Math.min(ax, bx);
-        const topY = wall.id === 'top' ? ay + oy : ay;
-        const wSpan = Math.abs(bx - ax);
-
-        // Yellow-Black Caution Hazard Stripe Plaques matching Reference!
-        if (wall.id === 'top') {
-          this.drawHazardStripePatch(
-            ctx,
-            centerX - s * 0.92,
-            topY + thickness * 0.28,
-            s * 1.84,
-            thickness * 0.28,
-            s,
-          );
-        } else {
-          this.drawHazardStripePatch(
-            ctx,
-            centerX - s * 1.45,
-            topY + thickness * 0.34,
-            s * 0.82,
-            thickness * 0.26,
-            s,
-          );
-          this.drawHazardStripePatch(
-            ctx,
-            centerX + s * 0.63,
-            topY + thickness * 0.34,
-            s * 0.82,
-            thickness * 0.26,
-            s,
-          );
-        }
-
-        // Heavy Steel Hex Bolts
-        for (let b = 0; b < 8; b += 1) {
-          const rx = minX + (0.08 + (b / 7) * 0.84) * wSpan;
-          const ry = topY + (wall.id === 'top' ? thickness * 0.16 : thickness * 0.82);
-          ctx.fillStyle = '#94A3B8';
-          ctx.strokeStyle = '#111827';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.arc(rx, ry, Math.max(1.6, s * 0.05), 0, TAU);
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else {
-        // Left & Right Vertical Steel Girders: Hazard Plaques + Segmented Glowing Amber LED Strip!
-        const minY = Math.min(ay, by);
-        const leftX = wall.id === 'left' ? ax + ox : ax;
-        const hSpan = Math.abs(by - ay);
-
-        // Dual vertical yellow-black hazard stripe plaques
-        const plaqueW = thickness * 0.26;
-        const plaqueX = wall.id === 'left' ? leftX + thickness * 0.44 : leftX + thickness * 0.3;
-        this.drawHazardStripePatch(ctx, plaqueX, minY + hSpan * 0.1, plaqueW, hSpan * 0.24, s);
-        this.drawHazardStripePatch(ctx, plaqueX, minY + hSpan * 0.66, plaqueW, hSpan * 0.24, s);
-
-        // Segmented Glowing Amber-Orange Industrial LED Bar along outer edge!
-        const ledX = wall.id === 'left' ? leftX + thickness * 0.16 : leftX + thickness * 0.74;
-        const ledW = thickness * 0.14;
-        const segCount = 8;
-        const segSpan = hSpan * 0.78;
-        const startY = minY + hSpan * 0.11;
-        const segH = segSpan / segCount;
-        const pulse = reducedMotion ? 1 : 0.88 + Math.sin(time * 8) * 0.12;
-
-        ctx.save();
-        ctx.shadowColor = '#F97316';
-        ctx.shadowBlur = s * 0.32 * pulse;
-        for (let seg = 0; seg < segCount; seg += 1) {
-          const sy = startY + seg * segH + 1.2;
-          ctx.fillStyle = '#FDBA74';
-          ctx.fillRect(ledX, sy, ledW, Math.max(2, segH - 2.4));
-          ctx.fillStyle = '#FFFBEB';
-          ctx.fillRect(ledX + ledW * 0.25, sy + 1, ledW * 0.5, Math.max(1, segH - 4.4));
-        }
-        ctx.restore();
-      }
-
-      ctx.restore();
-    }
-
-    // 2. 4 Diagonal Blazing Neon Plasma Tube Walls (Yellow, Blue, Green, Red)
-    for (const wall of walls) {
-      if (!wall.isDiagonal || !wall.accentColor || !wall.deepColor) continue;
-
-      const ax = centerX + wall.ax * s;
-      const ay = centerY + wall.ay * s;
-      const bx = centerX + wall.bx * s;
-      const by = centerY + wall.by * s;
-      const ox = -wall.nx * thickness;
-      const oy = -wall.ny * thickness;
-
-      ctx.save();
-      // Underlying dark steel channel housing behind the plasma tube
-      ctx.fillStyle = '#1B222D';
-      ctx.strokeStyle = '#0B0F17';
-      ctx.lineWidth = Math.max(1.4, s * 0.045);
-      ctx.beginPath();
-      ctx.moveTo(ax, ay);
-      ctx.lineTo(bx, by);
-      ctx.lineTo(bx + ox, by + oy);
-      ctx.lineTo(ax + ox, ay + oy);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Tube centerline inset along the housing
-      const tx0 = ax + ox * 0.5 + (bx - ax) * 0.06;
-      const ty0 = ay + oy * 0.5 + (by - ay) * 0.06;
-      const tx1 = bx + ox * 0.5 - (bx - ax) * 0.06;
-      const ty1 = by + oy * 0.5 - (by - ay) * 0.06;
-
       ctx.lineCap = 'round';
-
-      // Outer intense neon bloom
-      ctx.save();
-      ctx.shadowColor = wall.accentColor;
-      ctx.shadowBlur = s * 0.72;
-      ctx.strokeStyle = wall.accentColor;
-      ctx.lineWidth = thickness * 0.62;
+      ctx.strokeStyle = '#3d2514';
+      ctx.lineWidth = s * 0.22;
       ctx.beginPath();
-      ctx.moveTo(tx0, ty0);
-      ctx.lineTo(tx1, ty1);
-      ctx.stroke();
-      ctx.restore();
-
-      // Saturated plasma body
-      ctx.strokeStyle = wall.accentColor;
-      ctx.lineWidth = thickness * 0.46;
-      ctx.beginPath();
-      ctx.moveTo(tx0, ty0);
-      ctx.lineTo(tx1, ty1);
+      ctx.moveTo(tr.bx, tr.by);
+      ctx.quadraticCurveTo(tr.cpx, tr.cpy, tr.tx, tr.ty);
       ctx.stroke();
 
-      // White-hot glowing plasma filament core!
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = thickness * 0.2;
-      ctx.beginPath();
-      ctx.moveTo(tx0, ty0);
-      ctx.lineTo(tx1, ty1);
+      ctx.strokeStyle = '#8b5e34';
+      ctx.lineWidth = s * 0.16;
       ctx.stroke();
 
-      // Cylindrical steel end-collars clamping both ends of the glass plasma tube
-      const ang = Math.atan2(by - ay, bx - ax);
-      for (const [cx, cy] of [
-        [tx0, ty0],
-        [tx1, ty1],
-      ]) {
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(ang);
-        const colGrad = ctx.createLinearGradient(0, -thickness * 0.42, 0, thickness * 0.42);
-        colGrad.addColorStop(0, '#94A3B8');
-        colGrad.addColorStop(0.5, '#475569');
-        colGrad.addColorStop(1, '#1E293B');
-        ctx.fillStyle = colGrad;
-        ctx.strokeStyle = '#0F172A';
-        ctx.lineWidth = Math.max(1, s * 0.035);
+      // Ruas batang kelapa
+      ctx.strokeStyle = 'rgba(54, 32, 16, 0.55)';
+      ctx.lineWidth = Math.max(1, s * 0.025);
+      for (let k = 1; k <= 5; k += 1) {
+        const u = k / 6;
+        const px = (1 - u) * (1 - u) * tr.bx + 2 * (1 - u) * u * tr.cpx + u * u * tr.tx;
+        const py = (1 - u) * (1 - u) * tr.by + 2 * (1 - u) * u * tr.cpy + u * u * tr.ty;
         ctx.beginPath();
-        ctx.roundRect(-s * 0.14, -thickness * 0.4, s * 0.28, thickness * 0.8, s * 0.05);
-        ctx.fill();
+        ctx.arc(px, py, s * 0.075, 0, Math.PI);
         ctx.stroke();
-        ctx.restore();
-      }
-
-      ctx.restore();
-    }
-
-    // 3. 8 Heavy Chamfered Bolted Corner Joint Brackets
-    for (const v of OCTAGON_VERTICES) {
-      const vx = centerX + v.x * s;
-      const vy = centerY + v.y * s;
-      const dist = Math.hypot(v.x, v.y) || 1;
-      const ux = v.x / dist;
-      const uy = v.y / dist;
-
-      ctx.save();
-      ctx.translate(vx + ux * thickness * 0.48, vy + uy * thickness * 0.48);
-      ctx.rotate(Math.atan2(uy, ux));
-
-      const bw = thickness * 1.06;
-      const bh = s * 0.56;
-      const jGrad = ctx.createLinearGradient(-bw * 0.5, -bh * 0.5, bw * 0.5, bh * 0.5);
-      jGrad.addColorStop(0, '#7A8699');
-      jGrad.addColorStop(0.5, '#485261');
-      jGrad.addColorStop(1, '#222832');
-      ctx.fillStyle = jGrad;
-      ctx.strokeStyle = '#0B0F17';
-      ctx.lineWidth = Math.max(1.3, s * 0.04);
-      ctx.beginPath();
-      ctx.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, s * 0.09);
-      ctx.fill();
-      ctx.stroke();
-
-      // 4 Corner hex bolts on each joint plate
-      ctx.fillStyle = '#A3B1C6';
-      for (const bxOff of [-bw * 0.32, bw * 0.32]) {
-        for (const byOff of [-bh * 0.28, bh * 0.28]) {
-          ctx.beginPath();
-          ctx.arc(bxOff, byOff, Math.max(1.3, s * 0.042), 0, TAU);
-          ctx.fill();
-        }
       }
       ctx.restore();
     }
+
+    // Mahkota daun kelapa bergoyang lembut
+    drawPalmCanopy(ctx, trunks[0].tx, trunks[0].ty, s * 0.96, t, 0.4, false);
+    drawPalmCanopy(ctx, trunks[1].tx, trunks[1].ty, s * 0.92, t, 2.2, false);
   }
 
-  /**
-   * Maintains a smooth 18-point position history per alive Gangsing and draws
-   * glowing curved plasma/ember energy ribbons sweeping across the brushed steel floor!
-   */
   private updateAndDrawRibbonTrails(
     ctx: CanvasRenderingContext2D,
     state: GameState,
@@ -1168,77 +675,45 @@ export class GangsingArenaRenderer {
   ): void {
     const { centerX, centerY, scale: s } = vp;
 
-    if (state.phase === 'COUNTDOWN' && state.elapsed === 0) {
-      this.trailHistory.clear();
-    }
-
     for (const top of state.players) {
-      if (!top.alive) {
+      if (!top.alive || reducedMotion) {
         this.trailHistory.delete(top.id);
         continue;
       }
 
-      let hist = this.trailHistory.get(top.id);
-      if (!hist) {
-        hist = [];
-        this.trailHistory.set(top.id, hist);
+      let history = this.trailHistory.get(top.id);
+      if (!history) {
+        history = [];
+        this.trailHistory.set(top.id, history);
       }
 
-      if (state.phase === 'PLAYING' && !reducedMotion) {
-        const last = hist[hist.length - 1];
-        if (!last || Math.hypot(top.x - last.x, top.y - last.y) > 0.07) {
-          hist.push({ x: top.x, y: top.y });
-          if (hist.length > 18) hist.shift();
-        } else if (hist.length > 1 && Math.hypot(top.vx, top.vy) < 0.35) {
-          hist.shift();
-        }
+      const last = history[history.length - 1];
+      if (!last || Math.hypot(top.x - last.x, top.y - last.y) > 0.09) {
+        history.push({ x: top.x, y: top.y });
+        if (history.length > 14) history.shift();
       }
 
-      if (hist.length < 3) continue;
+      if (history.length < 3) continue;
 
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-
-      for (let i = 1; i < hist.length; i += 1) {
-        const p0 = hist[i - 1];
-        const p1 = hist[i];
-        const frac = i / hist.length;
-
-        const x0 = centerX + p0.x * s;
-        const y0 = centerY + p0.y * s;
-        const x1 = centerX + p1.x * s;
-        const y1 = centerY + p1.y * s;
-
-        // Wide colored plasma/ember glow ribbon
-        ctx.globalAlpha = frac * 0.34;
-        ctx.strokeStyle = top.color;
-        ctx.lineWidth = top.radius * s * 0.95 * frac;
+      for (let i = 1; i < history.length; i += 1) {
+        const prev = history[i - 1];
+        const curr = history[i];
+        const ratio = i / history.length;
+        ctx.strokeStyle = top.inWater ? '#E0F7FA' : top.lightColor;
+        ctx.globalAlpha = ratio * 0.36;
+        ctx.lineWidth = Math.max(1.5, ratio * top.radius * s * 0.65);
         ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
-        ctx.stroke();
-
-        // Sharp hot core filament
-        ctx.globalAlpha = frac * 0.62;
-        ctx.strokeStyle = top.lightColor;
-        ctx.lineWidth = Math.max(1.2, top.radius * s * 0.26 * frac);
-        ctx.beginPath();
-        ctx.moveTo(x0, y0);
-        ctx.lineTo(x1, y1);
+        ctx.moveTo(centerX + prev.x * s, centerY + prev.y * s);
+        ctx.lineTo(centerX + curr.x * s, centerY + curr.y * s);
         ctx.stroke();
       }
       ctx.restore();
     }
   }
 
-  /**
-   * Renders an ultra-detailed 3D Sculpted Metallic Beyblade GANGSING:
-   * - 6 Razor-beveled Titanium Saw-Blades with dark mechanical vents
-   * - 6-Fin Anodized Colored Metal Armor Ring with silver hex bolts
-   * - Recessed Gunmetal Core Collar + Glowing Crystal Orb Lens
-   * - High-RPM metallic sheen arcs + Low-HP precession wobble
-   */
   private drawRealisticMetallicGangsing(
     ctx: CanvasRenderingContext2D,
     top: GangsingTop,
@@ -1249,8 +724,8 @@ export class GangsingArenaRenderer {
     const { centerX, centerY, scale: s } = vp;
     const r = top.radius * s * 1.08;
 
-    const lowHp = top.hp <= 2;
-    const wobbleAmp = !lowHp || reducedMotion ? 0 : (top.hp === 1 ? 0.11 : 0.055) * r;
+    const lowSpin = top.spinPower <= 30;
+    const wobbleAmp = !lowSpin || reducedMotion ? 0 : (top.spinPower <= 15 ? 0.12 : 0.06) * r;
     const wx = Math.cos(top.wobblePhase) * wobbleAmp;
     const wy = Math.sin(top.wobblePhase) * wobbleAmp;
 
@@ -1260,34 +735,39 @@ export class GangsingArenaRenderer {
     ctx.save();
     ctx.translate(px, py);
 
-    if (top.invulnTimer > 0 && !reducedMotion) {
-      ctx.globalAlpha = Math.floor(time * 20) % 2 === 0 ? 0.55 : 1;
-    }
-
-    // 1. Realistic Floor Contact Shadow & Colored Neon Rim Reflection
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.72)';
+    // 1. Bayangan kontak & riak air jika menyentuh laut
+    ctx.fillStyle = top.inWater ? 'rgba(4, 34, 52, 0.5)' : 'rgba(54, 38, 18, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(r * 0.1 - wx * 0.4, r * 0.18 - wy * 0.4, r * 1.04, r * 0.96, 0, 0, TAU);
+    ctx.ellipse(r * 0.12 - wx * 0.4, r * 0.2 - wy * 0.4, r * 1.04, r * 0.94, 0, 0, TAU);
     ctx.fill();
 
-    const aura = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.35);
-    aura.addColorStop(0, `${top.color}66`);
-    aura.addColorStop(0.65, `${top.glowColor}24`);
+    if (top.inWater) {
+      const pulse = 1 + Math.sin(time * 14) * 0.08;
+      ctx.strokeStyle = 'rgba(224, 250, 255, 0.85)';
+      ctx.lineWidth = Math.max(2, r * 0.08);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.24 * pulse, 0, TAU);
+      ctx.stroke();
+    }
+
+    const aura = ctx.createRadialGradient(0, 0, r * 0.35, 0, 0, r * 1.32);
+    aura.addColorStop(0, `${top.color}55`);
+    aura.addColorStop(0.65, `${top.glowColor}20`);
     aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.35, 0, TAU);
+    ctx.arc(0, 0, r * 1.32, 0, TAU);
     ctx.fill();
 
     ctx.save();
-    if (lowHp && !reducedMotion) {
-      const tiltScale = top.hp === 1 ? 0.91 : 0.95;
+    if (lowSpin && !reducedMotion) {
+      const tiltScale = top.spinPower <= 15 ? 0.9 : 0.95;
       ctx.rotate(top.wobblePhase * 0.5);
       ctx.scale(1, tiltScale);
       ctx.rotate(-top.wobblePhase * 0.5);
     }
 
-    const flashWhite = top.hitFlash > 0.18;
+    const flashWhite = top.hitFlash > 0.14;
 
     // --- ROTATING METALLIC BEYBLADE ASSEMBLY ---
     ctx.save();
@@ -1299,7 +779,6 @@ export class GangsingArenaRenderer {
       ctx.save();
       ctx.rotate((i / blades) * TAU);
 
-      // Brushed dark-titanium blade base
       const bladeGrad = ctx.createLinearGradient(r * 0.4, -r * 0.4, r * 1.12, r * 0.35);
       if (flashWhite) {
         bladeGrad.addColorStop(0, '#FFFFFF');
@@ -1323,7 +802,6 @@ export class GangsingArenaRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Bright chrome razor bevel highlight along leading edge
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = Math.max(1, r * 0.045);
       ctx.beginPath();
@@ -1331,7 +809,6 @@ export class GangsingArenaRenderer {
       ctx.quadraticCurveTo(r * 0.95, -r * 0.3, r * 1.08, r * 0.06);
       ctx.stroke();
 
-      // Dark mechanical exhaust cutout vent inside blade
       ctx.fillStyle = '#0B111E';
       ctx.beginPath();
       ctx.ellipse(r * 0.78, -r * 0.02, r * 0.14, r * 0.05, 0.22, 0, TAU);
@@ -1340,7 +817,7 @@ export class GangsingArenaRenderer {
       ctx.restore();
     }
 
-    // 3. Sculpted Anodized Colored Metal Armor Ring (with 6 mechanical armor plates)
+    // 3. Sculpted Anodized Colored Metal Armor Ring
     const armorGrad = ctx.createRadialGradient(-r * 0.24, -r * 0.24, r * 0.06, 0, 0, r * 0.84);
     if (flashWhite) {
       armorGrad.addColorStop(0, '#FFFFFF');
@@ -1359,7 +836,6 @@ export class GangsingArenaRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // 6 Engraved Mechanical Panel Seams & Silver Hex Bolts on Armor Ring
     for (let i = 0; i < 6; i += 1) {
       const a = (i / 6) * TAU + 0.26;
       ctx.strokeStyle = 'rgba(9, 14, 24, 0.7)';
@@ -1402,10 +878,10 @@ export class GangsingArenaRenderer {
 
     ctx.restore(); // end rotating Beyblade assembly
 
-    // 6. High-RPM Circular Spin-Blur Rim Streaks (matches glowing spin ring in Reference!)
+    // 6. High-RPM Circular Spin-Blur Rim Streaks
     if (!reducedMotion) {
       ctx.save();
-      ctx.rotate(-time * 10);
+      ctx.rotate(-time * (4 + (top.spinPower / 100) * 8));
       ctx.lineCap = 'round';
 
       ctx.strokeStyle = `${top.lightColor}AA`;
@@ -1422,23 +898,13 @@ export class GangsingArenaRenderer {
       ctx.restore();
     }
 
-    // Crisp static lens specular reflection on center crystal
+    // Specular reflection on center crystal
     ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
     ctx.beginPath();
     ctx.ellipse(-r * 0.09, -r * 0.1, r * 0.095, r * 0.055, -0.6, 0, TAU);
     ctx.fill();
 
-    if (top.invulnTimer > 0) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.lineWidth = Math.max(1.5, r * 0.075);
-      ctx.setLineDash([r * 0.24, r * 0.16]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.22, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    ctx.restore(); // end low-HP wobble tilt
+    ctx.restore(); // end wobble tilt
     ctx.restore();
   }
 
@@ -1462,7 +928,7 @@ export class GangsingArenaRenderer {
       const size = Math.max(1.2, p.size * s);
 
       if (p.kind === 'trail') {
-        ctx.globalAlpha = alpha * 0.85;
+        ctx.globalAlpha = alpha * 0.72;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(px, py, size * alpha, 0, TAU);
@@ -1470,8 +936,17 @@ export class GangsingArenaRenderer {
         continue;
       }
 
+      if (p.kind === 'splash') {
+        ctx.globalAlpha = alpha * 0.88;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(px, py, size * (0.55 + alpha * 0.55), 0, TAU);
+        ctx.fill();
+        continue;
+      }
+
       if (p.kind === 'ring') {
-        ctx.globalAlpha = alpha * 0.9;
+        ctx.globalAlpha = alpha * 0.85;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(1.6, s * 0.065 * alpha);
         ctx.beginPath();
@@ -1494,7 +969,6 @@ export class GangsingArenaRenderer {
       }
 
       if (p.kind === 'spark') {
-        // Hot incandescent metal spark streak!
         ctx.globalAlpha = alpha;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = Math.max(1.4, size * 0.5);
@@ -1539,4 +1013,3 @@ export class GangsingArenaRenderer {
     ctx.restore();
   }
 }
-
