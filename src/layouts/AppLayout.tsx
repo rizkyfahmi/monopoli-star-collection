@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Star, Users } from 'lucide-react'
+import { Loader2, QrCode, Star, Users } from 'lucide-react'
 import pirateCatalogBg from '../assets/pirate-catalog-bg.jpg'
 import piratePillArrow from '../assets/pirate-pill-arrow.png'
 import piratePillFrame from '../assets/pirate-pill-frame.png'
@@ -10,8 +10,10 @@ import { PirateCatalogLogo, PirateHomeIcon } from '../components/PirateCatalogAr
 import PortraitNotice from '../components/PortraitNotice'
 import PlayerSetupPicker from '../components/PlayerSetupPicker'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
+import { miniGames } from '../data/miniGames'
 import { usePlayers } from '../hooks/usePlayers'
 import { writeSetup } from '../utils/playerSetup'
+import { downloadAllMiniGameQrs } from '../utils/qrDownload'
 
 const PLAYER_COUNT_OPTIONS = Array.from(
   { length: MAX_PLAYERS - MIN_PLAYERS + 1 },
@@ -24,6 +26,7 @@ export default function AppLayout() {
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [pendingCount, setPendingCount] = useState<number | null>(null)
+  const [downloadingQr, setDownloadingQr] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   const isPlayerSelection = pathname === '/' || pathname === '/warna'
@@ -90,6 +93,34 @@ export default function AppLayout() {
             </Link>
 
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5 sm:gap-2.5 sm:pt-2" ref={dropdownRef}>
+              <button
+                type="button"
+                disabled={downloadingQr}
+                onClick={() => {
+                  setDownloadingQr(true)
+                  void downloadAllMiniGameQrs(miniGames).finally(() => setDownloadingQr(false))
+                }}
+                title="Download semua QR Code mini game"
+                aria-label="Download semua QR Code mini game"
+                className="group relative inline-flex h-[44px] w-[48px] select-none items-center justify-center gap-1.5 rounded-2xl px-2 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 disabled:cursor-wait disabled:opacity-75 min-[420px]:w-[110px] min-[420px]:px-3 sm:h-[48px] sm:w-[136px] sm:px-3.5 lg:h-[52px] lg:w-[148px]"
+              >
+                <img
+                  src={piratePillFrame}
+                  alt=""
+                  aria-hidden
+                  draggable={false}
+                  className="pointer-events-none absolute inset-0 h-full w-full select-none object-fill sm:object-contain"
+                />
+                {downloadingQr ? (
+                  <Loader2 className="relative z-10 size-[18px] shrink-0 animate-spin text-[#1c0b02] sm:size-5" aria-hidden />
+                ) : (
+                  <QrCode className="relative z-10 size-[18px] shrink-0 text-[#1c0b02] sm:size-5" strokeWidth={2.5} aria-hidden />
+                )}
+                <span className="font-pirate-display relative z-10 hidden whitespace-nowrap text-[12px] leading-none tracking-tight text-[#1c0b02] min-[420px]:inline sm:text-[14px] lg:text-[15px]">
+                  {downloadingQr ? 'Proses...' : 'QR Game'}
+                </span>
+              </button>
+
               {showPlayers && (
                 <div className="relative">
                   <button
