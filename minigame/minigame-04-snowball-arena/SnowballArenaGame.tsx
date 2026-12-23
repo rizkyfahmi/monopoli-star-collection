@@ -2,24 +2,28 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pause } from 'lucide-react'
 import type { MiniGameProps } from '../../src/types'
-import { getSlotColors } from '../../src/utils/playerColors'
+import { slotColorsFor, seatFor, type Seat } from '../../src/utils/playerSetup'
 import { PLAYER_SLOTS, useKeyboardControls } from '../keyboardControls'
-import { WinPopup, resolvePlayerColorLabel } from '../WinPopup'
-import { RematchBanner } from '../RematchBanner'
+import { WinPopup } from '../WinPopup'
 import { VirtualJoystick } from '../minigame-09-coin-collector/VirtualJoystick'
 import { PauseMenu } from '../minigame-09-coin-collector/PauseMenu'
 import '../minigame-09-coin-collector/theme.css'
 import { MAX_HP, STEP, createState, update } from './engine'
 import { draw } from './render'
 
-const CORNERS = ['left-3 top-3', 'right-3 top-3 items-end', 'left-3 bottom-3', 'right-3 bottom-3 items-end']
+const SEAT_CLASS: Record<Seat, string> = {
+  'top-left': 'left-3 top-3',
+  'top-right': 'right-3 top-3 items-end',
+  'bottom-left': 'left-3 bottom-3',
+  'bottom-right': 'right-3 bottom-3 items-end',
+}
+const DEFAULT_SEATS: readonly Seat[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 
 export default function SnowballArenaGame({ players }: MiniGameProps) {
-  const colors = getSlotColors(players)
+  const colors = slotColorsFor(players)
   const navigate = useNavigate()
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [first] = useState(() => createState(players))
-  const state = useRef(first)
+  const state = useRef(createState(players))
   const inputs = useRef(Array.from({ length: 4 }, () => ({ x: 0, y: 0 })))
   const [paused, setPaused] = useState(false)
   const pausedRef = useRef(paused)
@@ -82,41 +86,45 @@ export default function SnowballArenaGame({ players }: MiniGameProps) {
           <Pause className="size-5" aria-hidden />
         </button>
       </div>
-      {s.fighters.map((f, i) => (
-        <div key={i} className={`pointer-events-none absolute z-10 flex flex-col gap-1 ${CORNERS[i]} ${i > 1 ? 'flex-col-reverse' : ''}`}>
-          <div className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-1" aria-label={`P${i + 1}: ${f.hp > 0 ? `HP ${f.hp}` : 'gugur'}`}>
+      {s.fighters.map((f, i) => {
+        const seat = seatFor(`player-${i + 1}`) ?? DEFAULT_SEATS[i]
+        return (
+        <div key={i} className={`pointer-events-none absolute z-10 flex flex-col gap-1 ${SEAT_CLASS[seat]} ${seat.startsWith('bottom') ? 'flex-col-reverse' : ''}`}>
+          <div className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-1" aria-label={`P${i + 1}: HP ${f.hp}, KO ${f.kos}`}>
             <b className="text-xs" style={{ color: colors[i].color }}>P{i + 1}</b>
             {Array.from({ length: MAX_HP }, (_, h) => (
               <span key={h} className="size-2.5 rounded-full" style={{ background: h < f.hp ? colors[i].color : '#475569' }} />
             ))}
-            {f.hp <= 0 && <b className="ml-1 text-xs">Gugur</b>}
+            <b className="ml-1 text-xs">KO {f.kos}</b>
           </div>
-          <div className={f.hp > 0 ? 'pointer-events-auto' : 'pointer-events-none opacity-40 grayscale'}>
+          <div className="pointer-events-auto">
             <VirtualJoystick
               onChange={(v) => { inputs.current[i] = v }}
               color={colors[i].color} accent={colors[i].color} outline={colors[i].outline}
-              size={size} slot={PLAYER_SLOTS[i]} disabled={paused || f.hp <= 0} ariaLabel={`Analog pemain ${i + 1}`}
+              size={size} slot={PLAYER_SLOTS[i]} disabled={paused} ariaLabel={`Analog pemain ${i + 1}`}
             />
           </div>
         </div>
-      ))}
+        )
+      })}
       {s.countdown > 0 && (
         <p className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-8xl font-black drop-shadow-lg">
           {Math.ceil(s.countdown)}
         </p>
       )}
-      {s.countdown > 0 && s.rematch && <RematchBanner names={s.rematch.map((i) => `P${i + 1}`)} />}
       {paused && (
         <PauseMenu volume={volume} muted={muted} onResume={() => setPaused(false)} onMenu={() => navigate('/games')}
           onRestart={restart} onVolumeChange={setVolume} onToggleMute={() => setMuted((m) => !m)} />
       )}
       {s.winners && (
         <WinPopup
-          winnerName={resolvePlayerColorLabel(colors[s.winners[0]].color, `Pemain ${s.winners[0] + 1}`)}
-          onContinue={() => navigate('/games')}
+          winnerName={s.winners.length > 1 ? 'Seri' : `Pemain ${s.winners[0] + 1}`}
+          description={s.winners.map((i) => `P${i + 1}: ${s.fighters[i].kos} KO`).join(', ')}
+          onContinue={restart}
         />
       )}
     </div>
   )
 }
+
 

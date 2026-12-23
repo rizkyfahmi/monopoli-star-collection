@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   AiController,
   Difficulty,
@@ -130,6 +131,8 @@ const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
     yRatio: 5.32,
   },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 const EXPLOSION_LIFETIME = 0.36;
 const REGEN_APPEAR_TIME = 0.42;
@@ -1496,3 +1499,5 @@ export class TrapArenaEngine {
     this.state.particles = alive;
   }
 }
+
+

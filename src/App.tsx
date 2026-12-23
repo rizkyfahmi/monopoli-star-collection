@@ -4,6 +4,7 @@ import RequirePlayers from './components/RequirePlayers'
 import PlayerSelectionPage from './pages/PlayerSelectionPage'
 import MainPage from './pages/MainPage'
 import MiniGamePage from './pages/MiniGamePage'
+import SetupPage from './pages/SetupPage'
 import NotFoundPage from './pages/NotFoundPage'
 
 export default function App() {
@@ -11,6 +12,7 @@ export default function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route index element={<PlayerSelectionPage />} />
+        <Route path="atur" element={<SetupPage />} />
         <Route element={<RequirePlayers />}>
           <Route path="games" element={<MainPage />} />
           <Route path="game/:slug" element={<MiniGamePage />} />
@@ -21,5 +23,7 @@ export default function App() {
     </Routes>
   )
 }
+
+
 
 

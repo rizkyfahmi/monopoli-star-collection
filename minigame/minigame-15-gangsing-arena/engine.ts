@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   GameEvent,
   GameInput,
@@ -108,6 +109,8 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
     spawnY: 1.75,
   },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 /** Clockwise vertices of the landscape Octagon Arena. */
 export const OCTAGON_VERTICES: readonly Vec2[] = [
@@ -1005,4 +1008,6 @@ export class GangsingArenaEngine {
     }
   }
 }
+
+
 

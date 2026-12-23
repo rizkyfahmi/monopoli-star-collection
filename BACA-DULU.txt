@@ -1,0 +1,5 @@
+Salin isi zip ini ke folder root project (timpa file lama).
+Lalu HAPUS file ini:
+- minigame/minigame-04-snowball-arena/bot.ts
+- src/pages/ColorSelectionPage.tsx
+- src/pages/LobbyPage.tsx

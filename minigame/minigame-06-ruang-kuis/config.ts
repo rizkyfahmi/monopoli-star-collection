@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type { PlayerId, Vec2 } from './types';
 
 /** Semua angka keseimbangan dan tata letak ruangan. Satuan: unit ruangan 16 x 9. */
@@ -67,5 +68,9 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
   { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#EF4444', deepColor: '#B91C1C', outline: '#FEE2E2', spawn: { x: 6, y: 8.35 } },
   { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7', spawn: { x: 10, y: 8.35 } },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id);
+
+

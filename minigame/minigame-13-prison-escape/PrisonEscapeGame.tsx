@@ -1,3 +1,4 @@
+import { seatFor } from '../../src/utils/playerSetup';
 import {
   Menu as MenuIcon,
   Pause,
@@ -138,6 +139,8 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
  * - P4 Hijau  : bottom-right
  */
 const getPlayerCorner = (playerId: PlayerId): CornerSlot => {
+  const seat = seatFor(playerId);
+  if (seat) return seat;
   if (playerId === 'player-1') return 'bottom-left';
   if (playerId === 'player-2') return 'top-right';
   if (playerId === 'player-3') return 'top-left';
@@ -650,6 +653,8 @@ export default function PrisonEscapeGame({ players: playerCount }: MiniGameProps
     </main>
   );
 }
+
+
 
 
 

@@ -1,3 +1,4 @@
+import { themeByChosenColor } from '../../src/utils/playerSetup';
 import { LayerCache } from '../layerCache';
 import type {
   ArenaViewport,
@@ -63,6 +64,7 @@ const TERRITORY_SURFACE_THEMES: Record<number, TerritorySurfaceTheme> = {
     gridColor: '#6FFF6B',
   },
 };
+themeByChosenColor(TERRITORY_SURFACE_THEMES, [1, 2, 3, 4], ['red', 'blue', 'yellow', 'green']);
 
 interface ContourVertex {
   x: number;
@@ -138,6 +140,7 @@ const HYPERCAR_THEMES: Record<number, HypercarTheme> = {
     hornTip: '#A855F7',
   },
 };
+themeByChosenColor(HYPERCAR_THEMES, [1, 2, 3, 4], ['red', 'blue', 'yellow', 'green']);
 
 interface SidelinePropCar {
   side: 'left' | 'right';
@@ -2323,5 +2326,7 @@ export class NeonTerritoryRenderer {
     ctx.restore();
   }
 }
+
+
 
 

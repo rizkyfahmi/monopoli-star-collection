@@ -1,3 +1,4 @@
+import { seatFor } from '../../src/utils/playerSetup';
 import {
   Heart,
   Menu as MenuIcon,
@@ -141,6 +142,8 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
  * - P4 Hijau  : Bottom-Right
  */
 const getPlayerCorner = (id: PlayerId): CornerSlot => {
+  const seat = seatFor(id);
+  if (seat) return seat;
   switch (id) {
     case 'player-1':
       return 'bottom-left';
@@ -746,6 +749,8 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
     </main>
   );
 }
+
+
 
 
 

@@ -1,8 +1,7 @@
 /**
  * WARNA PION PEMAIN
  * -----------------
- * 4 warna tetap. Pemain memilihnya di lobi (hanya bila 2 atau 3 pemain); bila 4 pemain, semua warna
- * terpakai dan urutan bawaan dipakai. Game menerima hasilnya lewat prop `colors` (satu entri per slot pemain).
+ * 4 warna tetap. Dipilih di halaman /atur untuk 2, 3, maupun 4 pemain (lihat playerSetup.ts).
  */
 
 export type PlayerColor = 'red' | 'yellow' | 'blue' | 'green'
@@ -36,9 +35,6 @@ export const DEFAULT_COLOR_ORDER: readonly PlayerColor[] = ['yellow', 'blue', 'r
 export const isPlayerColor = (value: unknown): value is PlayerColor =>
   typeof value === 'string' && Object.prototype.hasOwnProperty.call(PLAYER_COLOR_PALETTE, value)
 
-/** Pilih warna hanya untuk 2 atau 3 pemain. Dengan 4 pemain semua warna terpakai. */
-export const needsColorPick = (playerCount: number): boolean => playerCount === 2 || playerCount === 3
-
 /** Pilihan sah: panjang = jumlah pemain, semua warna dikenal dan tidak kembar. */
 export function isValidColorChoice(playerCount: number, chosen: unknown): chosen is PlayerColor[] {
   return (
@@ -49,13 +45,4 @@ export function isValidColorChoice(playerCount: number, chosen: unknown): chosen
   )
 }
 
-/**
- * Warna tiap slot pemain (indeks 0 = pemain 1). Memakai pilihan pemain bila sah dan jumlah pemainnya 2-3;
- * selain itu (4 pemain, belum memilih, atau pilihan rusak) memakai urutan bawaan.
- */
-export function getSlotColors(playerCount: number, chosen?: readonly PlayerColor[] | null): PlayerColorInfo[] {
-  const count = Math.max(1, Math.min(DEFAULT_COLOR_ORDER.length, Math.floor(playerCount)))
-  const ids =
-    needsColorPick(count) && isValidColorChoice(count, chosen) ? chosen : DEFAULT_COLOR_ORDER.slice(0, count)
-  return ids.map((id) => PLAYER_COLOR_PALETTE[id])
-}
+

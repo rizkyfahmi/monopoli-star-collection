@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import { COLS, ROWS, cellAt, cellAtPoint, cellIndex, createMap } from './map';
 import { CELL_VOID, CELL_WALL } from './types';
 import type {
@@ -73,6 +74,8 @@ const PLAYER_PRESETS: readonly PlayerBlueprint[] = [
   { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#3B82F6', deepColor: '#1D4ED8', outline: '#DBEAFE' },
   { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7' },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_PRESETS);
 
 /* ------------------------------------------------------------------ */
 /* Util                                                                */
@@ -878,3 +881,5 @@ export class TankBattleEngine {
     }
   }
 }
+
+

@@ -11,18 +11,15 @@ import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
-import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
-import { drawCinematic } from '../cinematic';
+import { WinPopup } from '../WinPopup';
 import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
-import { gateMoves } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
-import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
 import type {
   GameEvent,
   MemoryArenaUiState,
-  PlayerHudInfo,
   PlayerId,
   PlayerMoveMap,
   Vec2,
@@ -33,13 +30,17 @@ import {
   MemoryArenaEngine,
 } from './engine';
 import { MemoryArenaRenderer } from './render';
+import { BOT } from '../../src/bot/bridge';
 import { useBotDriver } from '../../src/bot/useBot';
 import { KeyHints } from '../KeyHints';
 import { usePlayerInput } from '../input';
 import type { PlayerInputController } from '../input';
 
 const VOLUME_STORAGE_KEY = 'fruit-memory-arena:volume';
-const HUD_TOP_INSET = 56;
+/** Langkah simulasi tetap; frame lambat dikejar maksimal MAX_STEPS langkah. */
+const STEP = 1 / 60;
+const MAX_STEPS = 5;
+const PLAYER_IDS: readonly PlayerId[] = ['player-1', 'player-2', 'player-3', 'player-4'];
 
 interface SafeInsets {
   top: number;
@@ -54,7 +55,7 @@ interface ViewportLayout {
   cornerX: number;
   cornerY: number;
   safe: SafeInsets;
-  boardInsets: SafeInsets;
+  arenaInsets: SafeInsets;
   portrait: boolean;
 }
 
@@ -89,26 +90,16 @@ const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   const portrait = height >= width;
-  // Ukuran lama: hanya dipakai untuk menghitung papan agar ukuran papan tetap seperti semula.
-  const baseStick = Math.round(clamp(Math.min(width, height) * 0.2, 68, 132) * stageScale(width, height));
   const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
-  const stickGap = Math.round(20 * stageScale(width, height));
-  const boardInsets = portrait
-    ? {
-        top: safe.top + baseStick + stickGap,
-        right: safe.right,
-        bottom: safe.bottom + baseStick + stickGap,
-        left: safe.left,
-      }
-    : {
-        top: safe.top + HUD_TOP_INSET,
-        // Never narrower than a flying TV needs on either side of the floor.
-        right: safe.right + Math.max(baseStick + stickGap, Math.round(height * 0.24)),
-        bottom: safe.bottom + 10,
-        left: safe.left + Math.max(baseStick + stickGap, Math.round(height * 0.24)),
-      };
-  return { stickSize, cornerX: corner.x, cornerY: corner.y, safe, boardInsets, portrait };
+  const side = Math.round(stickSize + corner.x + 6);
+  const arenaInsets = {
+    top: safe.top + 4,
+    right: safe.right + side,
+    bottom: safe.bottom + 4,
+    left: safe.left + side,
+  };
+  return { stickSize, cornerX: corner.x, cornerY: corner.y, safe, arenaInsets, portrait };
 };
 
 const controlPosition = (
@@ -146,17 +137,13 @@ const readStoredVolume = (): number => {
   }
 };
 
-const joystickAccent = (player: PlayerHudInfo): string => player.color;
-
 const formatPercent = (volume: number): string => `${Math.round(volume * 100)}%`;
 
 /**
- * Fruit Memory Arena — one device, four players, four corner analog sticks.
- *
- * The game starts immediately (no lobby). A round follows:
- * COUNTDOWN → ROUND_INTRO → MEMORIZE (15s) → ANNOUNCE (1s) → CHOOSE (3s) → REVEAL.
- * The safe fruits are hidden while the tiles are being memorized, then revealed
- * on the announcement board. Eliminated players lose their analog stick.
+ * Buah di Lautan: satu perangkat, sampai empat pemain, empat analog di pojok.
+ * Tim kiri (P1 & P3) lawan tim kanan (P2 & P4), masing-masing di dek sendiri.
+ * Ronde: COUNTDOWN → ROUND_INTRO → MEMORIZE (15 dtk) → ANNOUNCE (1 dtk) → CHOOSE (8 dtk) → REVEAL.
+ * Ketuk analog = ambil/taruh/tukar box.
  */
 export default function FruitMemoryGame({ players: playerCount }: MiniGameProps) {
   const navigate = useNavigate();
@@ -186,19 +173,34 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
   pausedRefValue.current = paused;
   pausedRef.current = paused;
 
-  const padHandlers = useMemo<Record<PlayerId, (vector: Vec2) => void>>(() => {
-    const make = (id: PlayerId) => (vector: Vec2) => {
-      controllerRef.current?.setAnalog(id, vector);
-    };
+  /** Jari masih menempel di analog: vektor nol di tengah bukan berarti dilepas. */
+  const touchHeld = useRef(new Set<PlayerId>());
+  /** Analog/tombol sedang mendorong, dipakai untuk mendeteksi "lepas". */
+  const pushing = useRef(new Set<PlayerId>());
+
+  const padHandlers = useMemo(() => {
+    const make = (id: PlayerId) => ({
+      move: (vector: Vec2) => {
+        if (vector.x !== 0 || vector.y !== 0) touchHeld.current.add(id);
+        controllerRef.current?.setAnalog(id, vector);
+      },
+      release: () => {
+        touchHeld.current.delete(id);
+        pushing.current.delete(id);
+        if (!pausedRef.current) engine.release(id);
+      },
+    });
     return {
       'player-1': make('player-1'),
       'player-2': make('player-2'),
       'player-3': make('player-3'),
       'player-4': make('player-4'),
     };
-  }, []);
+  }, [engine]);
 
   const resetMoves = useCallback(() => {
+    touchHeld.current.clear();
+    pushing.current.clear();
     controllerRef.current?.reset();
   }, []);
 
@@ -223,11 +225,28 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     enabled: !paused,
     playerCount,
     onMove: (slot, vector) => {
-      movesRef.current[slot as PlayerId] = vector;
+      const id = slot as PlayerId;
+      movesRef.current[id] = vector;
+      if (vector.x !== 0 || vector.y !== 0) {
+        pushing.current.add(id);
+      } else pushing.current.delete(id);
     },
     onActivity: unlockAudio,
   });
   controllerRef.current = input;
+  useEffect(() => {
+    const keys: Record<string, PlayerId> = {
+      Space: 'player-1', Enter: 'player-2', NumpadEnter: 'player-2', KeyR: 'player-3', KeyO: 'player-4',
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      const id = keys[event.code];
+      if (!id || event.repeat || pausedRef.current) return;
+      event.preventDefault();
+      engine.release(id); // aksi ambil/taruh
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [engine]);
   const restart = useCallback(() => {
     const audio = audioRef.current;
     if (audio && audioUnlockedRef.current) audio.playUiClick();
@@ -368,14 +387,14 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     let frame = 0;
     let disposed = false;
     let last = performance.now();
-    let uiClock = 0;
-    let lastPhase = engine.state.phase;
-    let lastRound = engine.state.round;
-    let lastRevealSound = 0;
-    let lastImpactSound = 0;
-    let lastBumpSound = 0;
+    let accumulator = 0;
+    let uiKey = -1;
+    let locked = false;
+    let lastPeekSound = 0;
     let viewWidth = 0;
     let viewHeight = 0;
+    const botPushing = new Set<PlayerId>();
+    const options = { width: 0, height: 0, time: 0, alpha: 0, top: 0, right: 0, bottom: 0, left: 0, reducedMotion: false };
 
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -383,7 +402,9 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     const resize = (): void => {
         const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
-      const dpr = quality.dpr(canvas.clientWidth, canvas.clientHeight);
+      // HD tetap: penurunan kualitas adaptif tidak boleh di bawah 1,5x agar gambar tidak buram.
+      const device = window.devicePixelRatio || 1;
+      const dpr = Math.max(Math.min(device, 2), Math.min(2.5, quality.dpr(width, height)));
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
 
@@ -407,111 +428,82 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     window.addEventListener('orientationchange', resize);
 
     const handleEvent = (event: GameEvent): void => {
-      if (!audioUnlockedRef.current) return;
       const audio = audioRef.current;
-      if (!audio) return;
-      const stamp = performance.now();
-
+      if (!audio || !audioUnlockedRef.current) return;
       switch (event.type) {
-        case 'countdown':
-          audio.playCountdown(event.value);
-          break;
-        case 'round-intro':
-          audio.playUiClick();
-          break;
-        case 'memorize-start':
-          audio.playReveal();
-          break;
-        case 'announce-start':
-          audio.playMatch();
-          break;
-        case 'choose-start':
-          audio.playGo();
-          break;
-        case 'tile-open':
-          if (stamp - lastRevealSound > 95) {
-            lastRevealSound = stamp;
+        case 'countdown': audio.playCountdown(event.value); break;
+        case 'round-intro': audio.playUiClick(); break;
+        case 'memorize-start': audio.playReveal(); break;
+        case 'announce-start': audio.playMatch(); break;
+        case 'choose-start': audio.playGo(); break;
+        case 'peek': {
+          const stamp = performance.now();
+          if (stamp - lastPeekSound > 95) {
+            lastPeekSound = stamp;
             audio.playReveal();
           }
           break;
-        case 'evaluate':
-          audio.playReveal();
-          break;
-        case 'safe':
-          if (stamp - lastImpactSound > 110) {
-            lastImpactSound = stamp;
-            audio.playMatch();
-          }
-          break;
-        case 'fall':
-          if (stamp - lastImpactSound > 90) {
-            lastImpactSound = stamp;
-            audio.playWrong();
-          }
-          break;
-        case 'round-clear':
-          audio.playWaveClear();
-          break;
-        case 'tick':
-          audio.playTick(event.secondsLeft);
-          break;
-        case 'victory':
-          audio.playVictory();
-          break;
-        case 'bump':
-          if (stamp - lastBumpSound > 240) {
-            lastBumpSound = stamp;
-            audio.playBump();
-          }
-          break;
-        default:
-          break;
+        }
+        case 'pickup': audio.playUiClick(); break;
+        case 'place': if (event.submitted) audio.playMatch(); else audio.playBump(); break;
+        case 'tick': audio.playTick(event.secondsLeft); break;
+        case 'break': audio.playReveal(); break;
+        case 'sink': audio.playWrong(); break;
+        case 'round-clear': audio.playWaveClear(); break;
+        case 'victory': audio.playVictory(); break;
       }
     };
 
     const loop = (now: number): void => {
-      if (quality.tick(now)) resize();
       if (disposed) return;
-      const dt = clamp((now - last) / 1000, 0, 0.05);
+      frame = requestAnimationFrame(loop);
+      if (quality.tick(now)) resize();
+      const elapsed = clamp((now - last) / 1000, 0, STEP * MAX_STEPS);
       last = now;
+      if (portraitRef.current || viewWidth <= 0 || viewHeight <= 0) return;
 
-      if (!portraitRef.current && viewWidth > 0 && viewHeight > 0) {
-        if (!pausedRef.current) {
-          botRef.current?.(engine.state, movesRef.current, dt);
-          const events = engine.update(dt, { moves: gateMoves(engine.state.phase, 'locked', movesRef.current) });
-          for (const event of events) handleEvent(event);
-        }
-
-        const activeLayout = layoutRef.current;
-        renderer.draw(context, engine.state, {
-          width: viewWidth,
-          height: viewHeight,
-          dt,
-          time: now / 1000,
-          topInset: activeLayout.boardInsets.top,
-          bottomInset: activeLayout.boardInsets.bottom,
-          leftInset: activeLayout.boardInsets.left,
-          rightInset: activeLayout.boardInsets.right,
-          reducedMotion: motionQuery.matches,
-        });
-        if (quality.level === 0) drawCinematic(context, canvas);
-
-        if (!pausedRef.current) {
-          uiClock += dt;
-          if (
-            uiClock >= 0.08 ||
-            engine.state.phase !== lastPhase ||
-            engine.state.round !== lastRound
-          ) {
-            lastPhase = engine.state.phase;
-            lastRound = engine.state.round;
-            uiClock = 0;
-            setUi(engine.getUiState());
+      if (!pausedRef.current) {
+        accumulator += elapsed;
+        while (accumulator >= STEP) {
+          accumulator -= STEP;
+          if (BOT.on && botRef.current) {
+            botRef.current(engine.state, movesRef.current, STEP);
+            for (const id of PLAYER_IDS) {
+              const move = movesRef.current[id];
+              if (move.x !== 0 || move.y !== 0) botPushing.add(id);
+              else if (botPushing.delete(id)) engine.release(id);
+            }
           }
+          for (const event of engine.update(STEP, movesRef.current)) handleEvent(event);
         }
       }
 
-      frame = requestAnimationFrame(loop);
+      const insets = layoutRef.current.arenaInsets;
+      options.width = viewWidth;
+      options.height = viewHeight;
+      options.time = now / 1000;
+      options.alpha = accumulator / STEP;
+      options.top = insets.top;
+      options.right = insets.right;
+      options.bottom = insets.bottom;
+      options.left = insets.left;
+      options.reducedMotion = motionQuery.matches;
+      renderer.draw(context, engine, options);
+
+      // React hanya dirender ulang saat sesuatu yang tampil di DOM berubah.
+      const state = engine.state;
+      const key =
+        state.round * 100000 +
+        ['COUNTDOWN', 'ROUND_INTRO', 'MEMORIZE', 'ANNOUNCE', 'CHOOSE', 'REVEAL', 'FINISHED'].indexOf(state.phase) * 1000 +
+        Math.ceil(state.countdown) * 100 +
+        (state.goFlash > 0 ? 50 : 0);
+      if (key !== uiKey) {
+        uiKey = key;
+        const nowLocked = state.phase === 'REVEAL';
+        if (nowLocked && !locked) resetMoves(); // waktu habis: kunci semua input
+        locked = nowLocked;
+        setUi(engine.getUiState());
+      }
     };
 
     frame = requestAnimationFrame(loop);
@@ -523,26 +515,21 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       window.removeEventListener('resize', resize);
       window.removeEventListener('orientationchange', resize);
     };
-  }, [engine, renderer]);
+  }, [engine, renderer, botRef, resetMoves]);
 
-  const alivePlayers = ui.players.filter((player) => player.alive);
-  const winner =
-    ui.result?.standings.find((row) => row.isWinner) ??
-    ui.players.find((player) => player.id === ui.winnerId) ??
-    null;
-  const winnerLabel = winner ? resolvePlayerColorLabel(winner.color, winner.name) : '';
+  const winnerLabel = ui.winner ? engine.teamLabel(ui.winner) : '';
   const VolumeIcon = volume <= 0 ? VolumeX : Volume2;
 
   return (
     <main
-      className="fruit-memory fixed inset-0 z-50 select-none overflow-hidden bg-sky-600 text-ash-100"
+      className="fruit-memory fixed inset-0 z-50 select-none overflow-hidden bg-sky-800 text-ash-100"
       onPointerDownCapture={unlockAudio}
       onContextMenu={(event) => event.preventDefault()}
     >
       <canvas
         ref={canvasRef}
         className="pointer-events-none absolute inset-0 h-full w-full"
-        aria-label="Buah di Awan board"
+        aria-label="Arena Buah di Lautan"
       />
 
       <div
@@ -554,27 +541,28 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
           onClick={handlePause}
           disabled={ui.phase === 'FINISHED'}
           aria-label="Jeda permainan"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 backdrop-blur-md transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.12] bg-lava-950/55 text-ash-200 transition-colors hover:border-white/30 hover:text-ash-100 disabled:pointer-events-none disabled:opacity-25"
         >
           <Pause size={18} />
         </button>
       </div>
 
       {ui.phase !== 'FINISHED' &&
-        alivePlayers.map((player) => (
+        ui.players.map((player) => (
           <div
             key={`${player.id}-${runKey}`}
             className="pointer-events-auto absolute z-20"
             style={controlPosition(player.id, layout, ui.players.length)}
           >
             <VirtualJoystick
-              onChange={padHandlers[player.id]}
+              onChange={padHandlers[player.id].move}
+              onRelease={padHandlers[player.id].release}
               color={player.color}
-              accent={joystickAccent(player)}
+              accent={player.color}
               outline={player.outline}
               size={layout.stickSize}
-              disabled={paused}
-              ariaLabel={`Kontrol gerak ${player.name}`}
+              disabled={paused || ui.phase === 'REVEAL'}
+              ariaLabel={`Kontrol gerak ${player.shortName}`}
               slot={player.id}
             />
           </div>
@@ -585,7 +573,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
       <StartCountdown phase={ui.phase} countdown={ui.countdown} goFlash={ui.goFlash} />
 
       {paused ? (
-        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6 backdrop-blur-sm">
+        <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/65 px-4 py-6">
           <div className="w-full max-w-xs border border-white/[0.12] bg-[linear-gradient(160deg,rgba(44,25,21,0.98),rgba(15,8,7,0.99))] px-5 py-6 shadow-[0_28px_80px_rgba(0,0,0,0.7)]">
             <h2 className="text-center font-display text-3xl font-extrabold uppercase tracking-[-0.03em] text-ash-100">
               Jeda
@@ -643,14 +631,10 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
         </div>
       ) : null}
 
-      {ui.phase === 'FINISHED' && winner ? (
+      {ui.phase === 'FINISHED' && ui.winner ? (
         <WinPopup winnerName={winnerLabel} onContinue={handleOpenMenu} />
       ) : null}
     <KeyHints playerCount={playerCount} inset={layout.safe} />
     </main>
   );
 }
-
-
-
-

@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import {
   ARENA_H,
   ARENA_W,
@@ -96,6 +97,8 @@ const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
   { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#EF4444', deepColor: '#B91C1C', outline: '#FEE2E2', spawn: { x: SPAWN_INSET, y: ARENA_H - SPAWN_INSET } },
   { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7', spawn: { x: ARENA_W - SPAWN_INSET, y: ARENA_H - SPAWN_INSET } },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 /** 2 pemain berhadapan diagonal (P2 di kanan bawah); selebihnya urut per pojok. */
 const lineup = (playerCount: number): PlayerBlueprint[] => {
@@ -622,4 +625,6 @@ export class CoinCollectorEngine {
     state.popups = state.popups.filter((popup) => popup.age < popup.life);
   }
 }
+
+
 

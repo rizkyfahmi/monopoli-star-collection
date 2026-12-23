@@ -1,3 +1,4 @@
+import { themeByChosenColor } from '../../src/utils/playerSetup';
 import { LayerCache } from '../layerCache';
 import { FINISH_LINE_X, isOnIce, MAX_SPEED, RESPAWN_DURATION } from './engine';
 import type {
@@ -131,6 +132,8 @@ const JETSKI_THEMES: Record<PlayerId, JetSkiTheme> = {
     wakeTint: 'rgba(78, 246, 38, 0.72)',
   },
 };
+// Livery mengikuti warna pilihan pemain.
+themeByChosenColor(JETSKI_THEMES, ['player-1', 'player-2', 'player-3', 'player-4'], ['red', 'blue', 'yellow', 'green']);
 
 /**
  * Pre-renders a high-definition top-down Sport Jet Ski (380x240) with chiseled gunmetal
@@ -1947,5 +1950,7 @@ export class IceDriftRenderer {
     ctx.fillRect(0, 0, width, height);
   }
 }
+
+
 
 

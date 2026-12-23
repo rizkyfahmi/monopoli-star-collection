@@ -1,3 +1,4 @@
+import { seatFor, seatStyle } from '../../src/utils/playerSetup';
 import {
   Clock,
   Crosshair,
@@ -119,6 +120,8 @@ const computeLayout = (): ViewportLayout => {
 /** Pojok tiap pemain sama dengan pojok pangkalan tank-nya. */
 const controlPosition = (playerId: PlayerId, layout: ViewportLayout, playerCount: number): CSSProperties => {
   const margin = 8;
+  const seat = seatFor(playerId);
+  if (seat) return seatStyle(seat, layout.safe, margin, margin);
   if (playerCount === 2 && playerId === 'player-2') {
     return { right: layout.safe.right + margin, bottom: layout.safe.bottom + margin };
   }
@@ -625,6 +628,8 @@ export default function TankBattleGame({ players: playerCount }: MiniGameProps) 
     </main>
   );
 }
+
+
 
 
 

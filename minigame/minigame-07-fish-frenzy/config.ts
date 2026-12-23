@@ -1,3 +1,4 @@
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 import type { PlayerId } from './types';
 
 /** Angka keseimbangan Fish Frenzy. Satuan: piksel dunia. */
@@ -62,6 +63,8 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
   { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#EF4444', deepColor: '#B91C1C', outline: '#FEE2E2' },
   { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7' },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id);
 
@@ -71,9 +74,12 @@ export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id
  * Main berdua: P1 kiri atas, P2 kanan bawah.
  */
 export const zoneCenter = (playerId: PlayerId, playerCount: number): { x: number; y: number } => {
-  const left = playerId === 'player-1' || playerId === 'player-3';
-  const top = playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
+  const seat = seatFor(playerId);
+  const left = seat ? seat.endsWith('left') : playerId === 'player-1' || playerId === 'player-3';
+  const top = seat ? seat.startsWith('top') : playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return { x: (left ? -1 : 1) * ARENA_RADIUS * 0.92, y: (top ? -1 : 1) * ARENA_RADIUS * 0.62 };
 };
+
+
 
 

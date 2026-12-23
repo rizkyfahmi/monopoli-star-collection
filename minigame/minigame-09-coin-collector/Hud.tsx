@@ -1,3 +1,4 @@
+import { seatFor } from '../../src/utils/playerSetup';
 import { Coins, Pause, Timer } from 'lucide-react';
 import type { PlayerHudInfo, PlayerId } from './types';
 
@@ -59,8 +60,9 @@ export function Hud({
   pauseDisabled,
   onPause,
 }: HudProps) {
-  const left = players.filter((p) => p.id === 'player-1' || p.id === 'player-3');
-  const right = players.filter((p) => p.id === 'player-2' || p.id === 'player-4');
+  const onLeft = (id: string) => seatFor(id)?.endsWith('left') ?? (id === 'player-1' || id === 'player-3');
+  const left = players.filter((p) => onLeft(p.id));
+  const right = players.filter((p) => !onLeft(p.id));
   const urgent = timeLeft <= 10;
 
   return (
@@ -109,4 +111,6 @@ export function Hud({
     </div>
   );
 }
+
+
 

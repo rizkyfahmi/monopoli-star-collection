@@ -23,7 +23,7 @@ export default function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
-  const isPlayerSelection = pathname === '/'
+  const isPlayerSelection = pathname === '/' || pathname === '/atur'
   const isCatalog = pathname === '/games'
   const showPlayers = players !== null && !isPlayerSelection
 
@@ -161,6 +161,17 @@ export default function AppLayout() {
                             </button>
                           )
                         })}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpen(false)
+                            navigate('/atur')
+                          }}
+                          className="font-pirate-display pirate-dropdown-option flex min-h-[44px] w-full items-center rounded-xl px-3 py-2 text-sm tracking-tight transition hover:brightness-105 active:scale-95"
+                        >
+                          Warna &amp; posisi
+                        </button>
                       </div>
                     </div>
                   )}
@@ -225,3 +236,5 @@ export default function AppLayout() {
     </div>
   )
 }
+
+

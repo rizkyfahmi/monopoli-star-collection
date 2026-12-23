@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   DeathReason,
   GameEvent,
@@ -95,6 +96,8 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
     glowColor: '#4ADE80',
   },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 interface CornerSpawn {
   x: number;
@@ -1249,4 +1252,6 @@ export class NeonTerritoryEngine {
     }
   }
 }
+
+
 

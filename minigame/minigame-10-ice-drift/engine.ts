@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   CheckpointZone,
   CurbQuad,
@@ -396,6 +397,8 @@ export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
     outline: '#DCFCE7',
   },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 export const createDefaultMoves = (): PlayerMoveMap => ({
   'player-1': { x: 0, y: 0 },
@@ -1336,4 +1339,6 @@ export class IceDriftEngine {
     }
   }
 }
+
+
 

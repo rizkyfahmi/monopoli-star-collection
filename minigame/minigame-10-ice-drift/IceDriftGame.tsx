@@ -1,3 +1,4 @@
+import { seatFor } from '../../src/utils/playerSetup';
 import {
   Menu as MenuIcon,
   Pause,
@@ -155,6 +156,8 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
 };
 
 const getPlayerCorner = (playerId: PlayerId, playerCount: number): CornerSlot => {
+  const seat = seatFor(playerId);
+  if (seat) return seat;
   // 2 pemain: ditempatkan diagonal berseberangan (P1 kiri atas, P2 kanan bawah) agar ergonomis.
   if (playerCount === 2 && playerId === 'player-2') {
     return 'bottom-right';
@@ -701,6 +704,8 @@ export default function IceDriftGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+
+
 
 
 

@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   CellZone,
   ExitGate,
@@ -189,6 +190,8 @@ export const PLAYER_BLUEPRINTS: readonly PlayerSlotBlueprint[] = [
     },
   },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYER_BLUEPRINTS);
 
 /** Symmetric concrete maze walls matching the prison layout & corridor intersections. */
 export const PRISON_WALLS: readonly WallRect[] = [
@@ -1993,4 +1996,6 @@ export class PrisonEscapeEngine {
     }
   }
 }
+
+
 

@@ -1,3 +1,4 @@
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 import type { PlayerDef } from './types';
 
 /** Ukuran dunia virtual; kanvas diskalakan "contain" ke layar. */
@@ -10,6 +11,8 @@ export const PLAYERS: readonly PlayerDef[] = [
   { id: 'player-3', index: 2, name: 'Player 3', shortName: 'P3', color: '#EF4444', deep: '#B91C1C', outline: '#FEE2E2', base: '#3F0F0F' },
   { id: 'player-4', index: 3, name: 'Player 4', shortName: 'P4', color: '#22C55E', deep: '#15803D', outline: '#DCFCE7', base: '#0B3018' },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(PLAYERS);
 
 /** Posisi benteng saat 4 pemain: sejajar di bawah, urut kiri ke kanan P1..P4. */
 export const CASTLE_XS = [410, 670, 930, 1190] as const;
@@ -60,5 +63,7 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** Jeda antar monster biasa (detik) menyempit seiring waktu (disesuaikan untuk ronde 1 menit). */
 export const normalInterval = (t: number): number => lerp(2.2, 0.95, clamp01(t / 44));
 export const normalSpeed = (t: number): number => lerp(52, 86, clamp01(t / 52));
+
+
 
 

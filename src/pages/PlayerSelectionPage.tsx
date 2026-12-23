@@ -54,7 +54,7 @@ export default function PlayerSelectionPage() {
   const proceed = () => {
     if (selected === null) return
     setPlayers(selected)
-    navigate(target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games')
+    navigate(target && supportsPlayers(target, selected) ? `/atur?${GAME_QUERY_KEY}=${target.slug}` : '/atur')
   }
 
   return (
@@ -244,3 +244,5 @@ export default function PlayerSelectionPage() {
     </div>
   )
 }
+
+

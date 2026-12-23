@@ -1,1054 +1,538 @@
-import type {
-  FruitKind,
-  GameConfig,
-  GameEvent,
-  GameInput,
-  GameState,
-  GridTile,
-  MatchEndReason,
-  MemoryArenaUiState,
-  PadStatus,
-  Player,
-  PlayerId,
-  PlayerStanding,
-  TargetItem,
-  Vec2,
-} from './types';
+import type { FruitBox, FruitKind, GameEvent, GameState, MemoryArenaUiState, Player, PlayerId, PlayerMoveMap, TeamId, Vec2 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
 
-export const GRID_SIZE = 4;
-export const TILE_COUNT = GRID_SIZE * GRID_SIZE;
-
-const TAU = Math.PI * 2;
-const MAX_PARTICLES = 620;
-const PLAYER_RADIUS = 0.3;
-const FALL_ANIMATION_SECONDS = 0.9;
-/** Selisih jatuh sampai sekian milidetik dianggap bersamaan (seri). */
-const TIE_WINDOW_MS = 150;
-/** Every non-target floor drops at this same moment of the reveal phase. */
-const COLLAPSE_DELAY_SECONDS = 0.55;
-/** Lama satu petak naik dari bawah saat lantai dibangun ulang. */
-const RISE_SECONDS = 0.7;
-/** Jeda antar baris: baris paling bawah naik duluan, lalu merambat ke atas. */
-const RISE_ROW_STAGGER = 0.12;
-const RISE_COL_STAGGER = 0.03;
-
-/** Fruits used across the board and the safe-fruit announcement board. */
-export const FRUIT_POOL: readonly FruitKind[] = [
-  'watermelon',
-  'orange',
-  'banana',
-  'kiwi',
-  'grape',
-  'mango',
-  'strawberry',
-  'pineapple',
-  'apple',
-  'cherry',
-];
-
-export const DEFAULT_CONFIG: GameConfig = {
-  gridSize: GRID_SIZE,
-  playerSpeed: 1.45,
-  countdownSeconds: 3,
-  roundIntroSeconds: 1.6,
-  memorizeSeconds: 15,
-  announceSeconds: 1,
-  chooseSeconds: 3,
-  tileRevealSeconds: 2.1,
-  maxOpenTiles: 6,
-  fruitStartCount: 3,
-  fruitMaxCount: FRUIT_POOL.length,
+export const WORLD = { width: 26, height: 19 } as const;
+/** Area jalan di dek dalam koordinat lokal kapal (x dari buritan ke arah monster). */
+/** Dek dalam koordinat lokal: x dari buritan ke haluan, y menyamping (0 = tengah). */
+export const DECK = { minX: 0.2, maxX: 8.7, half: 2.1, length: 10.5 } as const;
+export const BOX_SIZE = 1;
+export const BOXES_PER_DECK = 10;
+/** Dua kolom berisi lima box; di antaranya lorong selebar 1,55 dan celah antarbaris 1,0. */
+const BOX_COLUMNS = [1, 2.15, 3.3, 4.45, 5.6] as const;
+const BOX_ROWS = [-0.97, 0.97] as const;
+export const DROP = { x: 7.5, y: 0, size: 1.3, radius: 0.8 } as const;
+export const PICK_RADIUS = 1.15;
+export const PLAYER_RADIUS = 0.3;
+export const ACTION_COOLDOWN = 0.3;
+const GLIDE_SECONDS = 0.25;
+/** Empat sudut layar: P1 kiri atas, P2 kanan atas, P3 kiri bawah, P4 kanan bawah. */
+const corner = (sx: number, sy: number) => {
+  const cx = WORLD.width / 2 + sx * 8.3;
+  const cy = WORLD.height / 2 + sy * 3.7;
+  const angle = Math.atan2(-sy * 3.7, -sx * 9.6); // haluan menghadap monster
+  return { cx, cy, angle, x: cx - Math.cos(angle) * 4.3, y: cy - Math.sin(angle) * 4.3 };
+};
+export const SHIPS: Record<PlayerId, ReturnType<typeof corner>> = {
+  'player-1': corner(-1, -1),
+  'player-2': corner(1, -1),
+  'player-3': corner(-1, 1),
+  'player-4': corner(1, 1),
 };
 
-export interface PlayerBlueprint {
+export const REVEAL = { sinkIdle: 0.25, breakAt: 1.1, sinkWrong: 1.9, sinkDuration: 1.2, total: 3.4 } as const;
+
+export const CONFIG = {
+  speed: 3.6,
+  countdown: 3,
+  roundIntro: 1.6,
+  memorize: 15,
+  announce: 1,
+  choose: 8,
+  peekSeconds: 2.1,
+  peekGap: 0.35,
+  /** Rasio box yang terbuka bersamaan, sama dengan versi lama (6 dari 16 petak). */
+  peekRatio: 6 / 16,
+  fruitStartCount: 3,
+} as const;
+
+export const FRUIT_POOL: readonly FruitKind[] = [
+  'watermelon', 'orange', 'banana', 'kiwi', 'grape', 'mango', 'strawberry', 'pineapple', 'apple', 'cherry',
+];
+
+export interface PlayerSpec {
   id: PlayerId;
-  name: string;
+  team: TeamId;
   shortName: string;
   color: string;
   deepColor: string;
   outline: string;
-  spawnX: number;
-  spawnY: number;
 }
 
-export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
-  {
-    id: 'player-1',
-    name: 'Player 1',
-    shortName: 'P1',
-    color: '#EF4444',
-    deepColor: '#A61B1B',
-    outline: '#FFE1DC',
-    spawnX: 0.5,
-    spawnY: 0.5,
-  },
-  {
-    id: 'player-2',
-    name: 'Player 2',
-    shortName: 'P2',
-    color: '#EAB308',
-    deepColor: '#9A6A00',
-    outline: '#FFF4C4',
-    spawnX: GRID_SIZE - 0.5,
-    spawnY: 0.5,
-  },
-  {
-    id: 'player-3',
-    name: 'Player 3',
-    shortName: 'P3',
-    color: '#3B82F6',
-    deepColor: '#1D4ED8',
-    outline: '#DBEAFE',
-    spawnX: 0.5,
-    spawnY: GRID_SIZE - 0.5,
-  },
-  {
-    id: 'player-4',
-    name: 'Player 4',
-    shortName: 'P4',
-    color: '#22C55E',
-    deepColor: '#15803D',
-    outline: '#DCFCE7',
-    spawnX: GRID_SIZE - 0.5,
-    spawnY: GRID_SIZE - 0.5,
-  },
+/** Tim mengikuti sisi analog: P1 & P3 di kiri, P2 & P4 di kanan. */
+const spec = (id: PlayerId, shortName: string, color: string, deepColor: string, outline: string): PlayerSpec =>
+  ({ id, team: id, shortName, color, deepColor, outline });
+export const ROSTER: readonly PlayerSpec[] = [
+  spec('player-1', 'P1', '#EF4444', '#A61B1B', '#FFE1DC'),
+  spec('player-2', 'P2', '#EAB308', '#9A6A00', '#FFF4C4'),
+  spec('player-3', 'P3', '#3B82F6', '#1D4ED8', '#DBEAFE'),
+  spec('player-4', 'P4', '#22C55E', '#15803D', '#DCFCE7'),
 ];
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.min(max, Math.max(min, value));
+/** Makin tinggi ronde, makin mirip warna dan bentuk buahnya. Ronde 5+ juga diberi rona seragam. */
+const TIERS: readonly (readonly FruitKind[])[] = [
+  ['banana', 'grape', 'kiwi'],
+  ['banana', 'grape', 'watermelon', 'orange'],
+  ['orange', 'mango', 'banana', 'pineapple'],
+  ['apple', 'strawberry', 'watermelon', 'orange'],
+];
+export const fruitTint = (round: number): number => Math.min(0.55, Math.max(0, round - 4) * 0.18);
 
-const randomRange = (min: number, max: number): number =>
-  min + Math.random() * (max - min);
-
-const angleLerp = (from: number, to: number, amount: number): number => {
-  let delta = ((to - from + Math.PI) % TAU) - Math.PI;
-  if (delta < -Math.PI) delta += TAU;
-  return from + delta * amount;
-};
-
-const shuffleInPlace = <T>(items: T[]): T[] => {
+const shuffle = <T>(items: T[]): T[] => {
   for (let i = items.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1));
-    const current = items[i];
-    const swap = items[j];
-    if (current === undefined || swap === undefined) continue;
-    items[i] = swap;
-    items[j] = current;
+    [items[i], items[j]] = [items[j], items[i]];
   }
   return items;
 };
 
-const nowMs = (): number =>
-  typeof performance !== 'undefined' ? performance.now() : Date.now();
+const clamp = (v: number, min: number, max: number): number => (v < min ? min : v > max ? max : v);
 
-const createEmptyMoves = (): Record<PlayerId, Vec2> => ({
+export class MemoryArenaEngine {
+  state: GameState;
+  private events: GameEvent[] = [];
+  private out: GameEvent[] = [];
+  private peekQueue: number[] = [];
+  private lastTick = 0;
+  private lastCount = 0;
+  private broke = false;
+  private readonly lineup: readonly PlayerSpec[];
+
+  constructor(playerCount = 4) {
+    this.lineup = ROSTER.slice(0, Math.min(4, Math.max(2, playerCount)));
+    this.state = this.freshState();
+    this.restart();
+  }
+
+  restart(): void {
+    this.state = this.freshState();
+    this.events = [];
+    this.lastTick = 0;
+    this.prepareRound();
+    this.lastCount = CONFIG.countdown;
+    this.events.push({ type: 'countdown', value: CONFIG.countdown });
+  }
+
+  private freshState(): GameState {
+    return {
+      phase: 'COUNTDOWN',
+      round: 1,
+      phaseTimeLeft: CONFIG.countdown,
+      countdown: CONFIG.countdown,
+      goFlash: 0,
+      revealElapsed: 0,
+      targetFruit: 'orange',
+      players: this.lineup.map((s) => ({
+        id: s.id,
+        team: s.team,
+        shortName: s.shortName,
+        color: s.color,
+        deepColor: s.deepColor,
+        outline: s.outline,
+        x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0,
+        facing: 0,
+        walkPhase: 0,
+        cooldown: 0,
+        carrying: null,
+      })),
+      ships: this.lineup.map((s) => ({ team: s.team, sinkAt: null, out: false })),
+      boxes: [],
+      rematch: null,
+      winner: null,
+    };
+  }
+
+  /** Pemain kembali ke posisi awal, lalu 10 box per dek diacak dengan algoritma versi lama. */
+  private prepareRound(): void {
+    const s = this.state;
+    for (const p of s.players) {
+      p.x = p.px = 6.8;
+      p.y = p.py = 0;
+      p.vx = p.vy = 0;
+      p.facing = 0;
+      p.cooldown = 0;
+      p.carrying = null;
+    }
+    for (const ship of s.ships) ship.sinkAt = null;
+
+    // Ronde 1 = 3 jenis buah, bertambah 1 tiap ronde sampai 10.
+    const roundFruits = TIERS[Math.min(s.round, TIERS.length) - 1];
+    const safe = roundFruits[Math.floor(Math.random() * roundFruits.length)];
+    const cells: FruitKind[] = [...roundFruits];
+    while (cells.length < BOXES_PER_DECK) cells.push(roundFruits[Math.floor(Math.random() * roundFruits.length)]);
+    s.targetFruit = safe;
+    s.boxes = [];
+    // Kedua dek berisi komposisi buah yang sama (adil), susunannya diacak sendiri-sendiri.
+    for (const { team, out } of s.ships) {
+      if (out) continue;
+      const deck = shuffle([...cells]);
+      deck.forEach((fruit, i) => {
+        const x = BOX_COLUMNS[i % 5];
+        const y = BOX_ROWS[i < 5 ? 0 : 1];
+        s.boxes.push({
+          id: s.boxes.length,
+          team,
+          fruit,
+          isTarget: fruit === safe,
+          homeX: x, homeY: y, x, y,
+          carriedBy: null,
+          dropped: false,
+          glide: 1, fromX: x, fromY: y,
+          peek: false,
+          revealTimer: 0,
+          cooldown: 0,
+        });
+      });
+    }
+  }
+
+  droppedBox(team: TeamId): FruitBox | undefined {
+    for (const box of this.state.boxes) if (box.dropped && box.team === team) return box;
+    return undefined;
+  }
+
+  inDropZone(p: Player): boolean {
+    return Math.hypot(p.x - DROP.x, p.y - DROP.y) <= DROP.radius;
+  }
+
+  /** Box yang akan terambil bila pemain melepas analog sekarang (null = tidak ada). */
+  pickTarget(p: Player): FruitBox | null {
+    let best: FruitBox | null = null;
+    let bestDistance: number = PICK_RADIUS;
+    for (const box of this.state.boxes) {
+      if (box.team !== p.team || box.carriedBy !== null) continue;
+      const d = Math.hypot(box.x - p.x, box.y - p.y);
+      if (d <= bestDistance) {
+        best = box;
+        bestDistance = d;
+      }
+    }
+    return best;
+  }
+
+  private sendHome(box: FruitBox): void {
+    box.carriedBy = null;
+    box.dropped = false;
+    box.fromX = box.x;
+    box.fromY = box.y;
+    box.x = box.homeX;
+    box.y = box.homeY;
+    box.glide = 0;
+  }
+
+  /** Dipanggil saat analog/tombol dilepas: ambil, taruh, atau tukar box. */
+  release(id: PlayerId): void {
+    const s = this.state;
+    if (s.phase !== 'CHOOSE') return;
+    const p = s.players.find((item) => item.id === id);
+    if (!p || p.cooldown > 0) return;
+
+    if (p.carrying !== null) {
+      const box = s.boxes[p.carrying];
+      const submitted = this.inDropZone(p);
+      if (submitted) {
+        const previous = this.droppedBox(p.team);
+        if (previous) this.sendHome(previous);
+        box.carriedBy = null;
+        box.dropped = true;
+        box.glide = 1;
+        box.x = DROP.x;
+        box.y = DROP.y;
+      } else this.sendHome(box);
+      p.carrying = null;
+      p.cooldown = ACTION_COOLDOWN;
+      this.events.push({ type: 'place', submitted });
+      return;
+    }
+
+    const box = this.pickTarget(p);
+    if (!box) return;
+    box.carriedBy = id;
+    box.dropped = false;
+    box.glide = 1;
+    p.carrying = box.id;
+    p.cooldown = ACTION_COOLDOWN;
+    this.events.push({ type: 'pickup' });
+  }
+
+  /**
+   * Satu langkah simulasi berdurasi tetap. Array hasil dipakai ulang,
+   * jadi harus habis dibaca sebelum update() berikutnya.
+   */
+  update(dt: number, moves: PlayerMoveMap): readonly GameEvent[] {
+    const s = this.state;
+    this.out.length = 0;
+
+    if (s.phase !== 'FINISHED') {
+      s.goFlash = Math.max(0, s.goFlash - dt);
+      for (const p of s.players) {
+        p.px = p.x;
+        p.py = p.y;
+        p.cooldown = Math.max(0, p.cooldown - dt);
+      }
+      for (const box of s.boxes) if (box.glide < 1) box.glide = Math.min(1, box.glide + dt / GLIDE_SECONDS);
+
+      switch (s.phase) {
+        case 'COUNTDOWN': {
+          s.countdown = Math.max(0, s.countdown - dt);
+          const n = Math.ceil(s.countdown);
+          if (n >= 1 && n !== this.lastCount) {
+            this.lastCount = n;
+            this.events.push({ type: 'countdown', value: n });
+          }
+          if (s.countdown <= 0) {
+            s.goFlash = START_GO_SECONDS;
+            this.enter('ROUND_INTRO', CONFIG.roundIntro, { type: 'round-intro' });
+          }
+          break;
+        }
+        case 'ROUND_INTRO':
+          this.movePlayers(dt, moves);
+          if (this.elapse(dt)) this.beginMemorize();
+          break;
+        case 'MEMORIZE':
+          this.movePlayers(dt, moves);
+          this.updatePeek(dt);
+          this.tick(5);
+          if (this.elapse(dt)) {
+            for (const b of s.boxes) b.peek = false;
+            this.enter('ANNOUNCE', CONFIG.announce, { type: 'announce-start' });
+          }
+          break;
+        case 'ANNOUNCE':
+          this.movePlayers(dt, moves);
+          if (this.elapse(dt)) this.enter('CHOOSE', CONFIG.choose, { type: 'choose-start' });
+          break;
+        case 'CHOOSE':
+          this.movePlayers(dt, moves);
+          this.tick(3);
+          if (this.elapse(dt)) this.beginReveal();
+          break;
+        case 'REVEAL':
+          this.updateReveal(dt);
+          break;
+      }
+    }
+
+    // Pindahkan event tertunda ke array keluaran tanpa membuat array baru.
+    for (const event of this.events) this.out.push(event);
+    this.events.length = 0;
+    return this.out;
+  }
+
+  private enter(phase: GameState['phase'], seconds: number, event: GameEvent): void {
+    this.state.phase = phase;
+    this.state.phaseTimeLeft = seconds;
+    this.lastTick = 0;
+    this.events.push(event);
+  }
+
+  private elapse(dt: number): boolean {
+    this.state.phaseTimeLeft = Math.max(0, this.state.phaseTimeLeft - dt);
+    return this.state.phaseTimeLeft <= 0;
+  }
+
+  private tick(threshold: number): void {
+    const left = Math.ceil(this.state.phaseTimeLeft);
+    if (left > 0 && left <= threshold && left !== this.lastTick) {
+      this.lastTick = left;
+      this.events.push({ type: 'tick', secondsLeft: left });
+    }
+  }
+
+  private beginMemorize(): void {
+    this.peekQueue = shuffle(this.state.boxes.map((b) => b.id));
+    this.enter('MEMORIZE', CONFIG.memorize, { type: 'memorize-start' });
+  }
+
+  private updatePeek(dt: number): void {
+    let opened = false;
+    for (const b of this.state.boxes) {
+      b.cooldown = Math.max(0, b.cooldown - dt);
+      if (!b.peek) continue;
+      b.revealTimer -= dt;
+      if (b.revealTimer <= 0) {
+        b.peek = false;
+        b.cooldown = CONFIG.peekGap;
+      }
+    }
+    const max = Math.round(BOXES_PER_DECK * CONFIG.peekRatio);
+    for (const { team } of this.state.ships) {
+      let open = 0;
+      for (const b of this.state.boxes) if (b.peek && b.team === team) open += 1;
+      while (open < max) {
+        const box = this.takeNextPeek(team);
+        if (!box) break;
+        box.peek = true;
+        box.revealTimer = CONFIG.peekSeconds;
+        open += 1;
+        opened = true;
+      }
+    }
+    if (opened) this.events.push({ type: 'peek' });
+  }
+
+  private takeNextPeek(team: TeamId): FruitBox | null {
+    for (let i = 0; i < this.peekQueue.length; i += 1) {
+      const box = this.state.boxes[this.peekQueue[i]];
+      if (box.team !== team) continue;
+      this.peekQueue.splice(i, 1);
+      i -= 1;
+      if (!box.peek && box.cooldown <= 0) return box;
+    }
+    const candidates = this.state.boxes.filter((b) => b.team === team && !b.peek && b.cooldown <= 0);
+    return candidates[Math.floor(Math.random() * candidates.length)] ?? null;
+  }
+
+  /** Waktu habis: input terkunci, isi zona drop menjadi pilihan final tiap tim. */
+  private beginReveal(): void {
+    const s = this.state;
+    s.revealElapsed = 0;
+    this.broke = false;
+    for (const p of s.players) {
+      p.vx = p.vy = 0;
+      if (p.carrying === null) continue;
+      this.sendHome(s.boxes[p.carrying]);
+      p.carrying = null;
+    }
+    this.state.phase = 'REVEAL';
+    this.state.phaseTimeLeft = REVEAL.total;
+  }
+
+  private updateReveal(dt: number): void {
+    const s = this.state;
+    s.revealElapsed += dt;
+    const t = s.revealElapsed;
+    for (const ship of s.ships) {
+      if (ship.out || ship.sinkAt !== null) continue;
+      const box = this.droppedBox(ship.team);
+      const at = !box ? REVEAL.sinkIdle : box.isTarget ? null : REVEAL.sinkWrong;
+      if (at !== null && t >= at) {
+        ship.sinkAt = at;
+        this.events.push({ type: 'sink' });
+      }
+    }
+    if (!this.broke && t >= REVEAL.breakAt) {
+      this.broke = true;
+      if (s.boxes.some((b) => b.dropped)) this.events.push({ type: 'break' });
+    }
+    if (this.elapse(dt)) this.resolveRound();
+  }
+
+  private resolveRound(): void {
+    const s = this.state;
+    const playing = s.ships.filter((ship) => !ship.out);
+    const survivors = playing.filter((ship) => ship.sinkAt === null);
+    if (survivors.length === 1) {
+      s.phase = 'FINISHED';
+      s.winner = survivors[0].team;
+      this.events.push({ type: 'victory' });
+      return;
+    }
+    // Semua yang tersisa tenggelam bersamaan: rematch di antara mereka.
+    s.rematch = survivors.length === 0 ? playing.map((ship) => ship.team) : null;
+    if (!s.rematch) {
+      for (const ship of playing) if (ship.sinkAt !== null) ship.out = true;
+      this.events.push({ type: 'round-clear' });
+    }
+    s.round += 1;
+    this.prepareRound();
+    this.enter('ROUND_INTRO', CONFIG.roundIntro + (s.rematch ? 1 : 0), { type: 'round-intro' });
+  }
+
+  private movePlayers(dt: number, moves: PlayerMoveMap): void {
+    const s = this.state;
+    const blend = 1 - Math.exp(-12 * dt);
+    for (const p of s.players) {
+      // Arah analog (layar) diputar ke koordinat dek.
+      const input: Vec2 = moves[p.id];
+      const out = s.ships.some((ship) => ship.team === p.team && ship.out);
+      const c = Math.cos(SHIPS[p.team].angle);
+      const n = Math.sin(SHIPS[p.team].angle);
+      const move: Vec2 = out ? { x: 0, y: 0 } : { x: input.x * c + input.y * n, y: input.y * c - input.x * n };
+      const length = Math.max(1, Math.hypot(move.x, move.y));
+      p.vx += ((move.x / length) * CONFIG.speed - p.vx) * blend;
+      p.vy += ((move.y / length) * CONFIG.speed - p.vy) * blend;
+      const speed = Math.hypot(p.vx, p.vy);
+      if (speed > 0.2) {
+        p.facing = Math.atan2(p.vy, p.vx);
+        p.walkPhase += speed * dt * 3.2;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+      }
+    }
+    // Saling dorong hanya dengan teman sedek.
+    for (let i = 0; i < s.players.length; i += 1) {
+      for (let j = i + 1; j < s.players.length; j += 1) {
+        const a = s.players[i];
+        const b = s.players[j];
+        if (a.team !== b.team) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy);
+        const overlap = PLAYER_RADIUS * 2 - d;
+        if (overlap <= 0 || d < 1e-4) continue;
+        const nx = (dx / d) * overlap * 0.5;
+        const ny = (dy / d) * overlap * 0.5;
+        a.x -= nx;
+        a.y -= ny;
+        b.x += nx;
+        b.y += ny;
+      }
+    }
+    for (const p of s.players) this.confine(p);
+    for (const box of s.boxes) {
+      if (box.carriedBy === null) continue;
+      const owner = s.players.find((p) => p.id === box.carriedBy);
+      if (!owner) continue;
+      box.x = owner.x;
+      box.y = owner.y;
+    }
+  }
+
+  /** Tabrakan dengan box di dek, lalu tembok dek (tidak mungkin keluar atau pindah kapal). */
+  private confine(p: Player): void {
+    const half = BOX_SIZE / 2;
+    for (const box of this.state.boxes) {
+      if (box.team !== p.team || box.carriedBy !== null || box.dropped) continue;
+      const nx = clamp(p.x, box.homeX - half, box.homeX + half);
+      const ny = clamp(p.y, box.homeY - half, box.homeY + half);
+      const dx = p.x - nx;
+      const dy = p.y - ny;
+      const d = Math.hypot(dx, dy);
+      if (d >= PLAYER_RADIUS) continue;
+      if (d > 1e-4) {
+        p.x = nx + (dx / d) * PLAYER_RADIUS;
+        p.y = ny + (dy / d) * PLAYER_RADIUS;
+      } else {
+        // Titik tengah di dalam box (box baru kembali): geser ke arah lorong.
+        p.x = box.homeX + (p.x < box.homeX ? -1 : 1) * (half + PLAYER_RADIUS);
+      }
+    }
+    p.x = clamp(p.x, DECK.minX + PLAYER_RADIUS, DECK.maxX - PLAYER_RADIUS);
+    const rail = DECK.half - Math.max(0, p.x - 7.6) * 0.7; // lambung menyempit di haluan
+    p.y = clamp(p.y, -rail + PLAYER_RADIUS, rail - PLAYER_RADIUS);
+  }
+
+  getUiState(): MemoryArenaUiState {
+    const s = this.state;
+    return {
+      phase: s.phase,
+      countdown: s.countdown,
+      goFlash: s.goFlash,
+      rematch: s.rematch ? s.players.filter((p) => s.rematch?.includes(p.team)).map((p) => p.shortName) : null,
+      players: s.players.map((p) => ({ id: p.id, shortName: p.shortName, color: p.color, outline: p.outline })),
+      winner: s.winner,
+    };
+  }
+
+  teamLabel(team: TeamId): string {
+    return this.state.players.find((p) => p.team === team)?.shortName ?? '';
+  }
+}
+
+export const createDefaultMoves = (): PlayerMoveMap => ({
   'player-1': { x: 0, y: 0 },
   'player-2': { x: 0, y: 0 },
   'player-3': { x: 0, y: 0 },
   'player-4': { x: 0, y: 0 },
 });
-
-export class MemoryArenaEngine {
-  readonly config: GameConfig;
-
-  state: GameState;
-
-  private pendingEvents: GameEvent[] = [];
-
-  private nextParticleId = 1;
-
-  private fruitOrder: FruitKind[] = [];
-
-  private revealQueue: number[] = [];
-
-  private lastTickSecond = 0;
-
-  private countdownLastNumber = 0;
-
-  private bumpCooldown = 0;
-
-  /** Lama sejak tersisa <= 1 pemain di luar fase REVEAL (menunggu kemungkinan seri). */
-  private finishWait = 0;
-
-  /** Susunan pemain sesuai jumlah yang dipilih (2 pemain: berseberangan). */
-  private readonly lineup: readonly PlayerBlueprint[];
-
-  constructor(playerCount = 4) {
-    const count = Math.min(PLAYER_BLUEPRINTS.length, Math.max(2, playerCount));
-    this.lineup = PLAYER_BLUEPRINTS.slice(0, count).map((blueprint, index) =>
-      count === 2 && index === 1
-        ? { ...blueprint, spawnX: GRID_SIZE - 0.5, spawnY: GRID_SIZE - 0.5 }
-        : blueprint,
-    );
-    this.config = { ...DEFAULT_CONFIG };
-    this.state = this.createInitialState();
-    this.startMatch();
-  }
-
-  restart(): void {
-    this.startMatch();
-  }
-
-  getUiState(): MemoryArenaUiState {
-    const alive = this.state.players.filter((player) => player.alive);
-    const winnerId = this.state.result?.winnerId ?? null;
-    return {
-      phase: this.state.phase,
-      rematch: this.state.rematch
-        ? this.state.players.filter((p) => this.state.rematch?.includes(p.id)).map((p) => p.shortName)
-        : null,
-      round: this.state.round,
-      phaseTimeLeft: this.state.phaseTimeLeft,
-      countdown: this.state.countdown,
-      goFlash: this.state.goFlash,
-      targets: this.state.targets.map((target) => ({ ...target })),
-      players: this.state.players.map((player) => ({
-        id: player.id,
-        name: player.name,
-        shortName: player.shortName,
-        color: player.color,
-        deepColor: player.deepColor,
-        outline: player.outline,
-        alive: player.alive,
-        status: this.getPadStatus(player, winnerId),
-      })),
-      aliveCount: alive.length,
-      winnerId,
-      endReason: this.state.endReason,
-      result: this.state.result
-        ? {
-            ...this.state.result,
-            standings: this.state.result.standings.map((row) => ({ ...row })),
-          }
-        : null,
-      stats: { ...this.state.stats },
-      config: { ...this.config },
-    };
-  }
-
-  update(delta: number, input: GameInput): GameEvent[] {
-    const events = this.pendingEvents;
-    this.pendingEvents = [];
-    const dt = clamp(delta, 0, 0.05);
-
-    this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
-
-    this.advanceFalls(dt);
-
-    if (this.state.phase === 'FINISHED') {
-      this.updateParticles(dt);
-      return events;
-    }
-
-    this.state.elapsed += dt;
-    this.state.goFlash = Math.max(0, this.state.goFlash - dt);
-    this.updateTileRise(dt);
-
-    switch (this.state.phase) {
-      case 'COUNTDOWN': {
-        this.state.countdown = Math.max(0, this.state.countdown - dt);
-        this.state.phaseTimeLeft = this.state.countdown;
-        // Hitung mundur: semua karakter diam sampai permainan resmi dimulai.
-        this.holdPlayers();
-        const number = Math.ceil(this.state.countdown);
-        if (number !== this.countdownLastNumber && number >= 1) {
-          this.countdownLastNumber = number;
-          events.push({ type: 'countdown', value: number });
-        }
-        this.updateParticles(dt);
-        if (this.state.countdown <= 0) {
-          this.state.goFlash = START_GO_SECONDS;
-          this.beginRoundIntro(events);
-        }
-        break;
-      }
-      case 'ROUND_INTRO': {
-        this.updatePlayers(dt, input);
-        this.resolveCollisions(events);
-        this.state.phaseTimeLeft = Math.max(0, this.state.phaseTimeLeft - dt);
-        this.updateParticles(dt);
-        if (this.state.phaseTimeLeft <= 0) {
-          this.beginMemorize(events);
-        }
-        break;
-      }
-      case 'MEMORIZE': {
-        this.updateMemorize(dt, events);
-        this.updatePlayers(dt, input);
-        this.resolveCollisions(events);
-        this.state.phaseTimeLeft = Math.max(0, this.state.phaseTimeLeft - dt);
-        this.emitTick(events, 5);
-        this.updateParticles(dt);
-        if (this.state.phaseTimeLeft <= 0) {
-          this.beginAnnounce(events);
-        }
-        break;
-      }
-      case 'ANNOUNCE': {
-        // Players keep moving while the TVs reveal the safe fruit.
-        this.updatePlayers(dt, input);
-        this.resolveCollisions(events);
-        this.state.phaseTimeLeft = Math.max(0, this.state.phaseTimeLeft - dt);
-        this.updateParticles(dt);
-        if (this.state.phaseTimeLeft <= 0) {
-          this.beginChoose(events);
-        }
-        break;
-      }
-      case 'CHOOSE': {
-        this.state.phaseTimeLeft = Math.max(0, this.state.phaseTimeLeft - dt);
-        this.emitTick(events, 3);
-        this.updatePlayers(dt, input);
-        this.resolveCollisions(events);
-        this.updateParticles(dt);
-        if (this.state.phaseTimeLeft <= 0) {
-          this.beginReveal(events);
-        }
-        break;
-      }
-      case 'REVEAL': {
-        // Analog tetap hidup: pemain bebas bergerak selama lantai runtuh.
-        this.updatePlayers(dt, input);
-        this.resolveCollisions(events);
-        this.updateReveal(dt, events);
-        this.updateParticles(dt);
-        break;
-      }
-      default:
-        break;
-    }
-
-    // Tidak ada pembatas di tepi platform: yang melangkah keluar langsung jatuh.
-    if (!this.isFinished()) {
-      this.eliminatePlayersOffPlatform(events);
-      this.checkEarlyFinish(dt, events);
-    }
-
-    return events;
-  }
-
-  private isFinished(): boolean {
-    return this.state.phase === 'FINISHED';
-  }
-
-  private advanceFalls(dt: number): void {
-    for (const player of this.state.players) {
-      if (!player.alive) player.fallAge += dt;
-    }
-  }
-
-  /** Pemain yang titik tengahnya sudah di luar platform jatuh ke jurang. */
-  private eliminatePlayersOffPlatform(events: GameEvent[]): void {
-    const size = this.config.gridSize;
-    const timestamp = nowMs();
-    for (const player of this.state.players) {
-      if (!player.alive) continue;
-      if (player.x >= 0 && player.y >= 0 && player.x < size && player.y < size) continue;
-      player.alive = false;
-      player.fallenAtMs = timestamp;
-      player.survivedMs = Math.max(0, timestamp - this.state.roundStartedAtMs);
-      player.eliminatedRound = this.state.round;
-      player.fallRevealAt = this.state.phase === 'REVEAL' ? this.state.revealElapsed : null;
-      player.fallAge = 0;
-      player.lockedTileId = null;
-      player.safeFlash = 0;
-      this.state.stats.eliminations += 1;
-      events.push({ type: 'fall', playerId: player.id, tileId: -1 });
-    }
-  }
-
-  /**
-   * Jatuh di luar fase REVEAL bisa menyisakan 0 atau 1 pemain sebelum ronde selesai.
-   * Pertandingan langsung ditentukan (dengan jeda singkat untuk mendeteksi seri).
-   */
-  private checkEarlyFinish(dt: number, events: GameEvent[]): void {
-    if (this.state.phase === 'REVEAL') return;
-    const alive = this.state.players.filter((player) => player.alive);
-    if (alive.length > 1) {
-      this.finishWait = 0;
-      return;
-    }
-    this.finishWait += dt;
-    if (alive.length === 1 && this.finishWait < TIE_WINDOW_MS / 1000) return;
-    this.finishWait = 0;
-    this.decideAfterFalls(alive, events);
-  }
-
-  /** Letakkan pemain kembali di dalam platform (dipakai saat dihidupkan lagi). */
-  private placeInsideArena(player: Player): void {
-    const margin = PLAYER_RADIUS * 0.45;
-    const max = this.config.gridSize - margin;
-    player.x = clamp(player.x, margin, max);
-    player.y = clamp(player.y, margin, max);
-  }
-
-  private createInitialState(): GameState {
-    return {
-      phase: 'COUNTDOWN',
-      rematch: null,
-      config: this.config,
-      gridSize: this.config.gridSize,
-      tiles: [],
-      targets: [],
-      players: this.createPlayers(),
-      particles: [],
-      round: 1,
-      phaseTimeLeft: this.config.countdownSeconds,
-      countdown: this.config.countdownSeconds,
-      goFlash: 0,
-      elapsed: 0,
-      revealElapsed: 0,
-      revealDuration: 0,
-      roundStartedAtMs: 0,
-      winnerId: null,
-      endReason: null,
-      result: null,
-      stats: { roundsPlayed: 0, eliminations: 0, bumps: 0 },
-    };
-  }
-
-  private startMatch(): void {
-    this.pendingEvents = [];
-    this.nextParticleId = 1;
-    this.bumpCooldown = 0;
-    this.finishWait = 0;
-    this.lastTickSecond = 0;
-    this.fruitOrder = shuffleInPlace([...FRUIT_POOL]);
-    this.state.players = this.createPlayers();
-    this.state.particles = [];
-    this.state.round = 1;
-    this.state.rematch = null;
-    this.state.winnerId = null;
-    this.state.endReason = null;
-    this.state.result = null;
-    this.state.elapsed = 0;
-    this.state.revealElapsed = 0;
-    this.state.revealDuration = 0;
-    this.state.stats = { roundsPlayed: 0, eliminations: 0, bumps: 0 };
-    this.state.phase = 'COUNTDOWN';
-    this.state.countdown = this.config.countdownSeconds;
-    this.state.goFlash = 0;
-    this.state.phaseTimeLeft = this.config.countdownSeconds;
-    this.countdownLastNumber = Math.ceil(this.config.countdownSeconds);
-    this.prepareRound(1);
-    this.placeAlivePlayersAtSpawns();
-    this.pendingEvents.push({ type: 'countdown', value: this.countdownLastNumber });
-  }
-
-  private beginRoundIntro(events: GameEvent[]): void {
-    this.state.phase = 'ROUND_INTRO';
-    this.state.phaseTimeLeft = this.config.roundIntroSeconds;
-    this.lastTickSecond = 0;
-    events.push({ type: 'round-intro', round: this.state.round });
-  }
-
-  private beginMemorize(events: GameEvent[]): void {
-    this.state.phase = 'MEMORIZE';
-    this.state.phaseTimeLeft = this.config.memorizeSeconds;
-    this.state.roundStartedAtMs = nowMs();
-    this.lastTickSecond = 0;
-    this.revealQueue = shuffleInPlace(
-      Array.from({ length: this.state.tiles.length }, (_, index) => index),
-    );
-    for (const tile of this.state.tiles) {
-      tile.state = 'hidden';
-      tile.revealTimer = 0;
-      tile.cooldown = 0;
-      tile.memorySeen = false;
-      tile.collapseDelay = 0;
-    }
-    for (const player of this.state.players) {
-      player.safeFlash = 0;
-      player.fallRevealAt = null;
-      player.lockedTileId = null;
-    }
-    events.push({ type: 'memorize-start', round: this.state.round });
-  }
-
-  private beginAnnounce(events: GameEvent[]): void {
-    for (const tile of this.state.tiles) {
-      tile.state = 'hidden';
-      tile.revealTimer = 0;
-      tile.cooldown = 0;
-    }
-    this.state.phase = 'ANNOUNCE';
-    this.state.phaseTimeLeft = this.config.announceSeconds;
-    this.lastTickSecond = 0;
-    events.push({ type: 'announce-start', round: this.state.round });
-  }
-
-  private beginChoose(events: GameEvent[]): void {
-    for (const tile of this.state.tiles) {
-      tile.state = 'hidden';
-      tile.revealTimer = 0;
-      tile.cooldown = 0;
-    }
-    this.state.phase = 'CHOOSE';
-    this.state.phaseTimeLeft = this.config.chooseSeconds;
-    this.lastTickSecond = 0;
-    events.push({ type: 'choose-start', round: this.state.round });
-  }
-
-  private beginReveal(events: GameEvent[]): void {
-    this.state.phase = 'REVEAL';
-    this.state.revealElapsed = 0;
-    this.state.phaseTimeLeft = 0;
-
-    for (const tile of this.state.tiles) {
-      if (tile.isTarget) continue;
-      tile.collapseDelay = COLLAPSE_DELAY_SECONDS;
-      tile.state = 'collapsing';
-    }
-
-    for (const tile of this.state.tiles) {
-      if (tile.isTarget) {
-        tile.state = 'safe';
-        tile.collapseDelay = 0;
-      }
-    }
-
-    for (const player of this.state.players) {
-      if (!player.alive) continue;
-      player.lockedTileId = this.getTileIdAt(player.x, player.y);
-      const lockedTile =
-        player.lockedTileId >= 0 ? this.state.tiles[player.lockedTileId] : undefined;
-      if (lockedTile?.isTarget) {
-        player.safeFlash = 1;
-        events.push({ type: 'safe', playerId: player.id });
-      }
-    }
-
-    this.state.revealDuration =
-      COLLAPSE_DELAY_SECONDS + FALL_ANIMATION_SECONDS + 0.35;
-    events.push({ type: 'evaluate' });
-  }
-
-  private updateTileRise(dt: number): void {
-    for (const tile of this.state.tiles) {
-      if (tile.rise >= 1) continue;
-      if (tile.riseDelay > 0) {
-        tile.riseDelay = Math.max(0, tile.riseDelay - dt);
-        continue;
-      }
-      tile.rise = Math.min(1, tile.rise + dt / RISE_SECONDS);
-    }
-  }
-
-  private updateMemorize(dt: number, events: GameEvent[]): void {
-    for (const tile of this.state.tiles) {
-      tile.cooldown = Math.max(0, tile.cooldown - dt);
-      if (tile.state === 'revealed') {
-        tile.revealTimer -= dt;
-        if (tile.revealTimer <= 0) {
-          tile.state = 'hidden';
-          tile.revealTimer = 0;
-          // Small gap prevents the same tile from instantly flipping again.
-          tile.cooldown = 0.35;
-        }
-      }
-    }
-
-    const openCount = this.state.tiles.filter(
-      (tile) => tile.state === 'revealed',
-    ).length;
-    let slots = this.config.maxOpenTiles - openCount;
-    let opened = false;
-
-    while (slots > 0) {
-      const tile = this.takeNextRevealTile();
-      if (!tile) break;
-      tile.state = 'revealed';
-      tile.revealTimer = this.config.tileRevealSeconds;
-      tile.memorySeen = true;
-      slots -= 1;
-      opened = true;
-    }
-
-    if (opened) events.push({ type: 'tile-open' });
-  }
-
-  private takeNextRevealTile(): GridTile | null {
-    while (this.revealQueue.length > 0) {
-      const id = this.revealQueue.shift();
-      if (id === undefined) break;
-      const tile = this.state.tiles[id];
-      if (tile && tile.state === 'hidden' && tile.cooldown <= 0) return tile;
-    }
-
-    const candidates = this.state.tiles.filter(
-      (tile) => tile.state === 'hidden' && tile.cooldown <= 0,
-    );
-    if (candidates.length === 0) return null;
-    return candidates[Math.floor(Math.random() * candidates.length)] ?? null;
-  }
-
-  private updateReveal(dt: number, events: GameEvent[]): void {
-    this.state.revealElapsed += dt;
-    this.state.phaseTimeLeft = Math.max(
-      0,
-      this.state.revealDuration - this.state.revealElapsed,
-    );
-
-    for (const tile of this.state.tiles) {
-      if (
-        tile.state === 'collapsing' &&
-        this.state.revealElapsed >= tile.collapseDelay
-      ) {
-        tile.state = 'collapsed';
-      }
-    }
-    this.eliminatePlayersOverHoles(events);
-
-    if (this.state.revealElapsed >= this.state.revealDuration) {
-      this.resolveRound(events);
-    }
-  }
-
-  /**
-   * Pemain yang berdiri (atau melangkah) di atas lantai yang sudah runtuh jatuh.
-   * Dicek tiap frame dari posisi terkini karena analog tetap bisa digerakkan.
-   */
-  private eliminatePlayersOverHoles(events: GameEvent[]): void {
-    const timestamp = nowMs();
-    for (const player of this.state.players) {
-      if (!player.alive) continue;
-      const tileId = this.getTileIdAt(player.x, player.y);
-      const tile = tileId >= 0 ? this.state.tiles[tileId] : undefined;
-      if (!tile || tile.state !== 'collapsed') continue;
-      player.lockedTileId = tile.id;
-      player.alive = false;
-      player.fallenAtMs = timestamp;
-      player.survivedMs = Math.max(0, timestamp - this.state.roundStartedAtMs);
-      player.eliminatedRound = this.state.round;
-      player.fallRevealAt = this.state.revealElapsed;
-      player.fallAge = 0;
-      player.safeFlash = 0;
-      this.state.stats.eliminations += 1;
-      events.push({ type: 'fall', playerId: player.id, tileId: tile.id });
-    }
-  }
-
-  private resolveRound(events: GameEvent[]): void {
-    const alive = this.state.players.filter((player) => player.alive);
-
-    if (alive.length === 1) {
-      const winner = alive[0];
-      if (winner) this.finishMatch(winner, 'last-survivor', events);
-      return;
-    }
-
-    if (alive.length === 0) {
-      this.decideAfterFalls(alive, events);
-      return;
-    }
-
-    this.state.stats.roundsPlayed = this.state.round;
-    events.push({ type: 'round-clear', round: this.state.round });
-    this.startNextRound(events);
-  }
-
-  /**
-   * Menentukan akhir pertandingan saat tersisa 0 atau 1 pemain.
-   * Tidak ada yang hidup: yang jatuh paling akhir menang; bila jatuhnya hampir
-   * bersamaan, mereka seri dan rematch.
-   */
-  private decideAfterFalls(alive: Player[], events: GameEvent[]): void {
-    const only = alive[0];
-    if (alive.length === 1 && only) {
-      this.finishMatch(only, 'last-survivor', events);
-      return;
-    }
-    const fallen = this.state.players.filter(
-      (player) => player.eliminatedRound === this.state.round,
-    );
-    const lastFall = Math.max(...fallen.map((player) => player.fallenAtMs ?? 0));
-    const together = fallen.filter(
-      (player) => (player.fallenAtMs ?? 0) >= lastFall - TIE_WINDOW_MS,
-    );
-    const lone = together[0];
-    if (together.length > 1) {
-      this.startRematch(together, events);
-    } else if (lone) {
-      // Satu-satunya yang jatuh paling akhir: dia pemenangnya.
-      lone.alive = true;
-      lone.fallAge = 0;
-      lone.fallenAtMs = null;
-      lone.survivedMs = null;
-      lone.eliminatedRound = null;
-      lone.fallRevealAt = null;
-      this.placeInsideArena(lone);
-      this.finishMatch(lone, 'last-survivor', events);
-    } else {
-      this.startNextRound(events);
-    }
-  }
-
-  /** Hidupkan lagi pemain yang seri di lantai baru. Yang sudah gugur tetap gugur. */
-  private startRematch(tied: Player[], events: GameEvent[]): void {
-    for (const player of tied) {
-      player.alive = true;
-      player.fallenAtMs = null;
-      player.survivedMs = null;
-      player.eliminatedRound = null;
-      player.fallRevealAt = null;
-      player.fallAge = 0;
-      // Bila jatuh lewat tepi, kembalikan ke atas platform; selain itu tetap di tempat.
-      this.placeInsideArena(player);
-    }
-    this.startNextRound(events, tied.map((player) => player.id));
-  }
-
-  private startNextRound(events: GameEvent[], rematch: PlayerId[] | null = null): void {
-    const wasReveal = this.state.phase === 'REVEAL';
-    this.finishWait = 0;
-    this.state.rematch = rematch;
-    this.state.round += 1;
-    // Karakter tetap di tempatnya; hanya lantai yang runtuh yang dibangun ulang.
-    this.prepareRound(this.state.round, true, wasReveal);
-    this.state.phase = 'ROUND_INTRO';
-    // Rematch diberi jeda lebih lama agar pemain sempat membaca pengumumannya.
-    this.state.phaseTimeLeft = this.config.roundIntroSeconds + (rematch ? 1 : 0);
-    this.state.revealElapsed = 0;
-    this.state.revealDuration = 0;
-    this.lastTickSecond = 0;
-    events.push({ type: 'round-intro', round: this.state.round });
-  }
-
-  private finishMatch(
-    winner: Player,
-    reason: MatchEndReason,
-    events: GameEvent[],
-  ): void {
-    this.state.phase = 'FINISHED';
-    this.state.phaseTimeLeft = 0;
-    this.state.winnerId = winner.id;
-    this.state.endReason = reason;
-    this.state.stats.roundsPlayed = this.state.round;
-    if (winner.survivedMs === null) {
-      winner.survivedMs = Math.max(0, nowMs() - this.state.roundStartedAtMs);
-    }
-    const standings = this.computeStandings(winner.id);
-    this.state.result = {
-      winnerId: winner.id,
-      reason,
-      standings,
-      roundsPlayed: this.state.round,
-      detail: this.describeResult(winner),
-    };
-    this.spawnVictoryConfetti(winner);
-    events.push({ type: 'victory', winnerId: winner.id, reason });
-  }
-
-  private describeResult(winner: Player): string {
-    const rounds = this.state.round === 1 ? 'round' : 'rounds';
-    return `${winner.shortName} is the last player standing after ${this.state.round} ${rounds}.`;
-  }
-
-  private computeStandings(winnerId: PlayerId): PlayerStanding[] {
-    const sorted = [...this.state.players].sort((a, b) => {
-      if (a.id === winnerId) return -1;
-      if (b.id === winnerId) return 1;
-      const timeDelta = (b.fallenAtMs ?? 0) - (a.fallenAtMs ?? 0);
-      return timeDelta !== 0 ? timeDelta : a.id.localeCompare(b.id);
-    });
-
-    return sorted.map((player, index) => ({
-      id: player.id,
-      name: player.name,
-      shortName: player.shortName,
-      color: player.color,
-      outline: player.outline,
-      rank: index + 1,
-      alive: player.alive,
-      eliminatedRound: player.eliminatedRound,
-      survivedMs: player.survivedMs,
-      isWinner: player.id === winnerId,
-    }));
-  }
-
-  private getPadStatus(player: Player, winnerId: PlayerId | null): PadStatus {
-    if (winnerId === player.id) return 'winner';
-    if (!player.alive) return 'out';
-    if (this.state.phase === 'CHOOSE') return 'choose';
-    if (this.state.phase === 'REVEAL') return 'safe';
-    if (
-      this.state.phase === 'MEMORIZE' ||
-      this.state.phase === 'ANNOUNCE' ||
-      this.state.phase === 'ROUND_INTRO' ||
-      this.state.phase === 'COUNTDOWN'
-    ) {
-      return 'watching';
-    }
-    return 'ready';
-  }
-
-  private createPlayers(): Player[] {
-    return this.lineup.map((blueprint) => ({
-      id: blueprint.id,
-      name: blueprint.name,
-      shortName: blueprint.shortName,
-      color: blueprint.color,
-      deepColor: blueprint.deepColor,
-      outline: blueprint.outline,
-      x: blueprint.spawnX,
-      y: blueprint.spawnY,
-      vx: 0,
-      vy: 0,
-      radius: PLAYER_RADIUS,
-      speed: this.config.playerSpeed,
-      facing: blueprint.spawnX < 2 ? 0.35 : Math.PI - 0.35,
-      walkPhase: randomRange(0, TAU),
-      trailTimer: randomRange(0, 0.08),
-      alive: true,
-      fallenAtMs: null,
-      survivedMs: null,
-      eliminatedRound: null,
-      lockedTileId: null,
-      fallRevealAt: null,
-      fallAge: 0,
-      safeFlash: 0,
-    }));
-  }
-
-  private placeAlivePlayersAtSpawns(): void {
-    for (const player of this.state.players) {
-      if (!player.alive) {
-        player.vx = 0;
-        player.vy = 0;
-        player.safeFlash = 0;
-        continue;
-      }
-      const blueprint = this.lineup.find((item) => item.id === player.id);
-      if (!blueprint) continue;
-      player.x = blueprint.spawnX;
-      player.y = blueprint.spawnY;
-      player.vx = 0;
-      player.vy = 0;
-      player.facing = blueprint.spawnX < 2 ? 0.35 : Math.PI - 0.35;
-      player.lockedTileId = null;
-      player.fallRevealAt = null;
-      player.safeFlash = 0;
-    }
-  }
-
-  private prepareRound(round: number, rebuild = false, rebuildAll = false): void {
-    const previousTiles = this.state.tiles;
-    // The board starts with 3 fruit types and gains one type every round.
-    const fruitTypeCount = Math.min(
-      this.config.fruitStartCount + (round - 1),
-      this.config.fruitMaxCount,
-      FRUIT_POOL.length,
-    );
-    const roundFruits = this.fruitOrder.slice(0, fruitTypeCount);
-    const safeFruit =
-      roundFruits[Math.floor(Math.random() * roundFruits.length)] ??
-      roundFruits[0] ??
-      'orange';
-
-    // Every fruit type appears at least once. Only one fruit type is safe, and
-    // every tile showing that fruit survives the fall.
-    const cells: FruitKind[] = [...roundFruits];
-    while (cells.length < TILE_COUNT) {
-      const fruit = roundFruits[Math.floor(Math.random() * roundFruits.length)];
-      cells.push(fruit ?? safeFruit);
-    }
-    shuffleInPlace(cells);
-
-    const tiles: GridTile[] = [];
-    for (let row = 0; row < GRID_SIZE; row += 1) {
-      for (let col = 0; col < GRID_SIZE; col += 1) {
-        const id = row * GRID_SIZE + col;
-        const fruit = cells[id] ?? 'orange';
-        tiles.push({
-          id,
-          row,
-          col,
-          fruit,
-          isTarget: fruit === safeFruit,
-          state: 'hidden',
-          revealTimer: 0,
-          cooldown: 0,
-          memorySeen: false,
-          collapseDelay: 0,
-          visualSeed: Math.random() * 1000,
-          rise: 1,
-          riseDelay: 0,
-        });
-        // Hanya petak yang tadi hancur yang naik lagi dari bawah; petak yang
-        // selamat tetap berdiri supaya pemain di atasnya tidak ikut terangkat.
-        if (rebuild && (rebuildAll || previousTiles[id]?.state === 'collapsed')) {
-          const built = tiles[tiles.length - 1];
-          if (built) {
-            built.rise = 0;
-            built.riseDelay =
-              (GRID_SIZE - 1 - row) * RISE_ROW_STAGGER + col * RISE_COL_STAGGER;
-          }
-        }
-      }
-    }
-
-    this.state.round = round;
-    this.state.tiles = tiles;
-    this.state.targets = [{ fruit: safeFruit }] satisfies TargetItem[];
-  }
-
-  /** Mengunci semua karakter di tempat (dipakai selama hitung mundur). */
-  private holdPlayers(): void {
-    for (const player of this.state.players) {
-      player.vx = 0;
-      player.vy = 0;
-    }
-  }
-
-  private updatePlayers(dt: number, input: GameInput): void {
-    for (const player of this.state.players) {
-      if (!player.alive) continue;
-
-      player.safeFlash = Math.max(0, player.safeFlash - dt * 1.6);
-      let move = input.moves[player.id] ?? { x: 0, y: 0 };
-      const magnitude = Math.hypot(move.x, move.y);
-      if (magnitude > 1) {
-        move = { x: move.x / magnitude, y: move.y / magnitude };
-      }
-
-      const targetVx = move.x * player.speed;
-      const targetVy = move.y * player.speed;
-      const inputStrength = Math.min(1, Math.hypot(move.x, move.y));
-      const blend = 1 - Math.exp(-(inputStrength > 0.02 ? 9 : 11) * dt);
-      player.vx += (targetVx - player.vx) * blend;
-      player.vy += (targetVy - player.vy) * blend;
-      player.x += player.vx * dt;
-      player.y += player.vy * dt;
-
-      const speed = Math.hypot(player.vx, player.vy);
-      if (speed > 0.12) {
-        player.facing = angleLerp(
-          player.facing,
-          Math.atan2(player.vy, player.vx),
-          1 - Math.exp(-dt * 12),
-        );
-        player.walkPhase += speed * dt * 7.4;
-      }
-    }
-  }
-
-  private resolveCollisions(events: GameEvent[]): void {
-    const active = this.state.players.filter((player) => player.alive);
-    for (let i = 0; i < active.length; i += 1) {
-      for (let j = i + 1; j < active.length; j += 1) {
-        const a = active[i];
-        const b = active[j];
-        if (!a || !b) continue;
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let distance = Math.hypot(dx, dy);
-        const minDistance = a.radius + b.radius;
-        if (distance >= minDistance) continue;
-
-        if (distance < 0.0001) {
-          const angle = Math.random() * TAU;
-          dx = Math.cos(angle) * 0.0001;
-          dy = Math.sin(angle) * 0.0001;
-          distance = 0.0001;
-        }
-
-        const nx = dx / distance;
-        const ny = dy / distance;
-        const overlap = minDistance - distance;
-        const push = overlap * 0.5;
-
-        a.x -= nx * push;
-        a.y -= ny * push;
-        b.x += nx * push;
-        b.y += ny * push;
-
-        const relative = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-        if (relative < 0) {
-          const impulse = relative * 0.32;
-          a.vx += nx * impulse;
-          a.vy += ny * impulse;
-          b.vx -= nx * impulse;
-          b.vy -= ny * impulse;
-        }
-
-        this.state.stats.bumps += 1;
-        if (this.state.stats.bumps % 5 === 0 && this.bumpCooldown === 0) {
-          this.bumpCooldown = 0.35;
-          events.push({ type: 'bump' });
-        }
-      }
-    }
-  }
-
-  private emitTick(events: GameEvent[], threshold: number): void {
-    const secondsLeft = Math.ceil(this.state.phaseTimeLeft);
-    if (
-      secondsLeft > 0 &&
-      secondsLeft <= threshold &&
-      secondsLeft !== this.lastTickSecond
-    ) {
-      this.lastTickSecond = secondsLeft;
-      events.push({ type: 'tick', secondsLeft, phase: this.state.phase });
-    }
-  }
-
-  private getTileIdAt(x: number, y: number): number {
-    const gridSize = this.config.gridSize;
-    if (x < 0 || y < 0 || x >= gridSize || y >= gridSize) return -1;
-    return Math.floor(y) * gridSize + Math.floor(x);
-  }
-
-  private spawnVictoryConfetti(winner: Player): void {
-    const palette = [
-      '#FF6B57',
-      '#FFC02F',
-      '#34C2AD',
-      '#FFF8E6',
-      winner.color,
-      winner.outline,
-    ];
-    for (let i = 0; i < 90; i += 1) {
-      this.state.particles.push({
-        id: this.nextParticleId++,
-        kind: 'confetti',
-        x: randomRange(-0.3, this.config.gridSize + 0.3),
-        y: randomRange(-0.6, 0.6),
-        vx: randomRange(-1.4, 1.4),
-        vy: randomRange(0.1, 1.8),
-        life: randomRange(1.2, 2.4),
-        maxLife: 2.4,
-        size: randomRange(0.06, 0.13),
-        color: palette[i % palette.length] ?? '#FFC02F',
-        rotation: randomRange(0, TAU),
-        rotationSpeed: randomRange(-10, 10),
-        gravity: 1.1,
-        drag: 0.45,
-      });
-    }
-  }
-
-  private updateParticles(dt: number): void {
-    const particles = this.state.particles;
-    for (let i = particles.length - 1; i >= 0; i -= 1) {
-      const particle = particles[i];
-      if (!particle) continue;
-      particle.life -= dt;
-      if (particle.life <= 0) {
-        particles.splice(i, 1);
-        continue;
-      }
-      const damping = Math.exp(-particle.drag * dt);
-      particle.vx *= damping;
-      particle.vy = particle.vy * damping + particle.gravity * dt;
-      particle.x += particle.vx * dt;
-      particle.y += particle.vy * dt;
-      particle.rotation += particle.rotationSpeed * dt;
-    }
-    if (particles.length > MAX_PARTICLES) {
-      particles.splice(0, particles.length - MAX_PARTICLES);
-    }
-  }
-}
-
-export const createDefaultMoves = createEmptyMoves;

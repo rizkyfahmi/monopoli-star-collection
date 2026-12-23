@@ -1,3 +1,4 @@
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   Ball,
   BallKind,
@@ -122,6 +123,8 @@ export const HIPPO_BLUEPRINTS: readonly HippoSlotBlueprint[] = [
     seatDirY: -INV_SQRT2,
   },
 ];
+// Warna mengikuti pilihan pemain di halaman /atur.
+withPlayerSetup(HIPPO_BLUEPRINTS);
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
@@ -317,7 +320,16 @@ export class HungryHipposEngine {
         : bp,
     );
 
-    const hippos: HippoPlayer[] = activeBlueprints.map((bp) => ({
+    const seated = activeBlueprints.map((bp) => {
+      const seat = seatFor(bp.id);
+      if (!seat) return bp;
+      const seatDirX = seat.endsWith('left') ? -INV_SQRT2 : INV_SQRT2;
+      const seatDirY = seat.startsWith('top') ? -INV_SQRT2 : INV_SQRT2;
+      // Color/deepColor/lightColor dibaca langsung dari bp (getter), jadi disalin eksplisit lewat spread.
+      return { ...bp, seatDirX, seatDirY };
+    });
+
+    const hippos: HippoPlayer[] = seated.map((bp) => ({
       id: bp.id,
       side: bp.side,
       name: bp.name,
@@ -979,5 +991,7 @@ export class HungryHipposEngine {
     }
   }
 }
+
+
 
 

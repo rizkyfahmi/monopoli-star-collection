@@ -1,3 +1,4 @@
+import { seatFor, seatStyle } from '../../src/utils/playerSetup';
 import {
   Menu as MenuIcon,
   Pause,
@@ -134,6 +135,8 @@ const controlPosition = (
   layout: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
+  const seat = seatFor(playerId);
+  if (seat) return seatStyle(seat, layout.safe, layout.cornerX, layout.cornerY);
   // Mode 2 pemain: joystick P2 pindah ke pojok kanan bawah, mengikuti karakternya.
   if (playerCount === 2 && playerId === 'player-2') {
     return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
@@ -565,6 +568,8 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
     </main>
   );
 }
+
+
 
 
 
