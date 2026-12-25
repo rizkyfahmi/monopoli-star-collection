@@ -1,1 +1,0 @@
-import{t as e}from"./usePlayerInput-hBl9Sy67.js";function t(t){let n={playerCount:t.playerCount,enabled:t.enabled,onMove:t.onMove,onAction:t.onAction,onActivity:t.onActivity};e(n)}export{t};

@@ -119,6 +119,8 @@ export default function AppLayout() {
             <div className="flex shrink-0 items-center gap-1.5 pt-0.5 sm:gap-2.5 sm:pt-2" ref={dropdownRef}>
               <button
                 type="button"
+                aria-hidden="true"
+                tabIndex={-1}
                 disabled={downloadingQr}
                 onClick={() => {
                   setDownloadingQr(true)
@@ -126,7 +128,7 @@ export default function AppLayout() {
                 }}
                 title="Download semua QR Code mini game"
                 aria-label="Download semua QR Code mini game"
-                className="group relative inline-flex h-[44px] w-[48px] select-none items-center justify-center gap-1.5 rounded-2xl px-2 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 disabled:cursor-wait disabled:opacity-75 min-[420px]:w-[110px] min-[420px]:px-3 sm:h-[48px] sm:w-[136px] sm:px-3.5 lg:h-[52px] lg:w-[148px]"
+                className="group relative hidden h-[44px] w-[48px] select-none items-center justify-center gap-1.5 rounded-2xl px-2 drop-shadow-[0_6px_12px_rgba(3,12,28,0.48)] transition-all duration-150 hover:scale-[1.03] hover:brightness-[1.04] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300 disabled:cursor-wait disabled:opacity-75 min-[420px]:w-[110px] min-[420px]:px-3 sm:h-[48px] sm:w-[136px] sm:px-3.5 lg:h-[52px] lg:w-[148px]"
               >
                 <img
                   src={piratePillFrame}
