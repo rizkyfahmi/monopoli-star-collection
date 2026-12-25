@@ -20,6 +20,7 @@ import {
   TILE_Y,
   isTopHalfPlayer,
   roundSeconds,
+  spawnForSeat,
 } from './config';
 import type { PlayerBlueprint } from './config';
 import { makeQuestion } from './questions';
@@ -97,12 +98,14 @@ export class QuizEngine {
       revealAge: 0,
       question: makeQuestion(1, this.used),
       blown: [],
-      players: list.map(({ spawn, ...info }) => ({
-        ...info,
-        // Rematch: karakter tetap di tempat terakhirnya, tidak dikembalikan ke titik awal.
-        x: keep?.get(info.id)?.x ?? spawn.x,
-        y: keep?.get(info.id)?.y ?? spawn.y,
-        vx: 0,
+      players: list.map(({ spawn, ...info }) => {
+        const pos = keep?.get(info.id) ?? spawnForSeat(info.id, this.playerCount, spawn);
+        return {
+          ...info,
+          // Rematch: karakter tetap di tempat terakhirnya, tidak dikembalikan ke titik awal.
+          x: pos.x,
+          y: pos.y,
+          vx: 0,
         vy: 0,
         facing: -Math.PI / 2,
         walkPhase: 0,
@@ -111,7 +114,8 @@ export class QuizEngine {
         outRound: null,
         cause: null,
         fallAge: 0,
-      })),
+      };
+      }),
       particles: [],
       result: null,
       tied: null,

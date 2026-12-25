@@ -6,7 +6,7 @@ import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup } from '../WinPopup';
 import { PulauLabirinAudio } from './audio';
 import { PULAU_LABIRIN_CONFIG } from './config';
-import { createEmptyInputs, PulauLabirinEngine } from './engine';
+import { activeVariantsFor, createEmptyInputs, PulauLabirinEngine } from './engine';
 import { buildMapMaskFromImage } from './mapMask';
 import { MoveAnalog } from './MoveAnalog';
 import { PulauLabirinRenderer } from './render';
@@ -251,7 +251,7 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
     navigate('/games');
   };
 
-  const activeVariants = PIRATE_VARIANTS.slice(0, activeCount);
+  const activeVariants = activeVariantsFor(activeCount);
   const holderLabels = ui.keyHolders
     .map((id) => PIRATE_VARIANTS.find((v) => v.id === id)?.labelId)
     .filter((label): label is string => Boolean(label));

@@ -853,7 +853,8 @@ function drawArcherTopDown(ctx: CanvasRenderingContext2D, meta: PlayerMeta, stri
  * agar 100% seragam dengan karakter di medan perang tanpa sprite sheet eksternal.
  */
 export function getProceduralUnitIconUrl(playerId: PlayerId, unitType: UnitType): string {
-  const key = `${playerId}:${unitType}`;
+  const metaColor = META_BY_ID.get(playerId)?.color ?? '';
+  const key = `${playerId}:${metaColor}:${unitType}`;
   const cached = iconUrlCache.get(key);
   if (cached) return cached;
   if (typeof document === 'undefined') return '';

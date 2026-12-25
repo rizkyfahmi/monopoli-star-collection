@@ -5,6 +5,14 @@ import type { Enemy, GameState, Particle, Player, PlayerId } from './types';
 import { WORLD_H } from './types';
 import type { SafeInsets } from './viewport';
 
+const boatIndexByColor = (color: string): number => {
+  const c = color.toLowerCase();
+  if (c === '#3b82f6') return 1; // biru
+  if (c === '#ef4444') return 2; // merah
+  if (c === '#22c55e') return 3; // hijau
+  return 0; // kuning
+};
+
 /**
  * Renderer Lane Switch (pandangan dari atas, jalan bergulir ke kanan, mobil bebas bergerak 360 derajat).
  *
@@ -534,8 +542,8 @@ export class LaneSwitchRenderer {
 
       // Asap knalpot / semprotan tipis di belakang mobil.
       const blink = p.invuln > 0 && Math.floor(time * 14) % 2 === 0 ? 0.45 : 1;
-      const slotIndex = Number(p.id.slice(-1)) - 1;
-      const boat = [ART.boat1, ART.boat2, ART.boat3, ART.boat4][slotIndex] ?? ART.boat1;
+      const boatIdx = boatIndexByColor(p.color);
+      const boat = [ART.boat1, ART.boat2, ART.boat3, ART.boat4][boatIdx] ?? ART.boat1;
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(p.angle);
@@ -547,7 +555,7 @@ export class LaneSwitchRenderer {
       if (ready(boat)) {
         const w = len * 1.72;
         const h = (w * boat.naturalHeight) / boat.naturalWidth;
-        const sharp = this.sharpBoatSprite(m, slotIndex, boat, w, h);
+        const sharp = this.sharpBoatSprite(m, boatIdx, boat, w, h);
         ctx.globalAlpha = blink;
         ctx.drawImage(sharp ?? boat, -w / 2, -h / 2, w, h);
       }

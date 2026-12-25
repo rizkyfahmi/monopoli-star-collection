@@ -1,6 +1,8 @@
 import { PIRATE_LANE_CONFIG } from './config';
 import type { PirateLaneConfig } from './config';
 import type { PlayerId, UnitEntity, ZoneTile } from './types';
+import { seatFor } from '../../src/utils/playerSetup';
+import type { Seat } from '../../src/utils/playerSetup';
 
 /**
  * Membangun graf peta 3-cincin (Outer Perimeter, Middle Ring, Center Square) berbasis data
@@ -61,74 +63,108 @@ export function createZoneGraph(
   const ohT = midT - top;
   const ohB = bottom - midB;
 
+  const defaults: Record<Seat, PlayerId> = {
+    'top-left': 'p1',
+    'top-right': 'p2',
+    'bottom-left': 'p3',
+    'bottom-right': 'p4',
+  };
+  const ownerBySeat: Partial<Record<Seat, PlayerId>> = {};
+  const usedSlots = new Set<PlayerId>();
+  const playerCount = activePlayers.length;
+  for (const id of activePlayers) {
+    const s = seatFor(id, playerCount);
+    if (s && !ownerBySeat[s]) {
+      ownerBySeat[s] = id;
+      usedSlots.add(id);
+    }
+  }
+  const allSlots: PlayerId[] = ['p1', 'p2', 'p3', 'p4'];
+  const fillSeat = (seat: Seat): PlayerId => {
+    const direct = ownerBySeat[seat];
+    if (direct) return direct;
+    const def = defaults[seat];
+    if (!usedSlots.has(def)) {
+      usedSlots.add(def);
+      return def;
+    }
+    const spare = allSlots.find((id) => !usedSlots.has(id)) ?? def;
+    usedSlots.add(spare);
+    return spare;
+  };
+  const slotTL = fillSeat('top-left');
+  const slotTR = fillSeat('top-right');
+  const slotBL = fillSeat('bottom-left');
+  const slotBR = fillSeat('bottom-right');
+
   return [
     // --- OUTER PERIMETER: 4 Corner Fortresses ---
-    tile('fort-p1', 'Benteng P1', 'outer', ownerIfActive('p1'), 'p1', left, top, owL, ohT, [
+    tile(`fort-${slotTL}`, `Benteng ${slotTL.toUpperCase()}`, 'outer', ownerIfActive(slotTL), slotTL, left, top, owL, ohT, [
       'outer-top-l',
       'outer-left-t',
       'mid-tl',
     ]),
-    tile('fort-p2', 'Benteng P2', 'outer', ownerIfActive('p2'), 'p2', midR, top, owR, ohT, [
+    tile(`fort-${slotTR}`, `Benteng ${slotTR.toUpperCase()}`, 'outer', ownerIfActive(slotTR), slotTR, midR, top, owR, ohT, [
       'outer-top-r',
       'outer-right-t',
       'mid-tr',
     ]),
-    tile('fort-p3', 'Benteng P3', 'outer', ownerIfActive('p3'), 'p3', left, midB, owL, ohB, [
+    tile(`fort-${slotBL}`, `Benteng ${slotBL.toUpperCase()}`, 'outer', ownerIfActive(slotBL), slotBL, left, midB, owL, ohB, [
       'outer-left-b',
       'outer-bot-l',
       'mid-bl',
     ]),
-    tile('fort-p4', 'Benteng P4', 'outer', ownerIfActive('p4'), 'p4', midR, midB, owR, ohB, [
+    tile(`fort-${slotBR}`, `Benteng ${slotBR.toUpperCase()}`, 'outer', ownerIfActive(slotBR), slotBR, midR, midB, owR, ohB, [
       'outer-right-b',
       'outer-bot-r',
       'mid-br',
     ]),
 
     // --- OUTER PERIMETER: 8 Lane Segments (2 per corner fortress) ---
-    tile('outer-top-l', 'Jalur Utara Kiri', 'outer', ownerIfActive('p1'), null, midL, top, midX - midL, ohT, [
-      'fort-p1',
+    tile('outer-top-l', 'Jalur Utara Kiri', 'outer', ownerIfActive(slotTL), null, midL, top, midX - midL, ohT, [
+      `fort-${slotTL}`,
       'outer-top-r',
       'mid-tl',
     ]),
-    tile('outer-top-r', 'Jalur Utara Kanan', 'outer', ownerIfActive('p2'), null, midX, top, midR - midX, ohT, [
-      'fort-p2',
+    tile('outer-top-r', 'Jalur Utara Kanan', 'outer', ownerIfActive(slotTR), null, midX, top, midR - midX, ohT, [
+      `fort-${slotTR}`,
       'outer-top-l',
       'mid-tr',
     ]),
-    tile('outer-left-t', 'Jalur Barat Atas', 'outer', ownerIfActive('p1'), null, left, midT, owL, midY - midT, [
-      'fort-p1',
+    tile('outer-left-t', 'Jalur Barat Atas', 'outer', ownerIfActive(slotTL), null, left, midT, owL, midY - midT, [
+      `fort-${slotTL}`,
       'outer-left-b',
       'mid-tl',
     ]),
-    tile('outer-left-b', 'Jalur Barat Bawah', 'outer', ownerIfActive('p3'), null, left, midY, owL, midB - midY, [
-      'fort-p3',
+    tile('outer-left-b', 'Jalur Barat Bawah', 'outer', ownerIfActive(slotBL), null, left, midY, owL, midB - midY, [
+      `fort-${slotBL}`,
       'outer-left-t',
       'mid-bl',
     ]),
-    tile('outer-right-t', 'Jalur Timur Atas', 'outer', ownerIfActive('p2'), null, midR, midT, owR, midY - midT, [
-      'fort-p2',
+    tile('outer-right-t', 'Jalur Timur Atas', 'outer', ownerIfActive(slotTR), null, midR, midT, owR, midY - midT, [
+      `fort-${slotTR}`,
       'outer-right-b',
       'mid-tr',
     ]),
-    tile('outer-right-b', 'Jalur Timur Bawah', 'outer', ownerIfActive('p4'), null, midR, midY, owR, midB - midY, [
-      'fort-p4',
+    tile('outer-right-b', 'Jalur Timur Bawah', 'outer', ownerIfActive(slotBR), null, midR, midY, owR, midB - midY, [
+      `fort-${slotBR}`,
       'outer-right-t',
       'mid-br',
     ]),
-    tile('outer-bot-l', 'Jalur Selatan Kiri', 'outer', ownerIfActive('p3'), null, midL, midB, midX - midL, ohB, [
-      'fort-p3',
+    tile('outer-bot-l', 'Jalur Selatan Kiri', 'outer', ownerIfActive(slotBL), null, midL, midB, midX - midL, ohB, [
+      `fort-${slotBL}`,
       'outer-bot-r',
       'mid-bl',
     ]),
-    tile('outer-bot-r', 'Jalur Selatan Kanan', 'outer', ownerIfActive('p4'), null, midX, midB, midR - midX, ohB, [
-      'fort-p4',
+    tile('outer-bot-r', 'Jalur Selatan Kanan', 'outer', ownerIfActive(slotBR), null, midX, midB, midR - midX, ohB, [
+      `fort-${slotBR}`,
       'outer-bot-l',
       'mid-br',
     ]),
 
     // --- MIDDLE RING: 4 Contested Ring Quadrants ---
     tile('mid-tl', 'Cincin Tengah Barat Laut', 'middle', null, null, midL, midT, midX - midL, midY - midT, [
-      'fort-p1',
+      `fort-${slotTL}`,
       'outer-top-l',
       'outer-left-t',
       'mid-tr',
@@ -136,7 +172,7 @@ export function createZoneGraph(
       'center',
     ]),
     tile('mid-tr', 'Cincin Tengah Timur Laut', 'middle', null, null, midX, midT, midR - midX, midY - midT, [
-      'fort-p2',
+      `fort-${slotTR}`,
       'outer-top-r',
       'outer-right-t',
       'mid-tl',
@@ -144,7 +180,7 @@ export function createZoneGraph(
       'center',
     ]),
     tile('mid-bl', 'Cincin Tengah Barat Daya', 'middle', null, null, midL, midY, midX - midL, midB - midY, [
-      'fort-p3',
+      `fort-${slotBL}`,
       'outer-left-b',
       'outer-bot-l',
       'mid-tl',
@@ -152,7 +188,7 @@ export function createZoneGraph(
       'center',
     ]),
     tile('mid-br', 'Cincin Tengah Tenggara', 'middle', null, null, midX, midY, midR - midX, midB - midY, [
-      'fort-p4',
+      `fort-${slotBR}`,
       'outer-right-b',
       'outer-bot-r',
       'mid-tr',

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Pause } from 'lucide-react'
 import type { MiniGameProps } from '../../src/types'
-import { getSlotColors } from '../../src/utils/playerColors'
+import { seatFor, slotColorsFor } from '../../src/utils/playerSetup'
+import type { Seat } from '../../src/utils/playerSetup'
 import { PLAYER_SLOTS, useKeyboardControls } from '../keyboardControls'
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup'
 import { RematchBanner } from '../RematchBanner'
@@ -12,10 +13,16 @@ import '../minigame-06-ruang-kuis/theme.css'
 import { MAX_HP, STEP, createState, update } from './engine'
 import { draw } from './render'
 
-const CORNERS = ['left-3 top-3', 'right-3 top-3 items-end', 'left-3 bottom-3', 'right-3 bottom-3 items-end']
+const DEFAULT_SEATS: readonly Seat[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+const SEAT_CLASSES: Record<Seat, string> = {
+  'top-left': 'left-3 top-3',
+  'top-right': 'right-3 top-3 items-end',
+  'bottom-left': 'left-3 bottom-3',
+  'bottom-right': 'right-3 bottom-3 items-end',
+}
 
 export default function SnowballArenaGame({ players }: MiniGameProps) {
-  const colors = getSlotColors(players)
+  const colors = slotColorsFor(players)
   const navigate = useNavigate()
   const canvas = useRef<HTMLCanvasElement>(null)
   const [first] = useState(() => createState(players))
@@ -82,8 +89,10 @@ export default function SnowballArenaGame({ players }: MiniGameProps) {
           <Pause className="size-5" aria-hidden />
         </button>
       </div>
-      {s.fighters.map((f, i) => (
-        <div key={i} className={`pointer-events-none absolute z-10 flex flex-col gap-1 ${CORNERS[i]} ${i > 1 ? 'flex-col-reverse' : ''}`}>
+      {s.fighters.map((f, i) => {
+        const seat = seatFor(`player-${i + 1}`, players) ?? DEFAULT_SEATS[i]
+        return (
+        <div key={i} className={`pointer-events-none absolute z-10 flex flex-col gap-1 ${SEAT_CLASSES[seat]} ${seat.startsWith('bottom') ? 'flex-col-reverse' : ''}`}>
           <div className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-1" aria-label={`P${i + 1}: ${f.hp > 0 ? `HP ${f.hp}` : 'gugur'}`}>
             <b className="text-xs" style={{ color: colors[i].color }}>P{i + 1}</b>
             {Array.from({ length: MAX_HP }, (_, h) => (
@@ -99,7 +108,8 @@ export default function SnowballArenaGame({ players }: MiniGameProps) {
             />
           </div>
         </div>
-      ))}
+        )
+      })}
       {s.countdown > 0 && (
         <p className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center text-8xl font-black drop-shadow-lg">
           {Math.ceil(s.countdown)}

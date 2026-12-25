@@ -1,5 +1,6 @@
 import { ARENA_CENTER_X, ARENA_CENTER_Y, PIRATE_SUMO_CONFIG } from './config';
 import type { PirateSumoConfig } from './config';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   AimPreview,
   CornerSlot,
@@ -94,9 +95,15 @@ const emptyAims = (): Record<PlayerId, AimPreview> => ({
  */
 function selectBlueprints(playerCount: number): readonly FighterBlueprint[] {
   const count = clamp(Math.round(playerCount), 2, 4);
-  if (count === 2) return [ALL_BLUEPRINTS[0], ALL_BLUEPRINTS[3]];
-  return ALL_BLUEPRINTS.slice(0, count);
+  return withPlayerSetup(ALL_BLUEPRINTS).slice(0, count);
 }
+
+const SPAWN_ANGLE_BY_SEAT: Record<CornerSlot, number> = {
+  'top-left': (-3 * Math.PI) / 4,
+  'top-right': -Math.PI / 4,
+  'bottom-left': (3 * Math.PI) / 4,
+  'bottom-right': Math.PI / 4,
+};
 
 /**
  * Engine simulasi murni Pirate Sumo (bebas DOM/Canvas, dapat diuji secara headless).
@@ -358,8 +365,13 @@ export class PirateSumoEngine {
   ): SumoFighter[] {
     const spawnDist = this.config.arenaRadius * 0.56;
     return this.blueprints.map((bp) => {
-      const x = ARENA_CENTER_X + Math.cos(bp.spawnAngleRad) * spawnDist;
-      const y = ARENA_CENTER_Y + Math.sin(bp.spawnAngleRad) * spawnDist;
+      const seat: CornerSlot =
+        seatFor(bp.id, this.playerCount) ??
+        (this.playerCount === 2 && bp.id === 'p2' ? 'bottom-right' : bp.corner);
+      const spawnAngle = SPAWN_ANGLE_BY_SEAT[seat];
+      const uiRotationDeg = seat.startsWith('top') ? 180 : 0;
+      const x = ARENA_CENTER_X + Math.cos(spawnAngle) * spawnDist;
+      const y = ARENA_CENTER_Y + Math.sin(spawnAngle) * spawnDist;
       const participates = activeIds === null || activeIds.includes(bp.id);
       return {
         id: bp.id,
@@ -367,8 +379,8 @@ export class PirateSumoEngine {
         color: bp.color,
         deepColor: bp.deepColor,
         outline: bp.outline,
-        corner: bp.corner,
-        uiRotationDeg: bp.uiRotationDeg,
+        corner: seat,
+        uiRotationDeg,
         x,
         y,
         vx: 0,

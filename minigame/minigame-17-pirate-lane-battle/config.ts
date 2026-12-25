@@ -1,4 +1,5 @@
 import type { PlayerId, UnitType } from './types';
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 
 export interface PlayerKeyBindings {
   infantry: string;
@@ -106,7 +107,7 @@ export interface PlayerMeta {
   spriteCol: number; // Column index in 3x4 pirate-lane-units.png (0=red, 1=blue, 2=green, 3=yellow)
 }
 
-export const PLAYER_META: readonly PlayerMeta[] = [
+export const PLAYER_META: readonly PlayerMeta[] = withPlayerSetup([
   {
     id: 'p1',
     label: 'P1',
@@ -151,7 +152,7 @@ export const PLAYER_META: readonly PlayerMeta[] = [
     hudRotationDeg: 0,
     spriteCol: 3,
   },
-];
+]);
 
 export const UNIT_SPRITE_ROW: Record<UnitType, number> = {
   infantry: 0,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize } from '../../src/utils/orientation';
+import { seatFor } from '../../src/utils/playerSetup';
 import { PiratePauseMenu } from '../PiratePauseMenu';
 import { StartCountdown } from '../StartCountdown';
 import { WinPopup } from '../WinPopup';
@@ -269,9 +270,15 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     navigate('/games');
   };
 
-  const activeMetas = ui
+  const activeMetas = (ui
     ? PLAYER_META.filter((m) => ui.players[m.id].active)
-    : PLAYER_META.slice(0, activeCount);
+    : PLAYER_META.slice(0, activeCount)
+  ).map((m) => {
+    const slotNum = Number(m.id.slice(1));
+    const corner = seatFor(`player-${slotNum}`, activeCount) ?? m.corner;
+    const hudRotationDeg = corner.startsWith('top') ? 180 : 0;
+    return { ...m, corner, hudRotationDeg };
+  });
   const matchWinnerMeta = ui?.matchWinnerId
     ? PLAYER_META.find((m) => m.id === ui.matchWinnerId) ?? PLAYER_META[0]
     : PLAYER_META[0];

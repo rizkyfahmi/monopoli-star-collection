@@ -1,4 +1,5 @@
 import type { PlayerId, Vec2 } from './types';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 
 /** Semua angka keseimbangan dan tata letak ruangan. Satuan: unit ruangan 16 x 9. */
 
@@ -61,19 +62,28 @@ export interface PlayerBlueprint {
 }
 
 /** Menentukan apakah pemain berada di layar bagian atas (rotasi 180°) atau layar bawah (0°). */
-export const isTopHalfPlayer = (playerId: PlayerId, playerCount: number): boolean =>
-  playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
+export const isTopHalfPlayer = (playerId: PlayerId, playerCount: number): boolean => {
+  const seat = seatFor(playerId, playerCount);
+  if (seat) return seat.startsWith('top');
+  return playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
+};
+
+export const spawnForSeat = (playerId: PlayerId, playerCount: number, fallback: Vec2): Vec2 => {
+  const seat = seatFor(playerId, playerCount);
+  if (!seat) return fallback;
+  return { x: seat === 'top-left' || seat === 'bottom-right' ? 10 : 6, y: 7.75 };
+};
 
 /**
  * Posisi awal di tepi bawah ruangan masing-masing (di bawah 5 petak jawaban).
  * Pada layar atas yang diputar 180°, x = 10 tampil di kiri layar dan x = 6 tampil di kanan layar,
  * sehingga tiap pemain muncul tepat dekat analog sudutnya masing-masing.
  */
-export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
+export const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = withPlayerSetup([
   { id: 'player-1', name: 'Player 1', shortName: 'P1', color: '#FACC15', deepColor: '#A16207', outline: '#FEF9C3', spawn: { x: 10, y: 7.75 } },
   { id: 'player-2', name: 'Player 2', shortName: 'P2', color: '#3B82F6', deepColor: '#1D4ED8', outline: '#DBEAFE', spawn: { x: 6, y: 7.75 } },
   { id: 'player-3', name: 'Player 3', shortName: 'P3', color: '#EF4444', deepColor: '#B91C1C', outline: '#FEE2E2', spawn: { x: 6, y: 7.75 } },
   { id: 'player-4', name: 'Player 4', shortName: 'P4', color: '#22C55E', deepColor: '#15803D', outline: '#DCFCE7', spawn: { x: 10, y: 7.75 } },
-];
+]);
 
 export const PLAYER_IDS: readonly PlayerId[] = PLAYER_BLUEPRINTS.map((p) => p.id);

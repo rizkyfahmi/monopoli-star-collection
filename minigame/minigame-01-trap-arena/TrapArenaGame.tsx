@@ -14,6 +14,7 @@ import { gateMoves, controlsActive } from '../startSequence';
 import { VirtualJoystick } from './VirtualJoystick';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { stickCornerOffset, stickSizeFor, stageScale } from '../../src/utils/joystickLayout';
+import { seatFor } from '../../src/utils/playerSetup';
 import type {
   GameInput,
   PlayerHudInfo,
@@ -128,6 +129,13 @@ const controlPosition = (
   layout: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
+  const seat = seatFor(playerId, playerCount);
+  if (seat) {
+    return {
+      ...(seat.endsWith('left') ? { left: layout.safe.left + layout.cornerX } : { right: layout.safe.right + layout.cornerX }),
+      ...(seat.startsWith('top') ? { top: layout.safe.top + layout.cornerY } : { bottom: layout.safe.bottom + layout.cornerY }),
+    };
+  }
   // Mode 2 pemain: joystick P2 pindah ke pojok kanan bawah, mengikuti karakternya.
   if (playerCount === 2 && playerId === 'player-2') {
     return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };

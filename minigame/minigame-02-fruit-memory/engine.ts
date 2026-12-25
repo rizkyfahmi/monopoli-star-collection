@@ -1,5 +1,6 @@
 import type { FruitBox, FruitKind, GameEvent, GameState, MemoryArenaUiState, Player, PlayerId, PlayerMoveMap, TeamId, Vec2 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 
 export const WORLD = { width: 26, height: 19 } as const;
 /** Area jalan di dek dalam koordinat lokal kapal (x dari buritan ke arah monster). */
@@ -61,12 +62,12 @@ export interface PlayerSpec {
 /** Tim mengikuti sisi analog: P1 & P3 di kiri, P2 & P4 di kanan. */
 const spec = (id: PlayerId, shortName: string, color: string, deepColor: string, outline: string): PlayerSpec =>
   ({ id, team: id, shortName, color, deepColor, outline });
-export const ROSTER: readonly PlayerSpec[] = [
+export const ROSTER: readonly PlayerSpec[] = withPlayerSetup([
   spec('player-1', 'P1', '#EF4444', '#A61B1B', '#FFE1DC'),
   spec('player-2', 'P2', '#EAB308', '#9A6A00', '#FFF4C4'),
   spec('player-3', 'P3', '#3B82F6', '#1D4ED8', '#DBEAFE'),
   spec('player-4', 'P4', '#22C55E', '#15803D', '#DCFCE7'),
-];
+]);
 
 /** Makin tinggi ronde, makin mirip warna dan bentuk buahnya. Ronde 5+ juga diberi rona seragam. */
 const TIERS: readonly (readonly FruitKind[])[] = [

@@ -1,4 +1,5 @@
 import { ARMADA_MAP, SHIP_BLUEPRINTS, WORLD_HEIGHT, WORLD_WIDTH } from './map';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 import type {
   ArmadaGameState,
   ArmadaUiState,
@@ -184,18 +185,22 @@ export class ArmadaEngine {
   }
 
   private createInitialState(): ArmadaGameState {
-    const ships: Ship[] = SHIP_BLUEPRINTS.slice(0, this.playerCount).map((bp) => ({
-      id: bp.id,
-      colorName: bp.colorName,
-      color: bp.color,
-      deepColor: bp.deepColor,
-      outline: bp.outline,
-      corner: bp.corner,
-      x: bp.spawnX,
-      y: bp.spawnY,
-      vx: 0,
-      vy: 0,
-      angle: bp.spawnAngle,
+    const bps = withPlayerSetup(SHIP_BLUEPRINTS);
+    const ships: Ship[] = bps.slice(0, this.playerCount).map((bp) => {
+      const seat = seatFor(bp.id, this.playerCount);
+      const spot = seat ? (bps.find((s) => s.corner === seat) ?? bp) : bp;
+      return {
+        id: bp.id,
+        colorName: bp.colorName,
+        color: bp.color,
+        deepColor: bp.deepColor,
+        outline: bp.outline,
+        corner: spot.corner,
+        x: spot.spawnX,
+        y: spot.spawnY,
+        vx: 0,
+        vy: 0,
+        angle: spot.spawnAngle,
       radius: SHIP_RADIUS,
       hp: SHIP_MAX_HP,
       maxHp: SHIP_MAX_HP,
@@ -211,7 +216,8 @@ export class ArmadaEngine {
       wasActive: false,
       shotsFired: 0,
       hitsDealt: 0,
-    }));
+    };
+    });
 
     return {
       phase: 'COUNTDOWN',

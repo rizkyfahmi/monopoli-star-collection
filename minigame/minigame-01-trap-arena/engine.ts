@@ -14,6 +14,7 @@ import type {
   Vec2,
 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 
 export const DEFAULT_GRID_SIZE = 6;
 export const HUMAN_SPEED = 1.9;
@@ -84,7 +85,7 @@ interface PlayerBlueprint {
   yRatio: number;
 }
 
-const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
+const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = withPlayerSetup([
   {
     id: 'player-1',
     name: 'Player 1',
@@ -129,7 +130,7 @@ const PLAYER_BLUEPRINTS: readonly PlayerBlueprint[] = [
     xRatio: 5.32,
     yRatio: 5.32,
   },
-];
+]);
 
 const EXPLOSION_LIFETIME = 0.36;
 const REGEN_APPEAR_TIME = 0.42;
@@ -262,14 +263,25 @@ const createTiles = (gridSize: number): Tile[] => {
 /** Selisih jatuh sampai sekian detik dianggap bersamaan (seri). */
 const TIE_WINDOW = 0.15;
 
+const SEAT_RATIO = {
+  'top-left': { xRatio: 0.68, yRatio: 0.68 },
+  'top-right': { xRatio: 5.32, yRatio: 0.68 },
+  'bottom-left': { xRatio: 0.68, yRatio: 5.32 },
+  'bottom-right': { xRatio: 5.32, yRatio: 5.32 },
+} as const;
+
 const createPlayers = (difficulty: Difficulty, gridSize: number, playerCount: number): Player[] => {
   const center = gridSize / 2;
-  // Dua pemain ditempatkan berseberangan secara diagonal supaya adil.
-  const lineup = PLAYER_BLUEPRINTS.slice(0, playerCount).map((blueprint, index) =>
-    playerCount === 2 && index === 1
+  // Dua pemain ditempatkan berseberangan secara diagonal sebagai bawaan, atau mengikuti sudut pilihan pemain.
+  const lineup = PLAYER_BLUEPRINTS.slice(0, playerCount).map((blueprint, index) => {
+    const seat = seatFor(blueprint.id, playerCount);
+    if (seat) {
+      return { ...blueprint, ...SEAT_RATIO[seat] };
+    }
+    return playerCount === 2 && index === 1
       ? { ...blueprint, xRatio: PLAYER_BLUEPRINTS[3].xRatio, yRatio: PLAYER_BLUEPRINTS[3].yRatio }
-      : blueprint,
-  );
+      : blueprint;
+  });
   return lineup.map((blueprint) => {
     const scaleX = gridSize / 6;
     const x = blueprint.xRatio * scaleX;

@@ -58,11 +58,21 @@ export function writeSetup(setup: PlayerSetup): void {
   }
 }
 
-/** 'player-3' / 'hippo-3' -> 2 */
-const slotOf = (id: string): number => Number(id.slice(id.lastIndexOf('-') + 1)) - 1
+/** 'player-3' / 'hippo-3' / 'p3' -> 2 */
+const slotOf = (id: string): number => {
+  const match = id.match(/(\d+)$/)
+  return match ? Number(match[1]) - 1 : 0
+}
 
 /** Pojok analog yang dipilih pemain ini. `undefined` = pakai posisi bawaan game. */
-export const seatFor = (id: string): Seat | undefined => current?.seats[slotOf(id)]
+export const seatFor = (id: string, playerCount?: number): Seat | undefined => {
+  if (!current) return undefined
+  if (playerCount !== undefined && current.colors.length !== playerCount) return undefined
+  return current.seats[slotOf(id)]
+}
+
+/** ID warna pilihan ('red' | 'yellow' | 'blue' | 'green') untuk slot (0 = pemain 1). */
+export const colorIdFor = (slot: number): PlayerColor | undefined => current?.colors[slot]
 
 /** Warna pilihan untuk slot (0 = pemain 1). */
 export const colorFor = (slot: number) => {
@@ -113,6 +123,12 @@ export function themeByChosenColor<K extends string | number, T>(
 
 /** Latar gelap per warna (dipakai game yang punya field `base`). */
 const BASE: Record<PlayerColor, string> = { red: '#3F0F0F', yellow: '#3A2C06', blue: '#0E1F44', green: '#0B3018' }
+const TINT_RGBA: Record<PlayerColor, string> = {
+  red: 'rgba(239, 68, 68, 0.28)',
+  yellow: 'rgba(250, 204, 21, 0.28)',
+  blue: 'rgba(59, 130, 246, 0.28)',
+  green: 'rgba(34, 197, 94, 0.28)',
+}
 
 /** Kostum karakter Prison Escape per warna. */
 const EXPLORER: Record<PlayerColor, string> = {
@@ -135,6 +151,8 @@ export function withPlayerSetup<T extends readonly { id: string }[]>(blueprints:
       outline: (c) => c.outline,
       lightColor: (c) => c.outline,
       glowColor: (c) => c.color,
+      colorName: (c) => c.label,
+      tintRgba: (c) => TINT_RGBA[c.id],
       base: (c) => BASE[c.id],
       explorerClass: (c) => EXPLORER[c.id],
     }

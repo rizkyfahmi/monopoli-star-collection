@@ -1,4 +1,5 @@
 import type { EnemyType, PlayerId, Vec2 } from './types';
+import { withPlayerSetup } from '../../src/utils/playerSetup';
 
 export const VOLUME_STORAGE_KEY = 'lane-switch:volume';
 export const MUSIC_STORAGE_KEY = 'lane-switch:music';
@@ -143,12 +144,12 @@ export const PLAYER_BLUEPRINTS: ReadonlyArray<{
   outline: string;
   deepColor: string;
   shortName: string;
-}> = [
+}> = withPlayerSetup([
   { id: 'player-1', name: 'Pemain 1', color: '#facc15', outline: '#fef08a', deepColor: '#a16207', shortName: 'P1' }, // kuning
   { id: 'player-2', name: 'Pemain 2', color: '#3b82f6', outline: '#bfdbfe', deepColor: '#1d4ed8', shortName: 'P2' }, // biru
   { id: 'player-3', name: 'Pemain 3', color: '#ef4444', outline: '#fecaca', deepColor: '#b91c1c', shortName: 'P3' }, // merah
   { id: 'player-4', name: 'Pemain 4', color: '#22c55e', outline: '#bbf7d0', deepColor: '#15803d', shortName: 'P4' }, // hijau
-];
+]);
 
 /** Clamp utility */
 export const clamp = (v: number, min: number, max: number): number => Math.min(max, Math.max(min, v));

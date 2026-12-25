@@ -8,9 +8,11 @@ import {
 } from './mapMask';
 import type { MapMaskData } from './mapMask';
 import { PIRATE_VARIANTS } from './types';
+import { colorIdFor, seatFor } from '../../src/utils/playerSetup';
 import type {
   GameEvent,
   InputMap,
+  PirateVariant,
   PirateVariantId,
   PlayerState,
   PulauLabirinState,
@@ -27,6 +29,24 @@ export function createEmptyInputs(): InputMap {
     green: { x: 0, y: 0 },
     blue: { x: 0, y: 0 },
   };
+}
+
+/** Memilih varian warna dan sudut analog sesuai pengaturan pemain saat ini. */
+export function activeVariantsFor(playerCount: number): PirateVariant[] {
+  const count = Math.max(2, Math.min(4, Math.round(playerCount)));
+  const used = new Set<PirateVariantId>();
+  const result: PirateVariant[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const cid = colorIdFor(i);
+    let base = PIRATE_VARIANTS.find((v) => v.id === cid && !used.has(v.id));
+    if (!base) {
+      base = PIRATE_VARIANTS.find((v) => !used.has(v.id)) ?? PIRATE_VARIANTS[i];
+    }
+    used.add(base.id);
+    const corner = seatFor(`player-${i + 1}`, count) ?? base.corner;
+    result.push({ ...base, corner });
+  }
+  return result;
 }
 
 /**
@@ -150,9 +170,10 @@ export class PulauLabirinEngine {
   }
 
   private createInitialState(playerCount: number): PulauLabirinState {
+    const variants = activeVariantsFor(playerCount);
     const players: PlayerState[] = [];
     for (let i = 0; i < playerCount; i += 1) {
-      const variant = PIRATE_VARIANTS[i];
+      const variant = variants[i];
       const off = DOCK_SPAWN_OFFSETS[i] ?? { dx: 0, dy: 0 };
       const sx = this.config.startX + off.dx;
       const sy = this.config.startY + off.dy;

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
+import { seatFor } from '../../src/utils/playerSetup';
 import { RematchBanner } from '../RematchBanner';
 import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
@@ -133,7 +134,9 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
  * - P3 Kuning : Top-Left
  * - P4 Hijau  : Bottom-Right
  */
-const getPlayerCorner = (id: PlayerId): CornerSlot => {
+const getPlayerCorner = (id: PlayerId, playerCount: number): CornerSlot => {
+  const seat = seatFor(id, playerCount);
+  if (seat) return seat;
   switch (id) {
     case 'player-1':
       return 'bottom-left';
@@ -550,7 +553,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
       {/* 4 Panel Kekuatan Putaran 100% di 4 Sudut */}
       {ui.players.map((player: PlayerHudInfo) => {
-        const corner = getPlayerCorner(player.id);
+        const corner = getPlayerCorner(player.id, ui.players.length);
         const pct = Math.round(clamp((player.spinPower / player.maxSpinPower) * 100, 0, 100));
         const dimmed = !player.alive || ui.phase === 'FINISHED';
 
@@ -602,7 +605,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
 
       {/* Corner Neon Concentric Sci-Fi Joysticks for Active Players */}
       {ui.players.map((player: PlayerHudInfo) => {
-        const corner = getPlayerCorner(player.id);
+        const corner = getPlayerCorner(player.id, ui.players.length);
         return (
           <div
             key={`${player.id}-${runKey}`}

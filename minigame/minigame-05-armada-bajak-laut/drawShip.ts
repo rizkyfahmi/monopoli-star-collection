@@ -1,4 +1,4 @@
-import type { PlayerId, Ship } from './types';
+import type { Ship } from './types';
 
 /**
  * Renderer kapal bajak laut top-down realistis (POV dari atas) untuk Armada Bajak Laut.
@@ -14,7 +14,7 @@ const CX = CACHE_W * 0.5;
 const CY = CACHE_H * 0.5;
 const CACHE_SCALE = 2.0; // 2x supersampling agar super tajam di layar HD/Retina
 
-const hullCache = new Map<PlayerId, HTMLCanvasElement>();
+const hullCache = new Map<string, HTMLCanvasElement>();
 
 function hullPath(ctx: CanvasRenderingContext2D, inset = 0): void {
   const f = 46 - inset; // Haluan (+X)
@@ -542,11 +542,12 @@ export function drawRealisticPirateShip(
 ): void {
   if (!ship.alive && ship.sinkProgress >= 1) return;
 
-  let cached = hullCache.get(ship.id);
+  const cacheKey = `${ship.id}:${ship.color}`;
+  let cached = hullCache.get(cacheKey);
   if (!cached) {
     const built = buildHullCanvas(ship);
     if (built) {
-      hullCache.set(ship.id, built);
+      hullCache.set(cacheKey, built);
       cached = built;
     }
   }

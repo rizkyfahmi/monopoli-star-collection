@@ -1,15 +1,17 @@
 import type { PlayerDef } from './types';
+import type { Seat } from '../../src/utils/playerSetup';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 
 /** Ukuran dunia virtual; kanvas diskalakan "contain" ke layar. */
 export const WORLD_W = 1600;
 export const WORLD_H = 900;
 
-export const PLAYERS: readonly PlayerDef[] = [
+export const PLAYERS: readonly PlayerDef[] = withPlayerSetup([
   { id: 'player-1', index: 0, name: 'Player 1', shortName: 'P1', color: '#FACC15', deep: '#A16207', outline: '#FEF9C3', base: '#3A2C06' },
   { id: 'player-2', index: 1, name: 'Player 2', shortName: 'P2', color: '#3B82F6', deep: '#1D4ED8', outline: '#DBEAFE', base: '#0E1F44' },
   { id: 'player-3', index: 2, name: 'Player 3', shortName: 'P3', color: '#EF4444', deep: '#B91C1C', outline: '#FEE2E2', base: '#3F0F0F' },
   { id: 'player-4', index: 3, name: 'Player 4', shortName: 'P4', color: '#22C55E', deep: '#15803D', outline: '#DCFCE7', base: '#0B3018' },
-];
+]);
 
 /** Posisi benteng di 4 sudut layar (disesuaikan agar selaras dengan sudut analog masing-masing pemain). */
 export interface CastlePos {
@@ -22,12 +24,26 @@ const CORNER_TR: CastlePos = { x: 1295, y: 205 };
 const CORNER_BL: CastlePos = { x: 305, y: 695 };
 const CORNER_BR: CastlePos = { x: 1295, y: 695 };
 
+const CORNER_POS_BY_SEAT: Record<Seat, CastlePos> = {
+  'top-left': CORNER_TL,
+  'top-right': CORNER_TR,
+  'bottom-left': CORNER_BL,
+  'bottom-right': CORNER_BR,
+};
+
 /** Posisi benteng untuk 2 sampai 4 pemain (selaras dengan posisi analog sudut di viewport.ts). */
 export const castlePositionsFor = (count: number): CastlePos[] => {
   const n = Math.min(4, Math.max(2, Math.round(count)));
-  if (n === 2) return [CORNER_TL, CORNER_BR];
-  if (n === 3) return [CORNER_TL, CORNER_TR, CORNER_BL];
-  return [CORNER_TL, CORNER_TR, CORNER_BL, CORNER_BR];
+  const defaults =
+    n === 2
+      ? [CORNER_TL, CORNER_BR]
+      : n === 3
+        ? [CORNER_TL, CORNER_TR, CORNER_BL]
+        : [CORNER_TL, CORNER_TR, CORNER_BL, CORNER_BR];
+  return defaults.map((fallback, idx) => {
+    const seat = seatFor(PLAYERS[idx].id, n);
+    return seat ? CORNER_POS_BY_SEAT[seat] : fallback;
+  });
 };
 
 /** Kunci penyimpanan lokal (tetap memakai kunci game meriam lama agar setelan volume pemain terbawa). */

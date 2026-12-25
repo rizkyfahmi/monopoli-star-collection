@@ -10,6 +10,7 @@ import type {
   PlayerMoveMap,
 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
 
 /** Radius pulau pasir utama (satuan dunia). Di luar radius ini adalah air laut. */
 export const ISLAND_RADIUS = 5.55;
@@ -252,19 +253,29 @@ export class GangsingArenaEngine {
   }
 
   private createInitialState(rematch: string[] | null): GameState {
-    const activeBlueprints = PLAYER_BLUEPRINTS.slice(0, this.playerCount);
+    const bps = withPlayerSetup(PLAYER_BLUEPRINTS);
+    const activeBlueprints = bps.slice(0, this.playerCount);
+    const spawnBySeat = {
+      'top-left': { x: -2.55, y: -2.25 },
+      'top-right': { x: 2.55, y: -2.25 },
+      'bottom-left': { x: -2.55, y: 2.25 },
+      'bottom-right': { x: 2.55, y: 2.25 },
+    } as const;
 
-    const players: GangsingTop[] = activeBlueprints.map((bp, idx) => ({
-      id: bp.id,
-      slotIndex: idx,
-      name: bp.name,
-      shortName: bp.shortName,
-      color: bp.color,
-      deepColor: bp.deepColor,
-      lightColor: bp.lightColor,
-      glowColor: bp.glowColor,
-      x: bp.spawnX,
-      y: bp.spawnY,
+    const players: GangsingTop[] = activeBlueprints.map((bp, idx) => {
+      const seat = seatFor(bp.id, this.playerCount);
+      const spawn = seat ? spawnBySeat[seat] : { x: bp.spawnX, y: bp.spawnY };
+      return {
+        id: bp.id,
+        slotIndex: idx,
+        name: bp.name,
+        shortName: bp.shortName,
+        color: bp.color,
+        deepColor: bp.deepColor,
+        lightColor: bp.lightColor,
+        glowColor: bp.glowColor,
+        x: spawn.x,
+        y: spawn.y,
       vx: 0,
       vy: 0,
       radius: TOP_RADIUS,
@@ -282,7 +293,8 @@ export class GangsingArenaEngine {
       knockouts: 0,
       lastClashedBy: null,
       lastClashedTimer: 0,
-    }));
+    };
+    });
 
     return {
       phase: 'COUNTDOWN',
