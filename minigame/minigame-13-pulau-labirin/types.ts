@@ -192,11 +192,7 @@ export interface PulauLabirinState {
 export interface PulauLabirinUiState {
   phase: GamePhase;
   playerCount: number;
-  keyHolders: PirateVariantId[];
-  keysOnGround: number;
   winnerVariant: PirateVariantId | null;
-  openedCount: number;
-  totalChests: number;
   elapsedSeconds: number;
   debugMask: boolean;
   aliveMap: Record<PirateVariantId, boolean>;

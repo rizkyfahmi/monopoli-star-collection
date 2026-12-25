@@ -9,7 +9,7 @@ import type { PlayerInputController } from '../input';
 import { KeyHints } from '../KeyHints';
 import { RematchBanner } from '../RematchBanner';
 import { createQualityGovernor } from '../renderQuality';
-import { StartCountdown, StartHint } from '../StartCountdown';
+import { StartCountdown } from '../StartCountdown';
 import { controlsActive } from '../startSequence';
 import { LaneSwitchAudio } from './audio';
 import { MUSIC_STORAGE_KEY, VOLUME_STORAGE_KEY, clamp } from './config';
@@ -351,12 +351,6 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
         phase={ui.phase}
         countdown={ui.countdown}
         goFlash={ui.goFlash}
-        hint={
-          <div className="flex flex-col items-center gap-1.5">
-            <StartHint>Geser analog ke segala arah · kapal mengikuti arah analog</StartHint>
-            <StartHint>Hindari rintangan, dorong lawan, pemain terakhir yang bertahan menang</StartHint>
-          </div>
-        }
       />
 
       {ui.phase === 'PAUSED' ? (

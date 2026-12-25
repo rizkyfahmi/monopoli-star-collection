@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
-import { scaleStick, stickCornerOffset, stageScale } from '../../src/utils/joystickLayout';
+import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
 import { getStageSize, toStageInsets } from '../../src/utils/orientation';
 import { seatFor } from '../../src/utils/playerSetup';
 import { RematchBanner } from '../RematchBanner';
@@ -102,8 +102,7 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
   const width = measuredW && measuredW > 0 ? measuredW : stage.width;
   const height = measuredH && measuredH > 0 ? measuredH : stage.height;
   const safe = toStageInsets(readSafeArea());
-  const shortEdge = Math.min(width, height);
-  const stickSize = scaleStick(Math.round(clamp(Math.round(shortEdge * 0.24), 90, 148) * stageScale(width, height)));
+  const stickSize = stickSizeFor(width, height);
   const corner = stickCornerOffset(width, height, stickSize);
 
   const sideReserve =
@@ -115,8 +114,8 @@ const computeLayout = (measuredW?: number, measuredH?: number): ViewportLayout =
     width,
     height,
     stickSize,
-    cornerX: Math.max(10, Math.round(corner.x * 0.45)),
-    cornerY: Math.max(28, Math.round(shortEdge * 0.085)),
+    cornerX: corner.x,
+    cornerY: corner.y,
     safe,
     boardInsets: {
       top: safe.top + 38,
@@ -152,27 +151,27 @@ const getPlayerCorner = (id: PlayerId, playerCount: number): CornerSlot => {
 const joystickPosition = (slot: CornerSlot, layout: ViewportLayout): CSSProperties => {
   switch (slot) {
     case 'top-left':
-      return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY + 18 };
+      return { left: layout.safe.left + layout.cornerX, top: layout.safe.top + layout.cornerY };
     case 'top-right':
-      return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY + 18 };
+      return { right: layout.safe.right + layout.cornerX, top: layout.safe.top + layout.cornerY };
     case 'bottom-left':
-      return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY + 18 };
+      return { left: layout.safe.left + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
     case 'bottom-right':
-      return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY + 18 };
+      return { right: layout.safe.right + layout.cornerX, bottom: layout.safe.bottom + layout.cornerY };
   }
 };
 
-const heartPanelPosition = (slot: CornerSlot, safe: SafeInsets): CSSProperties => {
-  const padX = 'clamp(12px, 11vw, 150px)';
+const heartPanelPosition = (slot: CornerSlot, layout: ViewportLayout): CSSProperties => {
+  const sideOffset = layout.cornerX + layout.stickSize + 8;
   switch (slot) {
     case 'top-left':
-      return { left: `calc(${safe.left}px + ${padX})`, top: safe.top };
+      return { left: layout.safe.left + sideOffset, top: layout.safe.top + layout.cornerY + 2 };
     case 'top-right':
-      return { right: `calc(${safe.right}px + ${padX})`, top: safe.top };
+      return { right: layout.safe.right + sideOffset, top: layout.safe.top + layout.cornerY + 2 };
     case 'bottom-left':
-      return { left: `calc(${safe.left}px + ${padX})`, bottom: safe.bottom };
+      return { left: layout.safe.left + sideOffset, bottom: layout.safe.bottom + layout.cornerY + 2 };
     case 'bottom-right':
-      return { right: `calc(${safe.right}px + ${padX})`, bottom: safe.bottom };
+      return { right: layout.safe.right + sideOffset, bottom: layout.safe.bottom + layout.cornerY + 2 };
   }
 };
 
@@ -504,7 +503,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
         style={{ top: layout.safe.top }}
       >
         {/* Left yellow telemetry chevrons */}
-        <div className="hidden items-center gap-1 pt-1.5 pr-2 sm:flex" aria-hidden="true">
+        <div className="hidden items-center gap-1 pt-1.5 pr-2 md:flex" aria-hidden="true">
           {[0, 1, 2, 3].map((i) => (
             <span
               key={i}
@@ -518,7 +517,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
           onClick={handlePause}
           disabled={!canInterrupt}
           aria-label="Jeda permainan"
-          className="group relative flex h-11 w-16 items-center justify-center transition disabled:pointer-events-none disabled:opacity-30 sm:w-20"
+          className="group relative flex h-[clamp(30px,7.2cqmin,44px)] w-[clamp(48px,11cqmin,80px)] items-center justify-center transition disabled:pointer-events-none disabled:opacity-30"
         >
           <svg
             viewBox="0 0 100 42"
@@ -534,14 +533,13 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
             <line x1="23" y1="34" x2="77" y2="34" stroke="#7DD3FC" strokeOpacity="0.45" strokeWidth="1" />
           </svg>
           <Pause
-            size={16}
+            className="relative z-10 size-[clamp(13px,3.2cqmin,16px)] text-sky-300 drop-shadow-[0_0_8px_rgba(56,189,248,0.9)] transition group-hover:text-white"
             strokeWidth={2.8}
-            className="relative z-10 text-sky-300 drop-shadow-[0_0_8px_rgba(56,189,248,0.9)] transition group-hover:text-white"
           />
         </button>
 
         {/* Right cyan telemetry chevrons */}
-        <div className="hidden items-center gap-1 pt-1.5 pl-2 sm:flex" aria-hidden="true">
+        <div className="hidden items-center gap-1 pt-1.5 pl-2 md:flex" aria-hidden="true">
           {[0, 1, 2, 3].map((i) => (
             <span
               key={i}
@@ -561,11 +559,11 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
           <div
             key={player.id}
             className={[
-              'pointer-events-none absolute z-20 flex items-center gap-2 rounded-full border-2 bg-slate-950/80 px-3 py-1.5 shadow-lg backdrop-blur-sm transition-opacity sm:px-3.5 sm:py-1.5',
+              'pointer-events-none absolute z-20 flex items-center gap-[clamp(4px,1.2cqmin,8px)] rounded-full border-2 bg-slate-950/80 px-[clamp(7px,1.8cqmin,14px)] py-[clamp(3px,0.9cqmin,6px)] shadow-lg backdrop-blur-sm transition-opacity',
               dimmed && pct <= 0 ? 'opacity-35' : 'opacity-100',
             ].join(' ')}
             style={{
-              ...heartPanelPosition(corner, layout.safe),
+              ...heartPanelPosition(corner, layout),
               borderColor: player.inWater ? '#38BDF8' : player.color,
               boxShadow: player.inWater
                 ? '0 0 14px rgba(56, 189, 248, 0.75)'
@@ -574,15 +572,14 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
             aria-label={`${player.name}: kekuatan putaran ${pct}%`}
           >
             <RotateCw
-              size={15}
               strokeWidth={2.6}
-              className={player.alive ? 'animate-spin' : ''}
+              className={`size-[clamp(11px,2.8cqmin,15px)] ${player.alive ? 'animate-spin' : ''}`}
               style={{
                 color: player.inWater ? '#7DD3FC' : player.lightColor,
                 animationDuration: `${Math.max(0.45, 2.2 - (pct / 100) * 1.6)}s`,
               }}
             />
-            <div className="h-2.5 w-20 overflow-hidden rounded-full bg-white/15 sm:w-24">
+            <div className="h-[clamp(6px,1.7cqmin,10px)] w-[clamp(46px,11cqw,96px)] overflow-hidden rounded-full bg-white/15">
               <div
                 className="h-full rounded-full transition-[width] duration-75"
                 style={{
@@ -594,7 +591,7 @@ export default function GangsingArenaGame({ players: playerCount }: MiniGameProp
               />
             </div>
             <span
-              className="min-w-[3.1ch] text-right text-xs font-black tabular-nums sm:text-sm"
+              className="min-w-[2.9ch] text-right text-[clamp(10px,2.4cqmin,14px)] font-black tabular-nums"
               style={{ color: player.inWater ? '#BAE6FD' : '#FFFFFF' }}
             >
               {pct}%

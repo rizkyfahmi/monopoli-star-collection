@@ -111,21 +111,10 @@ export class PulauLabirinEngine {
       aliveMap[p.variant] = p.alive;
     }
 
-    const keyHolders: PirateVariantId[] = [];
-    let keysOnGround = 0;
-    for (const k of this.state.keys) {
-      if (k.collected && k.holderVariant) keyHolders.push(k.holderVariant);
-      else if (!k.collected) keysOnGround += 1;
-    }
-
     return {
       phase: this.state.phase,
       playerCount: this.state.playerCount,
-      keyHolders,
-      keysOnGround,
       winnerVariant: this.state.winnerVariant,
-      openedCount: this.state.openedCount,
-      totalChests: this.state.chests.length,
       elapsedSeconds: Math.floor(this.state.playElapsed),
       debugMask,
       aliveMap,
@@ -236,7 +225,9 @@ export class PulauLabirinEngine {
 
     const minDistStart = this.config.mapWidth * this.config.minChestDistanceRatio;
     const validPool = pool.filter(
-      (pt) => Math.hypot(pt.x - this.config.startX, pt.y - this.config.startY) >= minDistStart,
+      (pt) =>
+        !this.isUnderTopHudZone(pt) &&
+        Math.hypot(pt.x - this.config.startX, pt.y - this.config.startY) >= minDistStart,
     );
 
     const chests: TreasureChest[] = [];
@@ -359,11 +350,17 @@ export class PulauLabirinEngine {
     keyItem.holderVariant = null;
   }
 
+  private isUnderTopHudZone(pt: { x: number; y: number }): boolean {
+    const cx = this.config.mapWidth * 0.5;
+    return Math.abs(pt.x - cx) <= 280 && pt.y <= 150;
+  }
+
   private pickRandomKeyPosition(
     pool: { x: number; y: number }[],
     existingKeys: PulauLabirinState['keys'],
   ): { x: number; y: number } {
     for (const pt of pool) {
+      if (this.isUnderTopHudZone(pt)) continue;
       const distStart = Math.hypot(pt.x - this.config.startX, pt.y - this.config.startY);
       if (distStart < this.config.minKeyDistanceFromStart) continue;
       if (this.state.chests.some((c) => Math.hypot(c.x - pt.x, c.y - pt.y) < 64)) continue;
@@ -378,6 +375,7 @@ export class PulauLabirinEngine {
     }
 
     for (const pt of pool) {
+      if (this.isUnderTopHudZone(pt)) continue;
       const distStart = Math.hypot(pt.x - this.config.startX, pt.y - this.config.startY);
       if (distStart < this.config.minKeyDistanceFromStart * 0.7) continue;
       if (existingKeys.some((k) => Math.hypot(k.x - pt.x, k.y - pt.y) < 80)) continue;

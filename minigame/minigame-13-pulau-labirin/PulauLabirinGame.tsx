@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import pulauLabirinMapImg from '../../src/assets/pulau-labirin-map.jpg';
+import { getStageSize } from '../../src/utils/orientation';
+import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
 import type { MiniGameProps } from '../../src/types';
 import { PiratePauseMenu } from '../PiratePauseMenu';
 import { WinPopup } from '../WinPopup';
@@ -39,14 +41,11 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
   const keysRef = useRef<Set<string>>(new Set());
 
   const [controlSize, setControlSize] = useState(108);
+  const [cornerGap, setCornerGap] = useState(12);
   const [ui, setUi] = useState<PulauLabirinUiState>({
     phase: 'PLAYING',
     playerCount: activeCount,
-    keyHolders: [],
-    keysOnGround: PULAU_LABIRIN_CONFIG.keyCount,
     winnerVariant: null,
-    openedCount: 0,
-    totalChests: PULAU_LABIRIN_CONFIG.chestCount,
     elapsedSeconds: 0,
     debugMask: false,
     aliveMap: { red: true, yellow: true, green: true, blue: true },
@@ -86,15 +85,24 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
     };
   }, [activeCount, syncUi]);
 
-  // Ukuran analog responsif mengikuti ukuran layar
+  // Ukuran dan posisi analog seragam mengikuti Armada Bajak Laut
   useEffect(() => {
     const updateSize = () => {
-      const minSide = Math.min(window.innerWidth, window.innerHeight);
-      setControlSize(Math.round(Math.max(84, Math.min(120, minSide * 0.21))));
+      const { width, height } = getStageSize();
+      const stick = stickSizeFor(width, height);
+      const offset = stickCornerOffset(width, height, stick);
+      setControlSize(stick);
+      setCornerGap(offset.x);
     };
     updateSize();
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    window.addEventListener('orientationchange', updateSize);
+    window.visualViewport?.addEventListener('resize', updateSize);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      window.removeEventListener('orientationchange', updateSize);
+      window.visualViewport?.removeEventListener('resize', updateSize);
+    };
   }, []);
 
   // Auto-pause saat pengguna berpindah tab
@@ -267,12 +275,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
   };
 
   const activeVariants = activeVariantsFor(activeCount);
-  const holderLabels = ui.keyHolders
-    .map((id) => PIRATE_VARIANTS.find((v) => v.id === id)?.labelId)
-    .filter((label): label is string => Boolean(label));
-  const firstHolderObj = ui.keyHolders[0]
-    ? PIRATE_VARIANTS.find((v) => v.id === ui.keyHolders[0]) ?? null
-    : null;
   const winnerObj = ui.winnerVariant
     ? PIRATE_VARIANTS.find((v) => v.id === ui.winnerVariant) ?? PIRATE_VARIANTS[0]
     : PIRATE_VARIANTS[0];
@@ -283,23 +285,6 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
 
         {/* HUD Bar di Tengah Atas (tidak menutupi 4 analog sudut) */}
         <div className="pl-hud">
-          <div
-            className={`pl-hud-pill ${holderLabels.length > 0 ? 'pl-hud-pill--key-on' : ''}`}
-            style={firstHolderObj ? { borderColor: firstHolderObj.coatColor } : undefined}
-          >
-            <span aria-hidden="true">🔑</span>
-            <span>
-              {holderLabels.length > 0
-                ? `Kunci: ${holderLabels.join(' & ')}`
-                : `Cari Kunci (${ui.keysOnGround})`}
-            </span>
-          </div>
-          <div className="pl-hud-pill">
-            <span aria-hidden="true">🧰</span>
-            <span>
-              {ui.openedCount}/{ui.totalChests}
-            </span>
-          </div>
           <div className="pl-hud-pill">
             <span aria-hidden="true">⏱️</span>
             <span>{formatTime(ui.elapsedSeconds)}</span>
@@ -321,7 +306,14 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
               const id: PirateVariantId = variant.id;
               const alive = ui.aliveMap[id];
               return (
-                <div key={id} className={`pl-corner pl-corner--${variant.corner}`}>
+                <div
+                  key={id}
+                  className={`pl-corner pl-corner--${variant.corner}`}
+                  style={{
+                    ...(variant.corner.endsWith('left') ? { left: `max(${cornerGap}px, env(safe-area-inset-left))` } : { right: `max(${cornerGap}px, env(safe-area-inset-right))` }),
+                    ...(variant.corner.startsWith('top') ? { top: `max(${cornerGap}px, env(safe-area-inset-top))` } : { bottom: `max(${cornerGap}px, env(safe-area-inset-bottom))` }),
+                  }}
+                >
                   <MoveAnalog
                     accentColor={variant.coatColor}
                     size={controlSize}

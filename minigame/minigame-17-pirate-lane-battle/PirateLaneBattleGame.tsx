@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { getStageSize } from '../../src/utils/orientation';
+import { stickSizeFor } from '../../src/utils/joystickLayout';
 import { seatFor } from '../../src/utils/playerSetup';
 import { PiratePauseMenu } from '../PiratePauseMenu';
 import { StartCountdown } from '../StartCountdown';
@@ -72,12 +73,11 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     };
   }, [activeCount]);
 
-  // Ukuran pad responsif mengikuti dimensi stage aktual (HP, tablet, komputer)
+  // Ukuran pad seragam mengikuti standar analog Armada Bajak Laut
   useEffect(() => {
     const updateSize = () => {
       const { width, height } = getStageSize();
-      const minSide = Math.min(width, height);
-      setPadSize(Math.round(Math.max(54, Math.min(96, minSide * 0.145))));
+      setPadSize(stickSizeFor(width, height));
     };
     updateSize();
     window.addEventListener('resize', updateSize);

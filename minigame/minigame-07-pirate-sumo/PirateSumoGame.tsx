@@ -45,6 +45,7 @@ interface SafeInsets {
 interface ViewportLayout {
   stickSize: number;
   cornerGap: number;
+  compact: boolean;
   safe: SafeInsets;
 }
 
@@ -78,9 +79,10 @@ const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   const shortSide = Math.min(width, height);
-  const stickSize = Math.round(clamp(shortSide * 0.22, 98, 144));
-  const cornerGap = Math.round(clamp(shortSide * 0.024, 10, 22));
-  return { stickSize, cornerGap, safe };
+  const compact = shortSide <= 540;
+  const stickSize = Math.round(clamp(shortSide * 0.21, 76, 138));
+  const cornerGap = Math.round(clamp(shortSide * 0.02, 6, 22));
+  return { stickSize, cornerGap, compact, safe };
 };
 
 const readStoredVolume = (): number => {
@@ -467,27 +469,54 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
       {/* HUD Atas Tengah: Papan Kayu "X / N Pemain Tersisa" + Timer Besar + Ronde + Pause */}
       <div
         className="pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-1"
-        style={{ top: layout.safe.top + 8 }}
+        style={{ top: layout.safe.top + (layout.compact ? 3 : 6) }}
       >
-        <div className="flex items-center gap-2">
-          <div className="sumo-wood-sign flex items-center gap-2.5 rounded-xl px-3.5 py-1.5 sm:px-4">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-[#2c1002] bg-[#fef3c7] text-[#1e1b4b]">
-              <Skull className="size-5 stroke-[2.4]" aria-hidden />
+        <div className={`flex items-center ${layout.compact ? 'gap-1' : 'gap-1.5'}`}>
+          <div
+            className={`sumo-wood-sign flex items-center ${
+              layout.compact ? 'gap-1 rounded-full px-2 py-0.5' : 'gap-2 rounded-xl px-3 py-1'
+            }`}
+            style={layout.compact ? { borderWidth: 1.5 } : { borderWidth: 2 }}
+          >
+            <div
+              className={`flex shrink-0 items-center justify-center rounded-full border border-[#2c1002] bg-[#fef3c7] text-[#1e1b4b] ${
+                layout.compact ? 'size-4' : 'size-7'
+              }`}
+            >
+              <Skull className={layout.compact ? 'size-2.5 stroke-[2.3]' : 'size-4 stroke-[2.3]'} aria-hidden />
             </div>
-            <div className="flex flex-col leading-tight">
-              <span className="text-center text-base font-extrabold text-[#fffbeb] [text-shadow:0_2px_0_#2c1002] sm:text-lg">
-                {ui.aliveCount} / {ui.totalPlayers}
+            <div className={layout.compact ? 'flex items-baseline gap-1 leading-none' : 'flex flex-col leading-tight'}>
+              <span
+                className={`text-center font-extrabold text-[#fffbeb] [text-shadow:0_1.5px_0_#2c1002] ${
+                  layout.compact ? 'text-[10px]' : 'text-sm'
+                }`}
+              >
+                {ui.aliveCount}/{ui.totalPlayers}
               </span>
-              <span className="text-[10px] font-bold tracking-wide text-[#fde68a] sm:text-xs">
+              <span
+                className={`font-bold tracking-wide text-[#fde68a] ${
+                  layout.compact ? 'text-[8px]' : 'text-[10px]'
+                }`}
+              >
                 Pemain Tersisa
               </span>
             </div>
-            <div className="ml-1 border-l border-[#fef3c7]/25 pl-2.5 text-center leading-tight">
-              <span className="block text-[10px] font-bold uppercase text-[#fde68a]">
+            <div
+              className={`border-l border-[#fef3c7]/25 leading-none ${
+                layout.compact ? 'ml-0.5 flex items-baseline gap-1 pl-1.5' : 'ml-0.5 pl-2 text-center leading-tight'
+              }`}
+            >
+              <span
+                className={`font-bold uppercase text-[#fde68a] ${
+                  layout.compact ? 'text-[8px]' : 'block text-[9px]'
+                }`}
+              >
                 {ui.isTieBreaker ? 'Penentuan' : `Ronde ${ui.round}/${ui.totalRounds}`}
               </span>
               <span
-                className={`block text-lg font-black tabular-nums [text-shadow:0_2px_0_#2c1002] sm:text-xl ${
+                className={`font-black tabular-nums [text-shadow:0_1.5px_0_#2c1002] ${
+                  layout.compact ? 'text-[11px]' : 'block text-base'
+                } ${
                   ui.roundTimeLeft <= 5 && ui.phase === 'PLAYING'
                     ? 'text-[#fca5a5]'
                     : 'text-white'
@@ -503,9 +532,11 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
             onClick={handlePause}
             disabled={ui.phase === 'FINISHED'}
             aria-label="Jeda permainan"
-            className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#2c1002] bg-[#7c350d]/95 text-[#fef3c7] shadow-lg transition hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-35"
+            className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#2c1002] bg-[#7c350d]/95 text-[#fef3c7] shadow-lg transition hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-35 ${
+              layout.compact ? 'h-7 w-7' : 'h-9 w-9'
+            }`}
           >
-            <Pause size={18} />
+            <Pause size={layout.compact ? 12 : 15} />
           </button>
         </div>
       </div>
@@ -540,24 +571,37 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
                   transform: `rotate(${fighter.uiRotationDeg}deg)`,
                   borderColor: fighter.color,
                 }}
-                className={`flex items-center gap-1.5 rounded-xl border-2 bg-slate-950/75 px-2 py-1 shadow-md backdrop-blur-xs transition-opacity ${
+                className={`flex items-center rounded-xl border-2 bg-slate-950/75 shadow-md backdrop-blur-xs transition-opacity ${
+                  layout.compact ? 'gap-1 px-1.5 py-0.5' : 'gap-1.5 px-2 py-1'
+                } ${
                   fighter.alive ? 'opacity-100' : 'opacity-50 grayscale'
                 }`}
               >
                 <div
-                  className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-[#2c1002] shadow-inner sm:size-8"
+                  className={`flex shrink-0 items-center justify-center rounded-full border-2 border-[#2c1002] shadow-inner ${
+                    layout.compact ? 'size-5' : 'size-8'
+                  }`}
                   style={{ backgroundColor: fighter.color }}
                 >
-                  <Skull className="size-4 text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]" aria-hidden />
+                  <Skull
+                    className={`${layout.compact ? 'size-3' : 'size-4'} text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]`}
+                    aria-hidden
+                  />
                 </div>
                 <div className="leading-none">
                   <span
-                    className="block text-[10px] font-extrabold uppercase tracking-wide"
+                    className={`block font-extrabold uppercase tracking-wide ${
+                      layout.compact ? 'text-[8px]' : 'text-[10px]'
+                    }`}
                     style={{ color: fighter.outline }}
                   >
                     {fighter.colorName}
                   </span>
-                  <span className="block text-sm font-black tabular-nums text-white sm:text-base">
+                  <span
+                    className={`block font-black tabular-nums text-white ${
+                      layout.compact ? 'text-xs' : 'text-base'
+                    }`}
+                  >
                     {fighter.score} pt
                   </span>
                 </div>
@@ -573,9 +617,13 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
         }`}
         style={{ bottom: layout.safe.bottom + 10 }}
       >
-        <div className="sumo-parchment flex items-center gap-2 rounded-xl px-4 py-1.5 text-[#2c1002]">
-          <AlertCircle className="size-4 shrink-0 text-[#dc2626] sm:size-5" aria-hidden />
-          <p className="whitespace-nowrap text-xs font-extrabold sm:text-sm">
+        <div
+          className={`sumo-parchment flex items-center rounded-xl text-[#2c1002] ${
+            layout.compact ? 'gap-1.5 px-2.5 py-1' : 'gap-2 px-4 py-1.5'
+          }`}
+        >
+          <AlertCircle className={`${layout.compact ? 'size-3.5' : 'size-5'} shrink-0 text-[#dc2626]`} aria-hidden />
+          <p className={`whitespace-nowrap font-extrabold ${layout.compact ? 'text-[10px]' : 'text-sm'}`}>
             Dorong lawan keluar dari arena!
           </p>
         </div>

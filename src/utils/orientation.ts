@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /** HP dan tablet (layar sentuh). Laptop/PC tidak ikut diputar. */
 const isTouchDevice = (): boolean => window.matchMedia('(pointer: coarse)').matches
@@ -47,10 +47,11 @@ export const toStageInsets = <T extends { top: number; right: number; bottom: nu
 
 /** Membaca ulang nilai setiap kali layar diputar atau diubah ukurannya. */
 export function useViewportValue<T>(read: () => T): T {
-  const [value, setValue] = useState<T>(read)
+  const readRef = useRef(read)
+  readRef.current = read
+  const [value, setValue] = useState<T>(() => read())
   useEffect(() => {
-    const update = () => setValue(read())
-    update()
+    const update = () => setValue(readRef.current())
     window.addEventListener('resize', update)
     window.addEventListener('orientationchange', update)
     window.visualViewport?.addEventListener('resize', update)
@@ -61,6 +62,6 @@ export function useViewportValue<T>(read: () => T): T {
       window.visualViewport?.removeEventListener('resize', update)
       window.screen.orientation?.removeEventListener('change', update)
     }
-  }, [read])
+  }, [])
   return value
 }

@@ -28,6 +28,7 @@ interface ViewportLayout {
   height: number;
   stickSize: number;
   cornerGap: number;
+  compact: boolean;
   safe: SafeInsets;
 }
 
@@ -61,9 +62,10 @@ const computeLayout = (): ViewportLayout => {
   const { width, height } = getStageSize();
   const safe = toStageInsets(readSafeArea());
   const shortSide = Math.min(width, height);
-  const stickSize = Math.round(clamp(shortSide * 0.22, 92, 142));
-  const cornerGap = Math.round(clamp(shortSide * 0.025, 10, 24));
-  return { width, height, stickSize, cornerGap, safe };
+  const compact = shortSide <= 540;
+  const stickSize = Math.round(clamp(shortSide * 0.21, 76, 138));
+  const cornerGap = Math.round(clamp(shortSide * 0.02, 6, 22));
+  return { width, height, stickSize, cornerGap, compact, safe };
 };
 
 const readStoredVolume = (): number => {
@@ -383,19 +385,38 @@ export default function ArmadaBajakLautGame({ players: playerCount }: MiniGamePr
 
       {/* Top Center HUD: Wooden Sign ("X / N Pemain Tersisa") + Pause Button */}
       <div
-        className="pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-2"
-        style={{ top: layout.safe.top + 8 }}
+        className={`pointer-events-none absolute left-1/2 z-30 flex -translate-x-1/2 items-center ${
+          layout.compact ? 'gap-1' : 'gap-1.5'
+        }`}
+        style={{ top: layout.safe.top + (layout.compact ? 3 : 6) }}
       >
-        <div className="armada-wood-sign flex items-center gap-2.5 rounded-xl px-3.5 py-1.5 sm:px-4 sm:py-2">
-          {/* Skull & Crossed Swords Emblem */}
-          <div className="relative flex size-8 shrink-0 items-center justify-center rounded-full border-2 border-[#2c1002] bg-[#fef3c7] text-[#1e1b4b] shadow-inner sm:size-9">
-            <Skull className="size-5 stroke-[2.4]" aria-hidden />
+        <div
+          className={`armada-wood-sign flex items-center ${
+            layout.compact ? 'gap-1 rounded-full px-2 py-0.5' : 'gap-2 rounded-xl px-3 py-1'
+          }`}
+          style={layout.compact ? { borderWidth: 1.5 } : { borderWidth: 2 }}
+        >
+          {/* Skull Emblem */}
+          <div
+            className={`relative flex shrink-0 items-center justify-center rounded-full border border-[#2c1002] bg-[#fef3c7] text-[#1e1b4b] shadow-inner ${
+              layout.compact ? 'size-4' : 'size-7'
+            }`}
+          >
+            <Skull className={layout.compact ? 'size-2.5 stroke-[2.3]' : 'size-4 stroke-[2.3]'} aria-hidden />
           </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-center text-base font-extrabold tracking-tight text-[#fffbeb] [text-shadow:0_2px_0_#2c1002] sm:text-xl">
-              {ui.aliveCount} / {ui.totalPlayers}
+          <div className={layout.compact ? 'flex items-baseline gap-1 leading-none' : 'flex flex-col leading-tight'}>
+            <span
+              className={`text-center font-extrabold tracking-tight text-[#fffbeb] [text-shadow:0_1.5px_0_#2c1002] ${
+                layout.compact ? 'text-[11px]' : 'text-base'
+              }`}
+            >
+              {ui.aliveCount}/{ui.totalPlayers}
             </span>
-            <span className="text-[11px] font-bold tracking-wide text-[#fde68a] [text-shadow:0_1.5px_0_#2c1002] sm:text-xs">
+            <span
+              className={`font-bold tracking-wide text-[#fde68a] [text-shadow:0_1px_0_#2c1002] ${
+                layout.compact ? 'text-[9px]' : 'text-[11px]'
+              }`}
+            >
               Pemain Tersisa
             </span>
           </div>
@@ -406,9 +427,11 @@ export default function ArmadaBajakLautGame({ players: playerCount }: MiniGamePr
           onClick={handlePause}
           disabled={ui.phase === 'FINISHED'}
           aria-label="Jeda permainan"
-          className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#2c1002] bg-[#7c350d]/95 text-[#fef3c7] shadow-lg transition hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-35"
+          className={`pointer-events-auto flex items-center justify-center rounded-full border-2 border-[#2c1002] bg-[#7c350d]/95 text-[#fef3c7] shadow-lg transition hover:brightness-110 active:scale-95 disabled:pointer-events-none disabled:opacity-35 ${
+            layout.compact ? 'h-7 w-7' : 'h-9 w-9'
+          }`}
         >
-          <Pause size={18} />
+          <Pause size={layout.compact ? 12 : 15} />
         </button>
       </div>
 
@@ -440,11 +463,15 @@ export default function ArmadaBajakLautGame({ players: playerCount }: MiniGamePr
         }`}
         style={{ bottom: layout.safe.bottom + 12 }}
       >
-        <div className="armada-parchment-hint flex max-w-[min(86vw,34rem)] items-center gap-2.5 rounded-xl px-4 py-2 text-center text-[#2c1002]">
-          <span className="text-lg sm:text-xl" aria-hidden>
+        <div
+          className={`armada-parchment-hint flex max-w-[min(86vw,34rem)] items-center rounded-xl text-center text-[#2c1002] ${
+            layout.compact ? 'gap-1.5 px-2.5 py-1' : 'gap-2.5 px-4 py-2'
+          }`}
+        >
+          <span className={layout.compact ? 'text-sm' : 'text-xl'} aria-hidden>
             💣
           </span>
-          <p className="text-xs font-extrabold leading-snug sm:text-sm">
+          <p className={`font-extrabold leading-snug ${layout.compact ? 'text-[10px]' : 'text-sm'}`}>
             Arahkan Joystick untuk bergerak, lepas untuk menembak meriam!
           </p>
         </div>

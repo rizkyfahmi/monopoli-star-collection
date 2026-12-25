@@ -36,7 +36,7 @@ export default function LandscapeStage({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  let style: CSSProperties = { inset: 0 }
+  let style: CSSProperties = { inset: 0, containerType: 'size' };
   if (rotated) {
     const [width, height] = rotated.split('x').map(Number)
     style = {
@@ -44,6 +44,7 @@ export default function LandscapeStage({ children }: { children: ReactNode }) {
       left: width,
       width: height,
       height: width,
+      containerType: 'size',
       transform: 'rotate(90deg)',
       transformOrigin: 'top left',
     }

@@ -1,6 +1,7 @@
 /* Pulau Labirin Bajak Laut — gaya scoped (.pulau-labirin) */
 
 .pulau-labirin {
+  container-type: size;
   position: relative;
   width: 100%;
   height: 100%;
@@ -18,72 +19,76 @@
   height: 100%;
 }
 
-/* HUD Bar Tengah Atas agar tidak bertabrakan dengan 4 analog sudut */
+/* HUD Bar Tengah Atas: kecil & semi-transparan di tepi laut atas */
 .pulau-labirin .pl-hud {
   position: absolute;
-  top: max(8px, env(safe-area-inset-top));
+  top: max(4px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   z-index: 20;
   pointer-events: auto;
-  max-width: calc(100% - 220px);
+  max-width: calc(100% - 170px);
   flex-wrap: nowrap;
+  opacity: 0.78;
+  transition: opacity 0.15s ease;
+}
+
+.pulau-labirin .pl-hud:hover,
+.pulau-labirin .pl-hud:active {
+  opacity: 1;
 }
 
 .pulau-labirin .pl-hud-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
+  gap: 4px;
+  padding: 3px 8px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(69, 32, 12, 0.92), rgba(42, 18, 6, 0.95));
-  border: 2.5px solid #f59e0b;
+  background: rgba(42, 18, 6, 0.72);
+  backdrop-filter: blur(2px);
+  border: 2px solid rgba(245, 158, 11, 0.78);
   color: #fef3c7;
   font-weight: 700;
-  font-size: clamp(11px, 1.5vw, 14px);
+  font-size: clamp(10px, 1.3vw, 12px);
   white-space: nowrap;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
-}
-
-.pulau-labirin .pl-hud-pill--key-on {
-  background: linear-gradient(180deg, rgba(161, 98, 7, 0.96), rgba(113, 63, 18, 0.96));
-  color: #fef9c3;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
 }
 
 .pulau-labirin .pl-compass-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  border: 2.5px solid #f59e0b;
-  background: linear-gradient(180deg, #5c2d12, #2e1507);
+  border: 2px solid rgba(245, 158, 11, 0.78);
+  background: rgba(46, 21, 7, 0.72);
   color: #fde047;
-  font-size: 18px;
+  font-size: 16px;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
 }
 
 .pulau-labirin .pl-pause-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
-  border: 2.5px solid #fde047;
-  background: linear-gradient(180deg, #92400e, #451a03);
+  border: 2px solid rgba(253, 224, 71, 0.8);
+  background: rgba(92, 45, 18, 0.75);
+  backdrop-filter: blur(2px);
   color: #fffbeb;
-  font-size: 16px;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
   transition: transform 0.12s ease;
 }
 
@@ -116,6 +121,33 @@
 .pulau-labirin .pl-corner--top-right {
   right: max(12px, env(safe-area-inset-right));
   top: max(12px, env(safe-area-inset-top));
+}
+
+@container (max-height: 540px) {
+  .pulau-labirin .pl-hud {
+    top: max(3px, env(safe-area-inset-top));
+    gap: 4px;
+    max-width: calc(100% - 170px);
+  }
+
+  .pulau-labirin .pl-hud-pill {
+    gap: 3px;
+    padding: 2px 7px;
+    border-width: 1.5px;
+    font-size: 10px;
+  }
+
+  .pulau-labirin .pl-pause-btn {
+    width: 26px;
+    height: 26px;
+    border-width: 1.5px;
+    font-size: 11px;
+  }
+
+  .pulau-labirin .pl-corner--bottom-left { left: max(6px, env(safe-area-inset-left)); bottom: max(6px, env(safe-area-inset-bottom)); }
+  .pulau-labirin .pl-corner--bottom-right { right: max(6px, env(safe-area-inset-right)); bottom: max(6px, env(safe-area-inset-bottom)); }
+  .pulau-labirin .pl-corner--top-left { left: max(6px, env(safe-area-inset-left)); top: max(6px, env(safe-area-inset-top)); }
+  .pulau-labirin .pl-corner--top-right { right: max(6px, env(safe-area-inset-right)); top: max(6px, env(safe-area-inset-top)); }
 }
 
 /* Analog Virtual */

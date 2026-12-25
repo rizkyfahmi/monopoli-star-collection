@@ -1,0 +1,1 @@
+import{t as e}from"./usePlayerInput-CXhFJvUv.js";function t(t){let n={playerCount:t.playerCount,enabled:t.enabled,onMove:t.onMove,onAction:t.onAction,onActivity:t.onActivity};e(n)}export{t};

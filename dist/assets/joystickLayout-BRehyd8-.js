@@ -1,0 +1,1 @@
+var e=(e,t,n)=>Math.min(n,Math.max(t,e)),t=(t,n,r)=>{let i=Math.round(e(Math.min(t,n)*.02,6,22));return{x:i,y:i}},n=(e,t)=>Math.max(1,Math.min(2.2,Math.min(e,t)/1080)),r=(t,n)=>Math.round(e(Math.min(t,n)*.21,76,138));export{t as n,r,n as t};

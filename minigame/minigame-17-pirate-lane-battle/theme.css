@@ -82,23 +82,23 @@
 }
 
 .pirate-lane-battle .plb-corner--top-left {
-  left: max(10px, env(safe-area-inset-left));
-  top: max(10px, env(safe-area-inset-top));
+  left: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-left));
+  top: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-top));
 }
 
 .pirate-lane-battle .plb-corner--top-right {
-  right: max(10px, env(safe-area-inset-right));
-  top: max(10px, env(safe-area-inset-top));
+  right: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-right));
+  top: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-top));
 }
 
 .pirate-lane-battle .plb-corner--bottom-left {
-  left: max(10px, env(safe-area-inset-left));
-  bottom: max(10px, env(safe-area-inset-bottom));
+  left: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-left));
+  bottom: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-bottom));
 }
 
 .pirate-lane-battle .plb-corner--bottom-right {
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
+  right: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-right));
+  bottom: max(clamp(6px, 2cqmin, 22px), env(safe-area-inset-bottom));
 }
 
 .pirate-lane-battle .plb-hud-card {
