@@ -20,12 +20,12 @@ import { useBotDriver } from '../../src/bot/useBot';
 
 type Overlay = 'none' | 'pause';
 
-/** Cadangan keyboard untuk uji di komputer: WASD, panah, TFGH, IJKL. */
+/** Kontrol keyboard di komputer mengikuti Panduan Pemain: WASD, Panah, IJKL, TFGH. */
 const KEYS: Readonly<Record<string, [PlayerId, number, number]>> = {
   KeyW: ['player-1', 0, -1], KeyA: ['player-1', -1, 0], KeyS: ['player-1', 0, 1], KeyD: ['player-1', 1, 0],
   ArrowUp: ['player-2', 0, -1], ArrowLeft: ['player-2', -1, 0], ArrowDown: ['player-2', 0, 1], ArrowRight: ['player-2', 1, 0],
-  KeyT: ['player-3', 0, -1], KeyF: ['player-3', -1, 0], KeyG: ['player-3', 0, 1], KeyH: ['player-3', 1, 0],
-  KeyI: ['player-4', 0, -1], KeyJ: ['player-4', -1, 0], KeyK: ['player-4', 0, 1], KeyL: ['player-4', 1, 0],
+  KeyI: ['player-3', 0, -1], KeyJ: ['player-3', -1, 0], KeyK: ['player-3', 0, 1], KeyL: ['player-3', 1, 0],
+  KeyT: ['player-4', 0, -1], KeyF: ['player-4', -1, 0], KeyG: ['player-4', 0, 1], KeyH: ['player-4', 1, 0],
 };
 
 const zeroMoves = (): MoveMap => ({

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { toStageVector } from '../../src/utils/orientation';
+import { AnalogArrows, analogBaseStyle, analogKnobStyle } from '../AnalogVisual';
 import { UNIT_LABELS } from './config';
 import type { PlayerMeta } from './config';
 import { getProceduralUnitIconUrl } from './proceduralAssets';
@@ -113,6 +114,7 @@ export function RadialPad({
 
   const sweepDeg = Math.round(cooldownRatio * 360);
   const activeIconUrl = getProceduralUnitIconUrl(meta.id, selectedType);
+  const knobSize = Math.round(size * 0.48);
 
   return (
     <div
@@ -126,18 +128,16 @@ export function RadialPad({
       onPointerUp={handlePointerUp}
       onPointerCancel={resetPad}
       onLostPointerCapture={resetPad}
-      style={{
-        width: size,
-        height: size,
-        borderColor: meta.color,
-        background: `radial-gradient(circle at 35% 30%, ${meta.color}, ${meta.deepColor} 82%)`,
-      }}
+      style={analogBaseStyle(size, meta.color, active)}
       className={`plb-pad ${active ? 'plb-pad--open' : ''} ${disabled ? 'plb-pad--disabled' : ''}`}
     >
+      <AnalogArrows />
+
       {/* Knob tengah analog menampilkan ikon unit aktif & jumlah cadangan */}
       <div
         className="plb-pad-knob"
         style={{
+          ...analogKnobStyle(knobSize, meta.color),
           transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
         }}
       >

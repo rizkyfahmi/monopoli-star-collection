@@ -1,34 +1,35 @@
 import type { InputBinding, InputCallbacks, InputSource, InputVector, PlayerSlot } from './types';
 
-/** Mengikuti spesifikasi kontrol keyboard bersama. */
+/** Mengikuti spesifikasi kontrol keyboard bersama (Panduan Pemain). */
 export const KEY_BINDINGS: Readonly<Record<string, InputBinding>> = {
   KeyW: { player: 'player-1', dx: 0, dy: -1, action: false },
   KeyA: { player: 'player-1', dx: -1, dy: 0, action: false },
   KeyS: { player: 'player-1', dx: 0, dy: 1, action: false },
   KeyD: { player: 'player-1', dx: 1, dy: 0, action: false },
-  Space: { player: 'player-1', dx: 0, dy: 0, action: true },
   ArrowUp: { player: 'player-2', dx: 0, dy: -1, action: false },
   ArrowLeft: { player: 'player-2', dx: -1, dy: 0, action: false },
   ArrowDown: { player: 'player-2', dx: 0, dy: 1, action: false },
   ArrowRight: { player: 'player-2', dx: 1, dy: 0, action: false },
   Enter: { player: 'player-2', dx: 0, dy: 0, action: true },
   NumpadEnter: { player: 'player-2', dx: 0, dy: 0, action: true },
-  KeyT: { player: 'player-3', dx: 0, dy: -1, action: false },
-  KeyF: { player: 'player-3', dx: -1, dy: 0, action: false },
-  KeyG: { player: 'player-3', dx: 0, dy: 1, action: false },
-  KeyH: { player: 'player-3', dx: 1, dy: 0, action: false },
-  KeyI: { player: 'player-4', dx: 0, dy: -1, action: false },
-  KeyJ: { player: 'player-4', dx: -1, dy: 0, action: false },
-  KeyK: { player: 'player-4', dx: 0, dy: 1, action: false },
-  KeyL: { player: 'player-4', dx: 1, dy: 0, action: false },
+  KeyI: { player: 'player-3', dx: 0, dy: -1, action: false },
+  KeyJ: { player: 'player-3', dx: -1, dy: 0, action: false },
+  KeyK: { player: 'player-3', dx: 0, dy: 1, action: false },
+  KeyL: { player: 'player-3', dx: 1, dy: 0, action: false },
+  KeyO: { player: 'player-3', dx: 0, dy: 0, action: true },
+  KeyT: { player: 'player-4', dx: 0, dy: -1, action: false },
+  KeyF: { player: 'player-4', dx: -1, dy: 0, action: false },
+  KeyG: { player: 'player-4', dx: 0, dy: 1, action: false },
+  KeyH: { player: 'player-4', dx: 1, dy: 0, action: false },
+  KeyY: { player: 'player-4', dx: 0, dy: 0, action: true },
 };
 
 /** Teks tombol untuk petunjuk di layar / analog. */
 export const KEY_LEGEND: Readonly<Record<PlayerSlot, { move: string[]; action: string }>> = {
-  'player-1': { move: ['W', 'A', 'S', 'D'], action: 'Spasi' },
+  'player-1': { move: ['W', 'A', 'S', 'D'], action: 'F' },
   'player-2': { move: ['↑', '←', '↓', '→'], action: 'Enter' },
-  'player-3': { move: ['T', 'F', 'G', 'H'], action: '' },
-  'player-4': { move: ['I', 'J', 'K', 'L'], action: '' },
+  'player-3': { move: ['I', 'J', 'K', 'L'], action: 'O' },
+  'player-4': { move: ['T', 'F', 'G', 'H'], action: 'Y' },
 };
 
 export const PLAYER_SLOTS: readonly PlayerSlot[] = [
@@ -123,12 +124,25 @@ export class PlayerInputController {
     return PLAYER_SLOTS.indexOf(player) < this.playerCount;
   }
 
+  private resolveKeyTarget(code: string): { player: PlayerSlot; isAction: boolean } | null {
+    const actionPlayer = this.actionKeys[code];
+    if (actionPlayer) return { player: actionPlayer, isAction: true };
+    if (
+      code === 'KeyF' &&
+      !this.isPlayerActive('player-4') &&
+      Boolean(this.callbacks.onAction || this.callbacks.onActionPress)
+    ) {
+      return { player: 'player-1', isAction: true };
+    }
+    const binding = KEY_BINDINGS[code];
+    if (!binding) return null;
+    return { player: binding.player, isAction: binding.action };
+  }
+
   isBoundFor(code: string): boolean {
     if (!this.enabled) return false;
-    const actionPlayer = this.actionKeys[code];
-    if (actionPlayer) return this.isPlayerActive(actionPlayer);
-    const binding = KEY_BINDINGS[code];
-    return Boolean(binding && this.isPlayerActive(binding.player));
+    const target = this.resolveKeyTarget(code);
+    return Boolean(target && this.isPlayerActive(target.player));
   }
 
   /** Vektor efektif pemain saat ini (setelah arbitrase last-input-wins). */
@@ -185,14 +199,12 @@ export class PlayerInputController {
 
   /** Dipanggil listener keydown. Mengembalikan true bila tombol milik game ini. */
   handleKeyDown(code: string): boolean {
-    const actionPlayer = this.actionKeys[code];
-    const binding = KEY_BINDINGS[code];
-    const player = actionPlayer ?? binding?.player;
-    if (!player || !this.enabled || !this.isPlayerActive(player)) return false;
+    const target = this.resolveKeyTarget(code);
+    if (!target || !this.enabled || !this.isPlayerActive(target.player)) return false;
     if (this.pressedCodes.has(code)) return true;
     this.pressedCodes.add(code);
     this.callbacks.onActivity?.();
-    const isAction = Boolean(actionPlayer) || Boolean(binding?.action);
+    const { player, isAction } = target;
     if (isAction) {
       this.syncAction(player);
       this.callbacks.onActionPress?.(player);
@@ -209,12 +221,10 @@ export class PlayerInputController {
 
   /** Dipanggil listener keyup. */
   handleKeyUp(code: string): boolean {
-    const actionPlayer = this.actionKeys[code];
-    const binding = KEY_BINDINGS[code];
-    const player = actionPlayer ?? binding?.player;
-    if (!player) return false;
+    const target = this.resolveKeyTarget(code);
+    if (!target) return false;
     if (!this.pressedCodes.delete(code)) return false;
-    const isAction = Boolean(actionPlayer) || Boolean(binding?.action);
+    const { player, isAction } = target;
     if (isAction) {
       this.syncAction(player);
     } else {
@@ -320,7 +330,13 @@ export class PlayerInputController {
         continue;
       }
       const binding = KEY_BINDINGS[code];
-      if (binding && binding.action && binding.player === player) {
+      const matchesAction =
+        (code === 'KeyF' &&
+          player === 'player-1' &&
+          !this.isPlayerActive('player-4') &&
+          Boolean(this.callbacks.onAction || this.callbacks.onActionPress)) ||
+        Boolean(binding && binding.action && binding.player === player);
+      if (matchesAction) {
         keyboardHeld = true;
         break;
       }

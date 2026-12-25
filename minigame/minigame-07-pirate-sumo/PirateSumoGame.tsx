@@ -27,12 +27,12 @@ import type {
 
 const VOLUME_STORAGE_KEY = 'pirate-sumo:volume';
 
-/** Pemetaan keyboard untuk mode testing desktop (tekan arah lalu lepas untuk dorong). */
+/** Pemetaan keyboard di komputer mengikuti Panduan Pemain (WASD+F, Panah+Enter, IJKL+O, TFGH+Y). */
 const KEY_BINDINGS: Record<PlayerId, { up: string; down: string; left: string; right: string }> = {
   p1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' },
   p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
-  p3: { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH' },
-  p4: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' },
+  p3: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' },
+  p4: { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH' },
 };
 
 interface SafeInsets {
@@ -217,6 +217,26 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
       if (e.repeat) return;
       keysDownRef.current.add(e.code);
 
+      const actionMap: Record<string, PlayerId> = {
+        Enter: 'p2',
+        NumpadEnter: 'p2',
+        KeyO: 'p3',
+        KeyY: 'p4',
+      };
+      if (engine.playerCount < 4) actionMap.KeyF = 'p1';
+      const actionPid = actionMap[e.code];
+      if (actionPid) {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') e.preventDefault();
+        const fighter = engine.state.fighters.find((f) => f.id === actionPid);
+        if (fighter && fighter.alive) {
+          const vec = getKeyVector(actionPid);
+          const dirX = vec.x !== 0 || vec.y !== 0 ? vec.x : Math.cos(fighter.facingAngle);
+          const dirY = vec.x !== 0 || vec.y !== 0 ? vec.y : Math.sin(fighter.facingAngle);
+          engine.applyPush(actionPid, { dirX, dirY, power: 0.82 });
+          return;
+        }
+      }
+
       const ids: PlayerId[] = ['p1', 'p2', 'p3', 'p4'];
       for (const id of ids) {
         const bind = KEY_BINDINGS[id];
@@ -235,6 +255,26 @@ export default function PirateSumoGame({ players: playerCount }: MiniGameProps) 
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      const actionMap: Record<string, PlayerId> = {
+        Enter: 'p2',
+        NumpadEnter: 'p2',
+        KeyO: 'p3',
+        KeyY: 'p4',
+      };
+      if (engine.playerCount < 4) actionMap.KeyF = 'p1';
+      const actionPid = actionMap[e.code];
+      if (actionPid) {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') e.preventDefault();
+        const fighter = engine.state.fighters.find((f) => f.id === actionPid);
+        if (fighter && fighter.alive) {
+          const vec = getKeyVector(actionPid);
+          const dirX = vec.x !== 0 || vec.y !== 0 ? vec.x : Math.cos(fighter.facingAngle);
+          const dirY = vec.x !== 0 || vec.y !== 0 ? vec.y : Math.sin(fighter.facingAngle);
+          engine.applyPush(actionPid, { dirX, dirY, power: 0.82 });
+          return;
+        }
+      }
+
       const ids: PlayerId[] = ['p1', 'p2', 'p3', 'p4'];
       for (const id of ids) {
         const bind = KEY_BINDINGS[id];

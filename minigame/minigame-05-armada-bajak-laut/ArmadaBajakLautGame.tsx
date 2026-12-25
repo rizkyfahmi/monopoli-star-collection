@@ -91,12 +91,12 @@ const cornerStyle = (corner: CornerSlot, layout: ViewportLayout): CSSProperties 
   }
 };
 
-/** Keyboard bindings for desktop testing (WASD, Arrows, TFGH, IJKL). */
+/** Keyboard bindings matching Panduan Pemain (WASD+F, Arrows+Enter, IJKL+O, TFGH+Y). */
 const KEY_BINDINGS: Record<PlayerId, { up: string; down: string; left: string; right: string }> = {
   p1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' },
   p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
-  p3: { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH' },
-  p4: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' },
+  p3: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' },
+  p4: { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH' },
 };
 
 export default function ArmadaBajakLautGame({ players: playerCount }: MiniGameProps) {
@@ -185,6 +185,23 @@ export default function ArmadaBajakLautGame({ players: playerCount }: MiniGamePr
         return;
       }
       if (e.code.startsWith('Arrow')) e.preventDefault();
+      if (!e.repeat && engine.state.phase === 'PLAYING') {
+        const actionMap: Record<string, PlayerId> = {
+          Enter: 'p2',
+          NumpadEnter: 'p2',
+          KeyO: 'p3',
+          KeyY: 'p4',
+        };
+        if (playerCount < 4) actionMap.KeyF = 'p1';
+        const actionPid = actionMap[e.code];
+        if (actionPid) {
+          if (e.code === 'Enter' || e.code === 'NumpadEnter') e.preventDefault();
+          if (engine.fireByPlayer(actionPid)) {
+            audioRef.current?.playCannonFire();
+          }
+          return;
+        }
+      }
       keysDownRef.current.add(e.code);
     };
     const onKeyUp = (e: KeyboardEvent) => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { toStageVector } from '../../src/utils/orientation';
+import { AnalogArrows, analogBaseStyle, analogKnobStyle } from '../AnalogVisual';
 import type { Vec2 } from './types';
 
 interface MoveAnalogProps {
@@ -101,23 +102,14 @@ export function MoveAnalog({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       onLostPointerCapture={() => release()}
-      style={{
-        width: size,
-        height: size,
-        borderColor: accentColor,
-      }}
+      style={analogBaseStyle(size, accentColor, active)}
       className={`pl-analog ${active ? 'pl-analog--active' : ''} ${disabled ? 'pl-analog--disabled' : ''}`}
     >
-      <span className="pl-analog-arrow pl-analog-arrow--up" aria-hidden="true">▲</span>
-      <span className="pl-analog-arrow pl-analog-arrow--down" aria-hidden="true">▼</span>
-      <span className="pl-analog-arrow pl-analog-arrow--left" aria-hidden="true">◀</span>
-      <span className="pl-analog-arrow pl-analog-arrow--right" aria-hidden="true">▶</span>
+      <AnalogArrows />
       <div
         className="pl-analog-knob"
         style={{
-          width: knobSize,
-          height: knobSize,
-          background: `radial-gradient(circle at 32% 30%, #FEF08A, ${accentColor} 78%)`,
+          ...analogKnobStyle(knobSize, accentColor),
           transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
         }}
       />

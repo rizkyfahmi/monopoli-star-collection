@@ -158,24 +158,39 @@ export default function PulauLabirinGame({ players }: MiniGameProps) {
 
       const keys = keysRef.current;
       const a = analogInputsRef.current;
-      const inputs: InputMap = {
-        red: {
-          x: a.red.x + (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0),
-          y: a.red.y + (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0),
-        },
-        yellow: {
-          x: a.yellow.x + (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0),
-          y: a.yellow.y + (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0),
-        },
-        green: {
-          x: a.green.x + (keys.has('l') ? 1 : 0) - (keys.has('j') ? 1 : 0),
-          y: a.green.y + (keys.has('k') ? 1 : 0) - (keys.has('i') ? 1 : 0),
-        },
-        blue: {
-          x: a.blue.x + (keys.has('h') ? 1 : 0) - (keys.has('f') ? 1 : 0),
-          y: a.blue.y + (keys.has('g') ? 1 : 0) - (keys.has('t') ? 1 : 0),
-        },
+      const activeList = activeVariantsFor(activeCount);
+      const slotVec = (slot: number) => {
+        if (slot === 0) {
+          return {
+            x: (keys.has('d') ? 1 : 0) - (keys.has('a') ? 1 : 0),
+            y: (keys.has('s') ? 1 : 0) - (keys.has('w') ? 1 : 0),
+          };
+        }
+        if (slot === 1) {
+          return {
+            x: (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0),
+            y: (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0),
+          };
+        }
+        if (slot === 2) {
+          return {
+            x: (keys.has('l') ? 1 : 0) - (keys.has('j') ? 1 : 0),
+            y: (keys.has('k') ? 1 : 0) - (keys.has('i') ? 1 : 0),
+          };
+        }
+        return {
+          x: (keys.has('h') ? 1 : 0) - (keys.has('f') ? 1 : 0),
+          y: (keys.has('g') ? 1 : 0) - (keys.has('t') ? 1 : 0),
+        };
       };
+      const inputs: InputMap = createEmptyInputs();
+      activeList.forEach((v, idx) => {
+        const kv = slotVec(idx);
+        inputs[v.id] = {
+          x: a[v.id].x + kv.x,
+          y: a[v.id].y + kv.y,
+        };
+      });
 
       engine.step(dt, inputs);
 

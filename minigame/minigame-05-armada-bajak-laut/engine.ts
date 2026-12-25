@@ -369,6 +369,14 @@ export class ArmadaEngine {
     }
   }
 
+  fireByPlayer(playerId: PlayerId): boolean {
+    if (this.state.phase !== 'PLAYING') return false;
+    const ship = this.state.ships.find((s) => s.id === playerId);
+    if (!ship || !ship.alive || ship.cooldown > 0) return false;
+    this.fireCannon(ship);
+    return true;
+  }
+
   private fireCannon(ship: Ship): void {
     const bowDist = ship.radius + 14;
     const bx = ship.x + Math.cos(ship.angle) * bowDist;

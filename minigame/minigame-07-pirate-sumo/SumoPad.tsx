@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { toStageVector } from '../../src/utils/orientation';
+import { AnalogArrows, analogBaseStyle, analogKnobStyle } from '../AnalogVisual';
 import type { AimPreview, PushImpulse } from './types';
 
 interface SumoPadProps {
@@ -40,8 +41,6 @@ interface ArrowVisual {
  */
 export function SumoPad({
   color,
-  deepColor,
-  outline,
   size,
   deadZone,
   swipeSpeedBonus,
@@ -178,7 +177,7 @@ export function SumoPad({
   };
 
   const clampedSize = Math.max(96, size);
-  const knobSize = Math.round(clampedSize * 0.4);
+  const knobSize = Math.round(clampedSize * 0.42);
 
   return (
     <div
@@ -191,51 +190,18 @@ export function SumoPad({
       onPointerUp={handlePointerUp}
       onPointerCancel={clearDrag}
       className={`relative flex touch-none select-none items-center justify-center rounded-full transition-opacity duration-200 ${
-        disabled ? 'pointer-events-none opacity-25 grayscale' : 'opacity-95'
+        disabled ? 'pointer-events-none opacity-35 grayscale' : 'opacity-100'
       }`}
-      style={{
-        width: clampedSize,
-        height: clampedSize,
-        background: `radial-gradient(circle, ${color}33 0%, ${color}66 75%, ${deepColor}88 100%)`,
-        border: `4px solid ${color}`,
-        boxShadow: arrow
-          ? `0 0 24px ${color}AA, inset 0 0 12px ${outline}66`
-          : `0 6px 18px rgba(2, 16, 36, 0.48), inset 0 0 8px ${outline}33`,
-      }}
+      style={analogBaseStyle(clampedSize, color, Boolean(arrow))}
     >
-      {/* 4 panah penanda arah pad */}
-      <svg
-        viewBox={`0 0 ${clampedSize} ${clampedSize}`}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
-      >
-        <polygon
-          points={`${clampedSize * 0.5},${clampedSize * 0.08} ${clampedSize * 0.42},${clampedSize * 0.2} ${clampedSize * 0.58},${clampedSize * 0.2}`}
-          fill={color}
-          stroke="#0F172A"
-          strokeWidth="2"
-        />
-        <polygon
-          points={`${clampedSize * 0.5},${clampedSize * 0.92} ${clampedSize * 0.42},${clampedSize * 0.8} ${clampedSize * 0.58},${clampedSize * 0.8}`}
-          fill={color}
-          stroke="#0F172A"
-          strokeWidth="2"
-        />
-        <polygon
-          points={`${clampedSize * 0.08},${clampedSize * 0.5} ${clampedSize * 0.2},${clampedSize * 0.42} ${clampedSize * 0.2},${clampedSize * 0.58}`}
-          fill={color}
-          stroke="#0F172A"
-          strokeWidth="2"
-        />
-        <polygon
-          points={`${clampedSize * 0.92},${clampedSize * 0.5} ${clampedSize * 0.8},${clampedSize * 0.42} ${clampedSize * 0.8},${clampedSize * 0.58}`}
-          fill={color}
-          stroke="#0F172A"
-          strokeWidth="2"
-        />
+      <AnalogArrows />
 
-        {/* Garis panah dinamis mengikuti jari dari titik awal sentuhan */}
-        {arrow ? (
+      {arrow ? (
+        <svg
+          viewBox={`0 0 ${clampedSize} ${clampedSize}`}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+        >
           <g>
             <circle cx={arrow.x1} cy={arrow.y1} r="5" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2" />
             <line
@@ -258,19 +224,13 @@ export function SumoPad({
             />
             <circle cx={arrow.x2} cy={arrow.y2} r="7" fill={color} stroke="#FFFFFF" strokeWidth="2.5" />
           </g>
-        ) : null}
-      </svg>
+        </svg>
+      ) : null}
 
       {/* Lingkaran inti tengah pad */}
       <div
-        className="pointer-events-none rounded-full"
-        style={{
-          width: knobSize,
-          height: knobSize,
-          background: `radial-gradient(circle at 35% 30%, ${outline}, ${color} 55%, ${deepColor} 100%)`,
-          border: '3px solid #1E1B4B',
-          boxShadow: '0 4px 10px rgba(0, 0, 0, 0.42)',
-        }}
+        className="pointer-events-none"
+        style={analogKnobStyle(knobSize, color)}
       />
     </div>
   );

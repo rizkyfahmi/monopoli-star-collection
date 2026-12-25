@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { toStageVector } from '../../src/utils/orientation';
+import { AnalogArrows, analogBaseStyle, analogKnobStyle } from '../AnalogVisual';
 import type { JoystickInput } from './types';
 
 interface PirateJoystickProps {
@@ -23,8 +24,6 @@ const ZERO: JoystickInput = { x: 0, y: 0, active: false };
  */
 export function PirateJoystick({
   color,
-  deepColor,
-  outline,
   size,
   disabled = false,
   cooldownRatio = 0,
@@ -104,8 +103,8 @@ export function PirateJoystick({
     release(e.pointerId);
   };
 
-  const knobSize = Math.round(size * 0.42);
   const clampedSize = Math.max(88, size);
+  const knobSize = Math.round(clampedSize * 0.42);
 
   return (
     <div
@@ -118,59 +117,18 @@ export function PirateJoystick({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       className={`relative flex touch-none select-none items-center justify-center rounded-full transition-opacity duration-200 ${
-        disabled ? 'pointer-events-none opacity-25 grayscale' : 'opacity-95'
+        disabled ? 'pointer-events-none opacity-35 grayscale' : 'opacity-100'
       }`}
-      style={{
-        width: clampedSize,
-        height: clampedSize,
-        background: `radial-gradient(circle, ${color}33 0%, ${color}66 75%, ${deepColor}88 100%)`,
-        border: `4px solid ${color}`,
-        boxShadow: active
-          ? `0 0 22px ${color}99, inset 0 0 12px ${outline}55`
-          : `0 6px 18px rgba(2, 16, 36, 0.45), inset 0 0 8px ${outline}33`,
-      }}
+      style={analogBaseStyle(clampedSize, color, active)}
     >
-      {/* 4 directional arrows */}
-      <svg
-        viewBox="0 0 100 100"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full"
-      >
-        {/* Up */}
-        <polygon points="50,8 42,20 58,20" fill={color} stroke="#0F172A" strokeWidth="2.2" />
-        {/* Down */}
-        <polygon points="50,92 42,80 58,80" fill={color} stroke="#0F172A" strokeWidth="2.2" />
-        {/* Left */}
-        <polygon points="8,50 20,42 20,58" fill={color} stroke="#0F172A" strokeWidth="2.2" />
-        {/* Right */}
-        <polygon points="92,50 80,42 80,58" fill={color} stroke="#0F172A" strokeWidth="2.2" />
-
-        {/* Subtle reload cooldown ring */}
-        {cooldownRatio > 0.01 ? (
-          <circle
-            cx="50"
-            cy="50"
-            r="45"
-            fill="none"
-            stroke="#FFFFFF"
-            strokeWidth="3.5"
-            strokeDasharray={`${(1 - cooldownRatio) * 282.7} 282.7`}
-            transform="rotate(-90 50 50)"
-            opacity="0.7"
-          />
-        ) : null}
-      </svg>
+      <AnalogArrows cooldownRatio={cooldownRatio} />
 
       {/* Inner movable knob */}
       <div
-        className="pointer-events-none rounded-full transition-transform duration-75"
+        className="pointer-events-none transition-transform duration-75"
         style={{
-          width: knobSize,
-          height: knobSize,
+          ...analogKnobStyle(knobSize, color),
           transform: `translate3d(${knobOffset.x}px, ${knobOffset.y}px, 0) scale(${active ? 1.07 : 1})`,
-          background: `radial-gradient(circle at 35% 30%, ${outline}, ${color} 55%, ${deepColor} 100%)`,
-          border: `3px solid #1E1B4B`,
-          boxShadow: `0 4px 10px rgba(0, 0, 0, 0.45)`,
         }}
       />
     </div>

@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { MiniGameProps } from '../../src/types';
 import { RematchBanner } from '../RematchBanner';
 import { PiratePauseMenu } from '../PiratePauseMenu';
-import { WinPopup } from '../WinPopup';
+import { WinPopup, resolvePlayerColorLabel } from '../WinPopup';
 import { createQualityGovernor } from '../renderQuality';
 import { StartCountdown } from '../StartCountdown';
 import { VirtualJoystick } from './VirtualJoystick';
@@ -237,7 +237,7 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
   controllerRef.current = input;
   useEffect(() => {
     const keys: Record<string, PlayerId> = {
-      Space: 'player-1', Enter: 'player-2', NumpadEnter: 'player-2', KeyR: 'player-3', KeyO: 'player-4',
+      KeyF: 'player-1', Enter: 'player-2', NumpadEnter: 'player-2', KeyO: 'player-3', KeyY: 'player-4',
     };
     const onKey = (event: KeyboardEvent): void => {
       const id = keys[event.code];
@@ -518,7 +518,12 @@ export default function FruitMemoryGame({ players: playerCount }: MiniGameProps)
     };
   }, [engine, renderer, botRef, resetMoves]);
 
-  const winnerLabel = ui.winner ? engine.teamLabel(ui.winner) : '';
+  const winnerPlayer = ui.winner
+    ? ui.players.find((p) => p.id === ui.winner)
+    : undefined;
+  const winnerLabel = ui.winner
+    ? resolvePlayerColorLabel(winnerPlayer?.color, engine.teamLabel(ui.winner))
+    : '';
 
   return (
     <main

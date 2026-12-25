@@ -1,5 +1,6 @@
 import { KEY_LEGEND } from './keyboardControls';
 import type { PlayerSlot } from './keyboardControls';
+import { colorFor, seatFor } from '../src/utils/playerSetup';
 
 const COLORS: Record<PlayerSlot, string> = {
   'player-1': '#FACC15',
@@ -27,9 +28,11 @@ export function KeyHints({ playerCount, withAction = false, inset }: Props) {
   const slots = (['player-1', 'player-2', 'player-3', 'player-4'] as const).slice(0, Math.min(4, Math.max(2, playerCount)));
   return (
     <>
-      {slots.map((id) => {
-        const left = id === 'player-1' || id === 'player-3';
-        const top = id === 'player-1' || (id === 'player-2' && playerCount > 2);
+      {slots.map((id, idx) => {
+        const seat = seatFor(id, playerCount);
+        const left = seat ? seat.endsWith('left') : id === 'player-1' || id === 'player-3';
+        const top = seat ? seat.startsWith('top') : id === 'player-1' || (id === 'player-2' && playerCount > 2);
+        const color = colorFor(idx)?.color ?? COLORS[id];
         const legend = KEY_LEGEND[id];
         return (
           <div
@@ -38,11 +41,11 @@ export function KeyHints({ playerCount, withAction = false, inset }: Props) {
             style={{
               ...(left ? { left: safe.left + 16 } : { right: safe.right + 16 }),
               ...(top ? { top: safe.top + 56 } : { bottom: safe.bottom + 16 }),
-              borderColor: `${COLORS[id]}88`,
+              borderColor: `${color}88`,
             }}
             aria-hidden="true"
           >
-            <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em]" style={{ color: COLORS[id] }}>
+            <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.14em]" style={{ color }}>
               P{id.slice(-1)}
             </span>
             <div className="flex gap-1">

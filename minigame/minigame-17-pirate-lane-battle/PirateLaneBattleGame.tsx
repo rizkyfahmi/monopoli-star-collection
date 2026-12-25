@@ -102,14 +102,43 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [syncUi]);
 
-  // Keyboard fallback untuk testing desktop (konfigurasi di config.ts)
+  // Kontrol keyboard komputer mengikuti Panduan Pemain (WASD+F, Panah+Enter, IJKL+O, TFGH+Y)
   useEffect(() => {
+    const keysDown = new Set<string>();
+    const moveBinds: Record<PlayerId, { up: string; down: string; left: string; right: string }> = {
+      p1: { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' },
+      p2: { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' },
+      p3: { up: 'KeyI', down: 'KeyK', left: 'KeyJ', right: 'KeyL' },
+      p4: { up: 'KeyT', down: 'KeyG', left: 'KeyF', right: 'KeyH' },
+    };
+
+    const getDir = (pid: PlayerId): { x: number; y: number } => {
+      const b = moveBinds[pid];
+      return {
+        x: (keysDown.has(b.right) ? 1 : 0) - (keysDown.has(b.left) ? 1 : 0),
+        y: (keysDown.has(b.down) ? 1 : 0) - (keysDown.has(b.up) ? 1 : 0),
+      };
+    };
+
+    const updateAimPreview = (engine: PirateLaneEngine, pid: PlayerId) => {
+      const dir = getDir(pid);
+      if (dir.x === 0 && dir.y === 0) {
+        aimPreviewsRef.current.delete(pid);
+        return;
+      }
+      const fort = getZoneById(engine.state.zones, `fort-${pid}`);
+      const ox = fort?.cx ?? engine.config.worldWidth * 0.5;
+      const oy = fort?.cy ?? engine.config.worldHeight * 0.5;
+      const tz = selectTargetZoneByDirection(engine.state.zones, pid, ox, oy, dir.x, dir.y);
+      if (tz) aimPreviewsRef.current.set(pid, tz.id);
+      else aimPreviewsRef.current.delete(pid);
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
       const engine = engineRef.current;
       if (!engine) return;
 
-      if (k === 'escape') {
+      if (e.code === 'Escape') {
         if (engine.state.phase === 'PLAYING' || engine.state.phase === 'PAUSED') {
           engine.setPaused(engine.state.phase === 'PLAYING');
           syncUi();
@@ -117,45 +146,76 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
         return;
       }
 
-      if (engine.state.phase !== 'PLAYING') return;
+      if (e.code.startsWith('Arrow')) e.preventDefault();
+      if (engine.state.phase !== 'PLAYING' || e.repeat) return;
 
-      for (const pid of engine.getActivePlayerIds()) {
-        const bind = engine.config.keyboardBindings[pid];
-        if (!bind) continue;
-        if (k === bind.aimPrev) {
-          engine.cycleKeyboardAim(pid, -1);
-          const tz = engine.getKeyboardTargetZone(pid);
-          if (tz) aimPreviewsRef.current.set(pid, tz.id);
-          syncUi();
-          return;
-        }
-        if (k === bind.aimNext) {
-          engine.cycleKeyboardAim(pid, 1);
-          const tz = engine.getKeyboardTargetZone(pid);
-          if (tz) aimPreviewsRef.current.set(pid, tz.id);
-          syncUi();
-          return;
-        }
-        let unitType: UnitType | null = null;
-        if (k === bind.infantry) unitType = 'infantry';
-        else if (k === bind.cavalry) unitType = 'cavalry';
-        else if (k === bind.archer) unitType = 'archer';
+      const activeIds = engine.getActivePlayerIds();
+      const actionMap: Record<string, PlayerId> = {
+        Enter: 'p2',
+        NumpadEnter: 'p2',
+        KeyO: 'p3',
+        KeyY: 'p4',
+      };
+      if (activeIds.length < 4) actionMap.KeyF = 'p1';
+      else actionMap.Space = 'p1';
 
-        if (unitType) {
-          void audioRef.current?.unlock();
-          const tz = engine.getKeyboardTargetZone(pid);
-          if (tz) {
-            engine.dispatchTroops(pid, unitType, tz.id);
-            aimPreviewsRef.current.delete(pid);
-            syncUi();
-          }
-          return;
+      const actionPid = actionMap[e.code];
+      if (actionPid && activeIds.includes(actionPid)) {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
+          e.preventDefault();
+        }
+        void audioRef.current?.unlock();
+        const player = engine.state.players[actionPid];
+        const fort = getZoneById(engine.state.zones, `fort-${actionPid}`);
+        const dir = getDir(actionPid);
+        const dx =
+          dir.x !== 0 || dir.y !== 0
+            ? dir.x
+            : (engine.config.worldWidth * 0.5 - (fort?.cx ?? engine.config.worldWidth * 0.5));
+        const dy =
+          dir.x !== 0 || dir.y !== 0
+            ? dir.y
+            : (engine.config.worldHeight * 0.5 - (fort?.cy ?? engine.config.worldHeight * 0.5));
+        engine.dispatchByDirection(actionPid, player.selectedType, dx, dy);
+        aimPreviewsRef.current.delete(actionPid);
+        syncUi();
+        return;
+      }
+
+      keysDown.add(e.code);
+      for (const pid of activeIds) {
+        const b = moveBinds[pid];
+        if (e.code === b.up || e.code === b.down || e.code === b.left || e.code === b.right) {
+          updateAimPreview(engine, pid);
         }
       }
     };
 
+    const onKeyUp = (e: KeyboardEvent) => {
+      keysDown.delete(e.code);
+      const engine = engineRef.current;
+      if (!engine || engine.state.phase !== 'PLAYING') return;
+      for (const pid of engine.getActivePlayerIds()) {
+        const b = moveBinds[pid];
+        if (e.code === b.up || e.code === b.down || e.code === b.left || e.code === b.right) {
+          updateAimPreview(engine, pid);
+        }
+      }
+    };
+
+    const onBlur = () => {
+      keysDown.clear();
+      aimPreviewsRef.current.clear();
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+    };
   }, [syncUi]);
 
   // Loop 60 FPS

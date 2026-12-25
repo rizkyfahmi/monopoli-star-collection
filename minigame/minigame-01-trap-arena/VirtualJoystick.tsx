@@ -1,11 +1,8 @@
-import { Move } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Vec2 } from './types';
-import { KEY_LEGEND } from '../keyboardControls';
-import type { PlayerSlot } from '../keyboardControls';
 import { toStageVector } from '../../src/utils/orientation';
-import { STICK_BASE_OPACITY, STICK_KNOB_OPACITY } from '../../src/utils/joystickLayout';
+import { AnalogArrows, analogBaseStyle, analogKnobStyle } from '../AnalogVisual';
 
 
 interface VirtualJoystickProps {
@@ -28,14 +25,10 @@ const ZERO: Vec2 = { x: 0, y: 0 };
 export function VirtualJoystick({
   onChange,
   color,
-  accent,
-  outline,
   size,
   disabled = false,
   className = '',
   ariaLabel,
-  slot,
-  withAction = false,
 }: VirtualJoystickProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
   const activePointer = useRef<number | null>(null);
@@ -112,24 +105,12 @@ export function VirtualJoystick({
     release(event.pointerId);
   };
 
-  const thumbSize = Math.round(size * 0.43);
-
-  const baseStyle: CSSProperties = {
-    width: size,
-    height: size,
-    borderColor: `${accent}66`,
-    background: `radial-gradient(circle at 34% 26%, ${accent}24, rgba(21,11,10,0.7) 55%, rgba(8,4,4,0.9))`,
-    boxShadow: `inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -10px 22px rgba(0,0,0,0.42), 0 12px 30px rgba(0,0,0,0.42), 0 0 24px ${color}22`,
-  };
-
-  const legend = slot ? KEY_LEGEND[slot as PlayerSlot] : undefined;
-  const keys = legend?.move ?? ['↑', '←', '↓', '→'];
-  const keyFont = Math.max(11, Math.round(size * 0.15));
-  const caption = [keys[0] === '↑' ? 'Panah' : keys.join('')].concat(withAction && legend ? [legend.action] : []).join(' · ');
+  const thumbSize = Math.round(size * 0.42);
+  const baseStyle = analogBaseStyle(size, color, active);
 
   return (
     <div
-      className={`vjoy shrink-0 ${className}`}
+      className={`vjoy shrink-0 transition-opacity duration-150 ${disabled ? 'pointer-events-none opacity-35' : 'opacity-100'} ${className}`}
       style={{
         width: size,
         height: size,
@@ -146,87 +127,21 @@ export function VirtualJoystick({
         onLostPointerCapture={handlePointerUp}
         onContextMenu={(event) => event.preventDefault()}
         className={[
-          'relative h-full w-full touch-none rounded-full transition-transform duration-150',
+          'relative flex h-full w-full touch-none select-none items-center justify-center rounded-full transition-transform duration-150',
           disabled ? 'pointer-events-none' : 'cursor-grab active:cursor-grabbing',
-          active ? 'scale-[0.985]' : '',
         ].join(' ')}
+        style={baseStyle}
       >
-        {/* Lapisan dasar analog: transparan. Knob di tengah ada DI LUAR lapisan ini (opacity penuh). */}
-        <div
-          className="pointer-events-none absolute inset-0 rounded-full border"
-          style={{ ...baseStyle, opacity: STICK_BASE_OPACITY }}
-          aria-hidden="true"
-        >
-        <div
-          className="pointer-events-none absolute inset-[12%] rounded-full border border-dashed"
-          style={{ borderColor: `${accent}33` }}
-          aria-hidden="true"
-        />
-        <div
-          className="pointer-events-none absolute inset-[25%] rounded-full border"
-          style={{ borderColor: `${accent}24` }}
-          aria-hidden="true"
-        />
-
-        <span
-          className="pointer-events-none absolute left-1/2 top-1.5 -translate-x-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[0]}
-        </span>
-        <span
-          className="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[2]}
-        </span>
-        <span
-          className="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[1]}
-        </span>
-        <span
-          className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 select-none font-display font-extrabold leading-none"
-          style={{ fontSize: keyFont, color: accent }}
-          aria-hidden="true"
-        >
-          {keys[3]}
-        </span>
-
-        <span
-          className="pointer-events-none absolute inset-x-0 bottom-[19%] select-none text-center font-display font-extrabold uppercase leading-none tracking-wider"
-          style={{ fontSize: Math.max(8, Math.round(size * 0.085)), color: accent, opacity: 0.75 }}
-          aria-hidden="true"
-        >
-          {caption}
-        </span>
-        </div>
+        <AnalogArrows />
 
         <div
-          className="pointer-events-none absolute left-1/2 top-1/2 flex items-center justify-center rounded-full border"
+          className="pointer-events-none"
           style={{
-            width: thumbSize,
-            height: thumbSize,
-            transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))`,
-            opacity: STICK_KNOB_OPACITY,
-            borderColor: `${outline}AA`,
-            background: `radial-gradient(circle at 32% 27%, ${outline}, ${color} 58%, ${color})`,
-            boxShadow: active
-              ? `0 2px 0 ${accent}AA, 0 0 24px ${color}99, inset 0 1px 2px rgba(255,255,255,0.55)`
-              : `0 3px 0 ${accent}88, 0 8px 16px rgba(0,0,0,0.42), inset 0 1px 2px rgba(255,255,255,0.45)`,
+            ...analogKnobStyle(thumbSize, color),
+            transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
           }}
           aria-hidden="true"
-        >
-          <Move
-            size={Math.max(11, Math.round(size * 0.16))}
-            strokeWidth={2.3}
-            className="text-white/80 mix-blend-luminosity"
-          />
-        </div>
+        />
       </div>
     </div>
   );

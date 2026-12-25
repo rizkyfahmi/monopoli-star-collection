@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Loader2, Music, QrCode, Settings, Star, Users, Volume2, VolumeX, X } from 'lucide-react'
+import { Loader2, QrCode, Settings, Star, Users } from 'lucide-react'
 import pirateCatalogBg from '../assets/pirate-catalog-bg.jpg'
 import piratePillArrow from '../assets/pirate-pill-arrow.png'
 import piratePillFrame from '../assets/pirate-pill-frame.png'
 import piratePillStar from '../assets/pirate-pill-star.png'
 import BgmController from '../audio/BgmController'
 import { bgm } from '../audio/bgm'
-import { PirateCatalogLogo, PirateHomeIcon } from '../components/PirateCatalogArt'
+import { PirateCatalogLogo } from '../components/PirateCatalogArt'
 import PortraitNotice from '../components/PortraitNotice'
 import PlayerSetupPicker from '../components/PlayerSetupPicker'
+import SettingsModal from '../components/SettingsModal'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { miniGames } from '../data/miniGames'
 import { usePlayers } from '../hooks/usePlayers'
@@ -66,97 +67,25 @@ export default function AppLayout() {
         <main className="relative flex flex-1 flex-col">
           <Outlet />
         </main>
-        {settingsOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Pengaturan"
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setSettingsOpen(false)
-            }}
-          >
-            <div className="pirate-dropdown-panel animate-rise relative w-full max-w-xs rounded-3xl p-5 text-[#2b1404] sm:max-w-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-pirate-display flex items-center gap-2 text-2xl tracking-tight text-[#1c0b02]">
-                  <Settings className="size-6 text-[#92400e]" aria-hidden />
-                  Setting
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(false)}
-                  aria-label="Tutup pengaturan"
-                  className="flex size-10 items-center justify-center rounded-full border-2 border-[#3b1503] bg-[#fffbeb] text-[#3b1503] transition hover:bg-[#fef3c7] active:scale-95"
-                >
-                  <X className="size-5" aria-hidden />
-                </button>
-              </div>
-
-              <div className="mt-4 flex flex-col gap-3">
-                {/* Volume Musik */}
-                <div className="rounded-2xl border-2 border-[#78350f]/50 bg-[#fffef8]/90 p-3.5 shadow-inner">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pirate-display flex items-center gap-1.5 text-sm text-[#2b1404]">
-                      {bgmVolume <= 0 || !bgmEnabled ? (
-                        <VolumeX className="size-4 text-[#b45309]" aria-hidden />
-                      ) : (
-                        <Volume2 className="size-4 text-[#b45309]" aria-hidden />
-                      )}
-                      Volume Musik
-                    </span>
-                    <span className="font-pirate-ui text-sm font-bold tabular-nums text-[#78350f]">
-                      {Math.round(bgmVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={Math.round(bgmVolume * 100)}
-                    onChange={(event) => {
-                      const next = Number(event.currentTarget.value) / 100
-                      setBgmVolume(next)
-                      bgm.setVolume(next)
-                    }}
-                    aria-label="Volume Musik"
-                    className="mt-2.5 h-2.5 w-full cursor-pointer accent-[#d97706]"
-                  />
-                </div>
-
-                {/* Tombol Nyala / Mati Musik */}
-                <button
-                  type="button"
-                  aria-pressed={bgmEnabled}
-                  onClick={() => {
-                    const next = !bgmEnabled
-                    setBgmEnabled(next)
-                    bgm.setMusicEnabled(next)
-                  }}
-                  className={`font-pirate-display flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-base tracking-tight transition active:scale-95 ${
-                    bgmEnabled ? 'pirate-dropdown-option-active' : 'pirate-dropdown-option'
-                  }`}
-                >
-                  <Music className="size-5 shrink-0" aria-hidden />
-                  <span>Musik: {bgmEnabled ? 'Nyala' : 'Mati'}</span>
-                </button>
-
-                {/* Tombol Halaman Awal */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsOpen(false)
-                    navigate('/')
-                  }}
-                  className="font-pirate-display pirate-dropdown-option flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-base tracking-tight transition hover:brightness-105 active:scale-95"
-                >
-                  <PirateHomeIcon className="size-5 shrink-0" />
-                  <span>Halaman Awal</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <SettingsModal
+          open={settingsOpen}
+          bgmVolume={bgmVolume}
+          bgmEnabled={bgmEnabled}
+          onVolumeChange={(next) => {
+            setBgmVolume(next)
+            bgm.setVolume(next)
+          }}
+          onToggleMusic={() => {
+            const next = !bgmEnabled
+            setBgmEnabled(next)
+            bgm.setMusicEnabled(next)
+          }}
+          onGoHome={() => {
+            setSettingsOpen(false)
+            navigate('/')
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
         <PortraitNotice />
       </div>
     )
@@ -352,97 +281,25 @@ export default function AppLayout() {
             />
           </div>
         )}
-        {settingsOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Pengaturan"
-            className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setSettingsOpen(false)
-            }}
-          >
-            <div className="pirate-dropdown-panel animate-rise relative w-full max-w-xs rounded-3xl p-5 text-[#2b1404] sm:max-w-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-pirate-display flex items-center gap-2 text-2xl tracking-tight text-[#1c0b02]">
-                  <Settings className="size-6 text-[#92400e]" aria-hidden />
-                  Setting
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(false)}
-                  aria-label="Tutup pengaturan"
-                  className="flex size-10 items-center justify-center rounded-full border-2 border-[#3b1503] bg-[#fffbeb] text-[#3b1503] transition hover:bg-[#fef3c7] active:scale-95"
-                >
-                  <X className="size-5" aria-hidden />
-                </button>
-              </div>
-
-              <div className="mt-4 flex flex-col gap-3">
-                {/* Volume Musik */}
-                <div className="rounded-2xl border-2 border-[#78350f]/50 bg-[#fffef8]/90 p-3.5 shadow-inner">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-pirate-display flex items-center gap-1.5 text-sm text-[#2b1404]">
-                      {bgmVolume <= 0 || !bgmEnabled ? (
-                        <VolumeX className="size-4 text-[#b45309]" aria-hidden />
-                      ) : (
-                        <Volume2 className="size-4 text-[#b45309]" aria-hidden />
-                      )}
-                      Volume Musik
-                    </span>
-                    <span className="font-pirate-ui text-sm font-bold tabular-nums text-[#78350f]">
-                      {Math.round(bgmVolume * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    step={1}
-                    value={Math.round(bgmVolume * 100)}
-                    onChange={(event) => {
-                      const next = Number(event.currentTarget.value) / 100
-                      setBgmVolume(next)
-                      bgm.setVolume(next)
-                    }}
-                    aria-label="Volume Musik"
-                    className="mt-2.5 h-2.5 w-full cursor-pointer accent-[#d97706]"
-                  />
-                </div>
-
-                {/* Tombol Nyala / Mati Musik */}
-                <button
-                  type="button"
-                  aria-pressed={bgmEnabled}
-                  onClick={() => {
-                    const next = !bgmEnabled
-                    setBgmEnabled(next)
-                    bgm.setMusicEnabled(next)
-                  }}
-                  className={`font-pirate-display flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-base tracking-tight transition active:scale-95 ${
-                    bgmEnabled ? 'pirate-dropdown-option-active' : 'pirate-dropdown-option'
-                  }`}
-                >
-                  <Music className="size-5 shrink-0" aria-hidden />
-                  <span>Musik: {bgmEnabled ? 'Nyala' : 'Mati'}</span>
-                </button>
-
-                {/* Tombol Halaman Awal */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsOpen(false)
-                    navigate('/')
-                  }}
-                  className="font-pirate-display pirate-dropdown-option flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-base tracking-tight transition hover:brightness-105 active:scale-95"
-                >
-                  <PirateHomeIcon className="size-5 shrink-0" />
-                  <span>Halaman Awal</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <SettingsModal
+          open={settingsOpen}
+          bgmVolume={bgmVolume}
+          bgmEnabled={bgmEnabled}
+          onVolumeChange={(next) => {
+            setBgmVolume(next)
+            bgm.setVolume(next)
+          }}
+          onToggleMusic={() => {
+            const next = !bgmEnabled
+            setBgmEnabled(next)
+            bgm.setMusicEnabled(next)
+          }}
+          onGoHome={() => {
+            setSettingsOpen(false)
+            navigate('/')
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
         <PortraitNotice />
       </div>
     )
