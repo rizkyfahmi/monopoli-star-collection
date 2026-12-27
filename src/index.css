@@ -124,3 +124,10 @@ body {
 @media (max-height: 520px) and (orientation: landscape) {
   .pirate-selection-page .pirate-selection-shell { max-width: min(32rem, 92vw); gap: 0.5rem; }
 }
+
+/* Tablet besar (iPad Pro): perbesar UI menu berbasis rem. Minigame tidak terpengaruh. */
+@media (pointer: coarse) and (min-width: 900px) and (min-height: 900px) {
+  html:not(.game-lock) {
+    font-size: 20px;
+  }
+}

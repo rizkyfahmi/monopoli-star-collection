@@ -61,7 +61,7 @@ export default function MainPage() {
           </div>
         ) : (
           <section aria-label="Daftar mini game" className="flex flex-1 flex-col justify-between gap-3 lg:gap-3.5">
-            <div className="catalog-grid grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2 lg:grid-cols-3 lg:gap-3">
+            <div className="catalog-grid my-auto grid grid-cols-1 gap-2.5 min-[600px]:grid-cols-2 md:gap-4 landscape:min-[700px]:grid-cols-3 landscape:lg:gap-3">
               {pagedGames.map((game) => (
                 <MiniGameCard
                   key={game.slug}

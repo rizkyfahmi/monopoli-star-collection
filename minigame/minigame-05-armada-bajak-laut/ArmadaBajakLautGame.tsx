@@ -1,3 +1,4 @@
+import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout';
 import { Pause, Skull } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -63,8 +64,8 @@ const computeLayout = (): ViewportLayout => {
   const safe = toStageInsets(readSafeArea());
   const shortSide = Math.min(width, height);
   const compact = shortSide <= 540;
-  const stickSize = Math.round(clamp(shortSide * 0.21, 76, 138));
-  const cornerGap = Math.round(clamp(shortSide * 0.02, 6, 22));
+  const stickSize = stickSizeFor(width, height);
+  const cornerGap = stickCornerOffset(width, height, stickSize).x;
   return { width, height, stickSize, cornerGap, compact, safe };
 };
 

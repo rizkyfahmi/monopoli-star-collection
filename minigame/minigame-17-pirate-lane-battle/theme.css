@@ -478,3 +478,23 @@
     height: 38px;
   }
 }
+
+/* Layar sentuh: analog digeser ke arah tengah. */
+@media (pointer: coarse) {
+  .pirate-lane-battle .plb-corner--top-left {
+    left: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-left));
+    top: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-top));
+  }
+  .pirate-lane-battle .plb-corner--top-right {
+    right: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-right));
+    top: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-top));
+  }
+  .pirate-lane-battle .plb-corner--bottom-left {
+    left: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-left));
+    bottom: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-bottom));
+  }
+  .pirate-lane-battle .plb-corner--bottom-right {
+    right: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-right));
+    bottom: max(clamp(20px, 5.5cqmin, 56px), env(safe-area-inset-bottom));
+  }
+}

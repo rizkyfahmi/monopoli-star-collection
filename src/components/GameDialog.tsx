@@ -91,20 +91,22 @@ export default function GameDialog({ game, players, onClose }: Props) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="@container animate-rise relative my-auto aspect-[3/2] w-[min(96dvw,calc(90dvh*1.5))] max-w-[900px] select-none outline-none drop-shadow-[0_24px_48px_rgba(2,8,22,0.78)]"
+        className="@container animate-rise relative my-auto flex flex-col max-h-[min(92dvh,820px,calc(min(96dvw,900px,92dvh*1.2)*1.75))] w-[min(96dvw,900px,calc(92dvh*1.2))] shrink-0 select-none outline-none drop-shadow-[0_24px_48px_rgba(2,8,22,0.78)]"
       >
         {/* Layer 1 (Belakang): Sampul Gambar Mini Game tepat di belakang lubang transparan */}
-        <div className="absolute left-[12.6%] right-[12.7%] top-[18.6%] z-0 h-[32.2%] overflow-hidden rounded-lg bg-ink-950">
+        <div className="absolute left-[12.6%] right-[12.7%] top-[12.4cqw] z-0 h-[21.47cqw] overflow-hidden rounded-lg bg-ink-950">
           <GameCover game={game} plain className="size-full object-cover object-[50%_38%]" />
         </div>
 
         {/* Layer 2 (Bingkai Utama): Aset HD pop-up-card.png */}
-        <img
-          src={popUpCard}
-          alt=""
+        {/* Bagian atas dan bawah bingkai tetap proporsional; hanya bagian tengah yang dipanjangkan. */}
+        <div
           aria-hidden
-          draggable={false}
-          className="pointer-events-none relative z-10 block h-full w-full select-none object-contain"
+          className="pointer-events-none absolute inset-0 z-10 border-solid border-transparent"
+          style={{
+            borderWidth: '38.67cqw 0 14.67cqw',
+            borderImage: `url(${popUpCard}) 58% 0 22% 0 fill / 38.67cqw 0 14.67cqw stretch`,
+          }}
         />
 
         {/* Layer 3A (Judul): Teks lengkung mengikuti papan kayu atas di antara dua bintang emas */}
@@ -114,7 +116,7 @@ export default function GameDialog({ game, players, onClose }: Props) {
         <svg
           viewBox="0 0 1536 1024"
           aria-hidden
-          className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+          className="pointer-events-none absolute left-0 top-0 z-20 aspect-[3/2] w-full overflow-visible"
         >
           <defs>
             <path
@@ -148,7 +150,7 @@ export default function GameDialog({ game, players, onClose }: Props) {
 
         {/* Layer 3B (Info Pemain): Panel emas kecil berpaku di bawah papan judul */}
         {range && (
-          <div className="pointer-events-none absolute left-[40.5%] right-[40.5%] top-[14.1%] z-20 flex h-[5.1%] items-center justify-center gap-1 text-[#2b1404] sm:gap-1.5">
+          <div className="pointer-events-none absolute left-[40.5%] right-[40.5%] top-[9.4cqw] z-20 flex h-[3.4cqw] items-center justify-center gap-1 text-[#2b1404] sm:gap-1.5">
             <Users className="size-2.5 shrink-0 stroke-[2.7] sm:size-3.5 md:size-4" aria-hidden />
             <span className="font-pirate-ui truncate text-[clamp(8.5px,1.8cqw,15px)] font-bold leading-none">
               {range}
@@ -159,7 +161,7 @@ export default function GameDialog({ game, players, onClose }: Props) {
         {/* Layer 3C (Panel Cara Bermain): Scroll container di dalam bingkai perkamen bergerigi */}
         <div
           aria-label="Cara bermain"
-          className="pirate-dialog-scroll absolute bottom-[16.8%] left-[13.28%] right-[13.48%] top-[55.08%] z-20 select-text overflow-y-auto overscroll-contain rounded-[10px] bg-[linear-gradient(180deg,#fdd083_0%,#fede98_14%,#fdd891_52%,#fdd38b_86%,#f4be6f_100%)] px-1.5 py-1 sm:px-2.5 sm:py-1.5 md:px-3 md:py-2"
+          className="pirate-dialog-scroll relative z-20 mb-[11.2cqw] ml-[13.28%] mr-[13.48%] mt-[36.72cqw] min-h-[18.75cqw] select-text overflow-y-auto overscroll-contain rounded-[10px] bg-[linear-gradient(180deg,#fdd083_0%,#fede98_14%,#fdd891_52%,#fdd38b_86%,#f4be6f_100%)] px-1.5 py-1 sm:px-2.5 sm:py-1.5 md:px-3 md:py-2"
         >
           <h3 className="sr-only">Cara bermain</h3>
           <ol className="flex flex-col gap-1 sm:gap-1.5">
@@ -176,7 +178,7 @@ export default function GameDialog({ game, players, onClose }: Props) {
                     {index + 1}
                   </span>
                 )}
-                <span className="font-pirate-ui min-w-0 flex-1 text-[clamp(10.5px,1.75cqw,14px)] font-medium leading-[1.38] text-[#241104]">
+                <span className="font-pirate-ui min-w-0 flex-1 text-[clamp(13px,2.2cqw,20px)] font-medium leading-[1.38] text-[#241104]">
                   {step}
                 </span>
               </li>
@@ -196,14 +198,14 @@ export default function GameDialog({ game, players, onClose }: Props) {
           type="button"
           onClick={onClose}
           aria-label="Tutup"
-          className="absolute left-[92.32%] top-[9.47%] z-30 h-[10.94%] min-h-[44px] w-[7.29%] min-w-[44px] -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full transition-all duration-150 hover:bg-white/15 hover:ring-2 hover:ring-yellow-200/85 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
+          className="absolute left-[92.32%] top-[6.31cqw] z-30 h-[7.29cqw] min-h-[44px] w-[7.29%] min-w-[44px] -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full transition-all duration-150 hover:bg-white/15 hover:ring-2 hover:ring-yellow-200/85 active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
         />
 
         {/* Layer 4B (Tombol Main Interaktif): Tepat di atas kapsul glossy emas bawah tengah (min tinggi 44px) */}
         <Link
           to={`/game/${game.slug}`}
           aria-label={`Main ${game.title}`}
-          className="group absolute left-1/2 top-[91.02%] z-30 flex h-[12.9%] min-h-[44px] w-[24.0%] min-w-[96px] -translate-x-1/2 -translate-y-1/2 items-center justify-start rounded-full pb-[0.6%] pl-[10.8%] transition-all duration-150 hover:bg-white/10 hover:drop-shadow-[0_0_16px_rgba(253,224,71,0.75)] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
+          className="group absolute left-1/2 top-[calc(100%-5.99cqw)] z-30 flex h-[8.6cqw] min-h-[44px] w-[24.0%] min-w-[96px] -translate-x-1/2 -translate-y-1/2 items-center justify-start rounded-full pb-[0.6%] pl-[10.8%] transition-all duration-150 hover:bg-white/10 hover:drop-shadow-[0_0_16px_rgba(253,224,71,0.75)] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
         >
           <span className="pirate-dialog-main-label font-pirate-display text-[clamp(13px,3.4cqw,31px)] leading-none tracking-wide transition-transform duration-150 group-hover:scale-105">
             Main

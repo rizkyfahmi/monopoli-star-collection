@@ -55,7 +55,7 @@ export default function MiniGameCard({ game, players, onOpen }: Props) {
 
       {/* Judul Mini Game di Perkamen Kiri Bawah */}
       <div className="pointer-events-none absolute bottom-[5.5%] left-[6.8%] right-[41.8%] top-[71.5%] z-20 flex items-center">
-        <h2 className="font-pirate-display truncate text-[clamp(13px,5.6cqw,19px)] leading-[1.15] tracking-tight text-[#1c0b02]">
+        <h2 className="font-pirate-display truncate text-[clamp(10px,5.4cqw,26px)] leading-[1.15] tracking-tight text-[#1c0b02]">
           {game.title}
         </h2>
       </div>
