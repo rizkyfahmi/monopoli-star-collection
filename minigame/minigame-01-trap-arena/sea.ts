@@ -21,10 +21,10 @@ const makeCanvas = (w: number, h: number): HTMLCanvasElement => {
 let caustic: HTMLCanvasElement | null = null;
 const causticTile = (): HTMLCanvasElement => {
   if (caustic) return caustic;
-  const S = 512, N = 5, cell = S / N;
+  const S = 256, N = 5, cell = S / N;
   const c = makeCanvas(S, S), g = c.getContext('2d')!, img = g.createImageData(S, S);
   for (let y = 0; y < S; y += 1) for (let x = 0; x < S; x += 1) {
-    const wx = x + Math.sin((y / S) * TAU * 3) * 12, wy = y + Math.sin((x / S) * TAU * 2) * 12;
+    const wx = x + Math.sin((y / S) * TAU * 3) * 6, wy = y + Math.sin((x / S) * TAU * 2) * 6;
     let a = 1e9, b = 1e9;
     const ci = Math.floor(wx / cell), cj = Math.floor(wy / cell);
     for (let i = ci - 1; i <= ci + 1; i += 1) for (let j = cj - 1; j <= cj + 1; j += 1) {
@@ -78,12 +78,19 @@ const drawPalm = (g: CanvasRenderingContext2D, x: number, y: number, r: number, 
 
 /** Air, pantai di empat sudut, batu, dan palem. Dilukis sekali per ukuran layar. */
 export const paintSea = (w: number, h: number, dpr: number): HTMLCanvasElement => {
-  const k = Math.min(dpr, Math.sqrt(6_000_000 / (w * h)));
-  const c = makeCanvas(Math.round(w * k), Math.round(h * k)), g = c.getContext('2d')!;
-  const img = g.createImageData(c.width, c.height);
+  const k = Math.min(dpr, 2, Math.sqrt(4_200_000 / Math.max(1, w * h)));
+  const c = makeCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))), g = c.getContext('2d')!;
+  // Lapisan gradien laut & pantai pasir dirender hemat piksel lalu diskalakan halus,
+  // sedangkan batu, palem, dan terumbu karang digambar vektor penuh pada resolusi HD.
+  const kBase = Math.min(0.85, Math.sqrt(420_000 / Math.max(1, w * h)));
+  const bw = Math.max(1, Math.round(w * kBase));
+  const bh = Math.max(1, Math.round(h * kBase));
+  const baseCanvas = makeCanvas(bw, bh);
+  const bg = baseCanvas.getContext('2d')!;
+  const img = bg.createImageData(bw, bh);
   const unit = Math.min(w, h), reach = unit * 0.27;
-  for (let py = 0; py < c.height; py += 1) for (let px = 0; px < c.width; px += 1) {
-    const x = px / k, y = py / k;
+  for (let py = 0; py < bh; py += 1) for (let px = 0; px < bw; px += 1) {
+    const x = px / kBase, y = py / kBase;
     const ex = Math.min(x, w - x), ey = Math.min(y, h - y);
     const d = Math.hypot(ex, ey * 1.25) - reach + (fbm(x / 55, y / 55) - 0.5) * unit * 0.16;
     const grain = hash(px * 3.1 + py * 517) - 0.5;
@@ -97,11 +104,14 @@ export const paintSea = (w: number, h: number, dpr: number): HTMLCanvasElement =
       r = mix(r, 14 + lum * 74, green); gr = mix(gr, 52 + lum * 122, green); b = mix(b, 20 + lum * 36, green);
     }
     const foam = Math.max(0, 1 - Math.abs(d - 3) / 6) * fbm(x / 7, y / 7) * 1.6 + Math.max(0, 1 - Math.abs(d - 20) / 4) * 0.3;
-    const f = sat(foam), o = (py * c.width + px) * 4;
+    const f = sat(foam), o = (py * bw + px) * 4;
     img.data[o] = mix(r, 240, f); img.data[o + 1] = mix(gr, 252, f); img.data[o + 2] = mix(b, 252, f); img.data[o + 3] = 255;
   }
-  g.putImageData(img, 0, 0);
+  bg.putImageData(img, 0, 0);
   g.scale(k, k);
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(baseCanvas, 0, 0, w, h);
   [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(([cx, cy], n) => {
     const at = (u: number, v: number): [number, number] => [cx ? w - u * reach : u * reach, cy ? h - v * reach : v * reach];
     drawRock(g, ...at(0.82, 0.3), reach * 0.13, n * 11);
@@ -132,19 +142,27 @@ export const paintSea = (w: number, h: number, dpr: number): HTMLCanvasElement =
   return c;
 };
 
-/** Kilau caustic yang bergeser pelan di atas air. */
+const causticPatterns = new WeakMap<CanvasRenderingContext2D, CanvasPattern>();
+
+/** Kilau caustic yang bergeser pelan di atas air (satu pass ter-cache agar ringan). */
 export const drawCaustics = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, time: number, alpha: number): void => {
-  const pattern = ctx.createPattern(causticTile(), 'repeat');
-  if (!pattern) return;
+  if (w <= 0 || h <= 0 || alpha <= 0) return;
+  let pattern = causticPatterns.get(ctx);
+  if (!pattern) {
+    const created = ctx.createPattern(causticTile(), 'repeat');
+    if (!created) return;
+    causticPatterns.set(ctx, created);
+    pattern = created;
+  }
+  const ox = ((time * 9) % 256) - 256;
+  const oy = ((time * 5) % 256) - 256;
   ctx.save();
   ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
   ctx.globalCompositeOperation = 'lighter';
-  pattern.setTransform(new DOMMatrix().scale(0.5));
+  ctx.globalAlpha = alpha;
   ctx.fillStyle = pattern;
-  for (const [dx, dy, a] of [[9, 5, 1], [-6, 8, 0.6]]) {
-    ctx.save(); ctx.globalAlpha = alpha * a; ctx.translate(time * dx, time * dy);
-    ctx.fillRect(x - time * dx, y - time * dy, w, h); ctx.restore();
-  }
+  ctx.translate(ox, oy);
+  ctx.fillRect(x - ox, y - oy, w + 256, h + 256);
   ctx.restore();
 };
 
@@ -152,7 +170,7 @@ const whirls: HTMLCanvasElement[] = [];
 const whirlSprite = (cursed: boolean): HTMLCanvasElement => {
   const n = cursed ? 1 : 0;
   if (whirls[n]) return whirls[n];
-  const S = 512, c = makeCanvas(S, S), g = c.getContext('2d')!, img = g.createImageData(S, S);
+  const S = 256, c = makeCanvas(S, S), g = c.getContext('2d')!, img = g.createImageData(S, S);
   for (let y = 0; y < S; y += 1) for (let x = 0; x < S; x += 1) {
     const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2), d = Math.hypot(dx, dy);
     const a = Math.atan2(dy, dx) + d * 6.5;
@@ -177,37 +195,100 @@ export const drawWhirlpool = (ctx: CanvasRenderingContext2D, cx: number, cy: num
   ctx.restore();
 };
 
-/** Tiang kayu, tali, dan pelampung mengelilingi arena. */
-export const drawFence = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, cells: number, time: number): void => {
+const FENCE_COLORS = ['#e2432f', '#f2c12e', '#3fae45', '#2f74d0'] as const;
+let fenceStaticCanvas: HTMLCanvasElement | null = null;
+let fenceStaticKey = '';
+let fencePad = 0;
+let buoySprites: HTMLCanvasElement[] = [];
+let buoySpriteKey = '';
+
+const getBuoySprites = (pr: number, dpr: number): HTMLCanvasElement[] => {
+  const key = `${pr.toFixed(2)}@${dpr.toFixed(2)}`;
+  if (buoySprites.length === 4 && buoySpriteKey === key) return buoySprites;
+  const radius = pr * 0.85;
+  const logical = Math.ceil(radius * 2 + 4);
+  const px = Math.max(2, Math.ceil(logical * dpr));
+  buoySprites = FENCE_COLORS.map((color) => {
+    const c = makeCanvas(px, px);
+    const g = c.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cx = logical / 2;
+    const cy = logical / 2;
+    const ball = g.createRadialGradient(cx - pr * 0.3, cy - pr * 0.3, 0, cx, cy, pr);
+    ball.addColorStop(0, '#fff3d8');
+    ball.addColorStop(0.35, color);
+    ball.addColorStop(1, '#3a1d14');
+    g.fillStyle = ball;
+    g.beginPath();
+    g.arc(cx, cy, pr * 0.8, 0, TAU);
+    g.fill();
+    return c;
+  });
+  buoySpriteKey = key;
+  return buoySprites;
+};
+
+/** Tiang kayu, tali, dan pelampung mengelilingi arena (bagian statis di-cache HD). */
+export const drawFence = (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, cells: number, time: number, dpr = 1): void => {
   const t = size / cells, off = Math.max(5, t * 0.09), pr = Math.max(4, t * 0.09);
   const x0 = x - off, y0 = y - off, len = size + off * 2, step = len / cells;
-  const sides = [(d: number, s: number) => [x0 + d, y0 - s], (d: number, s: number) => [x0 + len + s, y0 + d],
-    (d: number, s: number) => [x0 + len - d, y0 + len + s], (d: number, s: number) => [x0 - s, y0 + len - d]];
-  const colors = ['#e2432f', '#f2c12e', '#3fae45', '#2f74d0'];
-  ctx.save();
-  ctx.lineCap = 'round';
+  const pad = Math.ceil(off + pr * 3 + 4);
+  const key = `${size.toFixed(2)}:${cells}:${dpr.toFixed(2)}`;
+  const logicalW = len + pad * 2;
+
+  if (!fenceStaticCanvas || fenceStaticKey !== key) {
+    const px = Math.max(4, Math.ceil(logicalW * dpr));
+    const c = makeCanvas(px, px);
+    const g = c.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.lineCap = 'round';
+    const sx0 = pad;
+    const sy0 = pad;
+    const sides = [
+      (d: number, s: number) => [sx0 + d, sy0 - s],
+      (d: number, s: number) => [sx0 + len + s, sy0 + d],
+      (d: number, s: number) => [sx0 + len - d, sy0 + len + s],
+      (d: number, s: number) => [sx0 - s, sy0 + len - d],
+    ];
+    sides.forEach((at) => {
+      for (let i = 0; i < cells; i += 1) {
+        const a = at(i * step, 0), m = at((i + 0.5) * step, -pr), b = at((i + 1) * step, 0);
+        for (const [color, width, dy] of [['rgba(0,35,55,0.35)', 0.6, pr * 0.8], ['#7a5a32', 0.55, 0], ['#d9b878', 0.3, -1]] as const) {
+          g.strokeStyle = color; g.lineWidth = pr * width;
+          g.beginPath(); g.moveTo(a[0], a[1] + dy); g.quadraticCurveTo(m[0], m[1] + dy, b[0], b[1] + dy); g.stroke();
+        }
+      }
+      for (let i = 0; i < cells; i += 1) {
+        const [pxPost, pyPost] = at(i * step, 0);
+        const wood = g.createLinearGradient(pxPost - pr, 0, pxPost + pr, 0);
+        wood.addColorStop(0, '#c08a50'); wood.addColorStop(0.5, '#8a5a2e'); wood.addColorStop(1, '#43290f');
+        g.fillStyle = 'rgba(0,35,55,0.35)'; g.beginPath(); g.ellipse(pxPost + pr * 0.6, pyPost + pr, pr, pr * 0.6, 0, 0, TAU); g.fill();
+        g.fillStyle = wood; g.fillRect(pxPost - pr * 0.75, pyPost - pr, pr * 1.5, pr * 2);
+        g.fillStyle = '#d9ab70'; g.beginPath(); g.ellipse(pxPost, pyPost - pr, pr * 0.75, pr * 0.4, 0, 0, TAU); g.fill();
+      }
+    });
+    fenceStaticCanvas = c;
+    fenceStaticKey = key;
+    fencePad = pad;
+  }
+
+  ctx.drawImage(fenceStaticCanvas, x0 - fencePad, y0 - fencePad, logicalW, logicalW);
+
+  const buoys = getBuoySprites(pr, dpr);
+  const buoyLogical = buoys[0].width / dpr;
+  const half = buoyLogical / 2;
+  const sides = [
+    (d: number, s: number) => [x0 + d, y0 - s],
+    (d: number, s: number) => [x0 + len + s, y0 + d],
+    (d: number, s: number) => [x0 + len - d, y0 + len + s],
+    (d: number, s: number) => [x0 - s, y0 + len - d],
+  ];
   sides.forEach((at, side) => {
-    for (let i = 0; i < cells; i += 1) {
-      const a = at(i * step, 0), m = at((i + 0.5) * step, -pr), b = at((i + 1) * step, 0);
-      for (const [color, width, dy] of [['rgba(0,35,55,0.35)', 0.6, pr * 0.8], ['#7a5a32', 0.55, 0], ['#d9b878', 0.3, -1]] as const) {
-        ctx.strokeStyle = color; ctx.lineWidth = pr * width;
-        ctx.beginPath(); ctx.moveTo(a[0], a[1] + dy); ctx.quadraticCurveTo(m[0], m[1] + dy, b[0], b[1] + dy); ctx.stroke();
-      }
-      if (i % 2 === 0) {
-        const [bx, by] = at((i + 0.5) * step, pr * 1.5), yy = by + Math.sin(time * 2 + side + i) * pr * 0.15;
-        const ball = ctx.createRadialGradient(bx - pr * 0.3, yy - pr * 0.3, 0, bx, yy, pr);
-        ball.addColorStop(0, '#fff3d8'); ball.addColorStop(0.35, colors[(side + i / 2) % 4]); ball.addColorStop(1, '#3a1d14');
-        ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(bx, yy, pr * 0.8, 0, TAU); ctx.fill();
-      }
-    }
-    for (let i = 0; i < cells; i += 1) {
-      const [px, py] = at(i * step, 0);
-      const wood = ctx.createLinearGradient(px - pr, 0, px + pr, 0);
-      wood.addColorStop(0, '#c08a50'); wood.addColorStop(0.5, '#8a5a2e'); wood.addColorStop(1, '#43290f');
-      ctx.fillStyle = 'rgba(0,35,55,0.35)'; ctx.beginPath(); ctx.ellipse(px + pr * 0.6, py + pr, pr, pr * 0.6, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = wood; ctx.fillRect(px - pr * 0.75, py - pr, pr * 1.5, pr * 2);
-      ctx.fillStyle = '#d9ab70'; ctx.beginPath(); ctx.ellipse(px, py - pr, pr * 0.75, pr * 0.4, 0, 0, TAU); ctx.fill();
+    for (let i = 0; i < cells; i += 2) {
+      const [bx, by] = at((i + 0.5) * step, pr * 1.5);
+      const yy = by + Math.sin(time * 2 + side + i) * pr * 0.15;
+      const sprite = buoys[(side + i / 2) % 4];
+      ctx.drawImage(sprite, bx - half, yy - half, buoyLogical, buoyLogical);
     }
   });
-  ctx.restore();
 };

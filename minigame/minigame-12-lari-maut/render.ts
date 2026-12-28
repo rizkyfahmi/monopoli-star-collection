@@ -153,22 +153,28 @@ export class RunRenderer {
   draw(ctx: CanvasRenderingContext2D, state: GameState, options: FrameOptions): void {
     const { width, height, insets, reducedMotion } = options;
     const time = reducedMotion ? 0 : options.time;
-    const { scale, viewW, offsetX, offsetY } = viewMetrics(width, height, insets);
+    const { scale, offsetX, offsetY } = viewMetrics(width, height, insets);
     const shake = reducedMotion ? 0 : state.shake;
     const q = Math.min(3, Math.max(2, Math.ceil(scale * (ctx.getTransform().a || 1))));
     if (!this.sea || this.sea.q !== q) this.sea = { q, canvas: buildSea(q) };
 
-    ctx.fillStyle = '#0b3550';
+    const seaBg = ctx.createLinearGradient(0, 0, 0, height);
+    seaBg.addColorStop(0, '#2b9c9c');
+    seaBg.addColorStop(0.24, '#17647f');
+    seaBg.addColorStop(0.5, '#105373');
+    seaBg.addColorStop(0.76, '#17647f');
+    seaBg.addColorStop(1, '#2b9c9c');
+    ctx.fillStyle = seaBg;
     ctx.fillRect(0, 0, width, height);
     ctx.save();
     ctx.translate(offsetX + (Math.random() - 0.5) * shake, offsetY + (Math.random() - 0.5) * shake);
     ctx.scale(scale, scale);
     ctx.beginPath();
-    ctx.rect(0, 0, viewW, WORLD_H);
+    ctx.rect(-offsetX / scale, 0, width / scale, WORLD_H);
     ctx.clip();
     const cam = state.cameraX;
     ctx.translate(-cam, 0);
-    const left = cam - 120, right = cam + viewW + 120;
+    const left = cam - offsetX / scale - 120, right = cam + (width - offsetX) / scale + 120;
     for (let x = Math.floor(left / TILE_W) * TILE_W; x < right; x += TILE_W) ctx.drawImage(this.sea.canvas, x, 0, TILE_W + 0.6, WORLD_H);
     this.drawWaves(ctx, left, right, time);
     this.drawFence(ctx, left, right, time);

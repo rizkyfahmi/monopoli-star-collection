@@ -15,15 +15,17 @@ interface RadialPadProps {
   cooldownRatio: number; // 0 = siap, 1 = baru mulai cooldown
   cooldownSecondsLeft: number;
   reserve: number;
+  onCycleUnit: () => void;
   onAimChange: (unitType: UnitType | null, dirX: number, dirY: number) => void;
   onDispatch: (unitType: UnitType, dirX: number, dirY: number) => void;
 }
 
+const TAP_DRAG_THRESHOLD_PX = 10;
+
 /**
  * Analog sentuh multi-touch untuk Pirate Lane Battle:
- * - Jenis karakter (Infanteri / Kavaleri / Pemanah) dipilih lewat 3 tombol ikon pada kartu HUD.
- * - Analog bulat ini murni untuk membidik arah zona tujuan: tekan & geser ke arah jalur target,
- *   lalu lepaskan untuk mengirim pasukan yang sedang dipilih.
+ * - Klik / ketuk analog untuk mengganti jenis pasukan (Infanteri -> Kavaleri -> Pemanah).
+ * - Tekan & geser ke arah jalur target, lalu lepaskan untuk mengirim pasukan yang sedang dipilih.
  */
 export function RadialPad({
   meta,
@@ -33,11 +35,15 @@ export function RadialPad({
   cooldownRatio,
   cooldownSecondsLeft,
   reserve,
+  onCycleUnit,
   onAimChange,
   onDispatch,
 }: RadialPadProps) {
   const padRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
+  const startClientRef = useRef({ x: 0, y: 0 });
+  const maxDragRef = useRef(0);
+  const canAimRef = useRef(false);
   const dirRef = useRef({ x: 0, y: 0 });
   const selectedTypeRef = useRef(selectedType);
   selectedTypeRef.current = selectedType;
@@ -47,6 +53,8 @@ export function RadialPad({
 
   const resetPad = useCallback(() => {
     pointerIdRef.current = null;
+    maxDragRef.current = 0;
+    canAimRef.current = false;
     setActive(false);
     setKnob({ x: 0, y: 0 });
     dirRef.current = { x: 0, y: 0 };
@@ -89,27 +97,46 @@ export function RadialPad({
   );
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled || cooldownRatio > 0) return;
+    if (disabled) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerIdRef.current = e.pointerId;
+    startClientRef.current = { x: e.clientX, y: e.clientY };
+    maxDragRef.current = 0;
+    canAimRef.current = cooldownRatio <= 0;
     setActive(true);
-    evaluatePointer(e.clientX, e.clientY);
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (pointerIdRef.current !== e.pointerId) return;
     e.preventDefault();
-    evaluatePointer(e.clientX, e.clientY);
+    const dragDist = Math.hypot(
+      e.clientX - startClientRef.current.x,
+      e.clientY - startClientRef.current.y,
+    );
+    if (dragDist > maxDragRef.current) {
+      maxDragRef.current = dragDist;
+    }
+    if (canAimRef.current && maxDragRef.current > TAP_DRAG_THRESHOLD_PX) {
+      evaluatePointer(e.clientX, e.clientY);
+    }
   };
 
   const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (pointerIdRef.current !== e.pointerId) return;
     e.preventDefault();
+    const wasTap = maxDragRef.current <= TAP_DRAG_THRESHOLD_PX;
+    const canDispatch = canAimRef.current && cooldownRatio <= 0;
     const { x, y } = dirRef.current;
     const chosen = selectedTypeRef.current;
     resetPad();
-    onDispatch(chosen, x, y);
+    if (wasTap) {
+      onCycleUnit();
+      return;
+    }
+    if (canDispatch) {
+      onDispatch(chosen, x, y);
+    }
   };
 
   const sweepDeg = Math.round(cooldownRatio * 360);
@@ -121,8 +148,8 @@ export function RadialPad({
       ref={padRef}
       role="button"
       tabIndex={disabled ? -1 : 0}
-      aria-label={`Analog ${meta.label} (${UNIT_LABELS[selectedType]}), cadangan ${reserve}`}
-      aria-disabled={disabled || cooldownRatio > 0}
+      aria-label={`Analog ${meta.label} (${UNIT_LABELS[selectedType]}), cadangan ${reserve}. Klik untuk ganti pasukan, geser untuk kirim.`}
+      aria-disabled={disabled}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}

@@ -32,23 +32,9 @@ export class PulauLabirinRenderer {
   ): void {
     ctx.save();
 
-    // Latar laut serasi dengan tepian pulau-labirin-map.jpg
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, viewportH);
-    bgGrad.addColorStop(0, '#3C81A0');
-    bgGrad.addColorStop(1, '#2D6B89');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, viewportW, viewportH);
-
-    // Skala responsif memenuhi layar penuh secara proporsional
-    const scaleX = viewportW / config.mapWidth;
-    const scaleY = viewportH / config.mapHeight;
-    const uniformScale = Math.min(scaleX, scaleY);
-    const finalScaleX = Math.min(scaleX, uniformScale * 1.16);
-    const finalScaleY = Math.min(scaleY, uniformScale * 1.16);
-    const drawW = config.mapWidth * finalScaleX;
-    const drawH = config.mapHeight * finalScaleY;
-    const offsetX = (viewportW - drawW) * 0.5;
-    const offsetY = (viewportH - drawH) * 0.5;
+    // Perlebar / sesuaikan desain peta tepat memenuhi 100% layar di semua perangkat tanpa latar tambahan
+    const finalScaleX = viewportW / config.mapWidth;
+    const finalScaleY = viewportH / config.mapHeight;
 
     let shakeX = 0;
     let shakeY = 0;
@@ -58,14 +44,16 @@ export class PulauLabirinRenderer {
       shakeY = Math.round((Math.random() - 0.5) * 2 * amp);
     }
 
-    ctx.translate(offsetX + shakeX, offsetY + shakeY);
+    const mapReady = Boolean(mapImg && mapImg.complete && mapImg.naturalWidth > 0);
+
+    ctx.translate(shakeX, shakeY);
     ctx.scale(finalScaleX, finalScaleY);
 
-    // 1. Background peta utama HD (pulau-labirin-map.jpg utuh)
-    if (mapImg && mapImg.complete && mapImg.naturalWidth > 0) {
+    // 1. Background peta utama HD (pulau-labirin-map.jpg utuh memenuhi layar)
+    if (mapReady && mapImg) {
       ctx.drawImage(mapImg, 0, 0, config.mapWidth, config.mapHeight);
     } else {
-      ctx.fillStyle = '#E0C99F';
+      ctx.fillStyle = '#317694';
       ctx.fillRect(0, 0, config.mapWidth, config.mapHeight);
     }
 

@@ -484,7 +484,7 @@ export class MemoryArenaRenderer {
     disc(-0.21, 0.07, 0.07, 0.05, p.deepColor);
     disc(0.01, -0.03, 0.06, 0.08, p.color);
     ctx.restore();
-    const tag = this.sprite(`tag-${p.id}`, 0.9, 0.5, (g) => this.text(g, p.shortName, 0, 0, 0.36, p.outline));
+    const tag = this.sprite(`tag-${p.id}-${p.outline}`, 0.9, 0.5, (g) => this.text(g, p.shortName, 0, 0, 0.36, p.outline));
     const lift = 0.54 + Math.sin(time * 3) * 0.01;
     this.blit(ctx, tag, x + Math.sin(this.angle) * lift, y + Math.cos(this.angle) * lift, 1, -this.angle);
   }

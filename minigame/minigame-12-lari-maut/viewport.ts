@@ -61,7 +61,7 @@ export const controlPosition = (
   { safe, cornerX, cornerY }: ViewportLayout,
   playerCount: number,
 ): CSSProperties => {
-  const seat = seatFor(playerId);
+  const seat = seatFor(playerId, playerCount);
   const left = seat ? seat.endsWith('left') : playerId === 'player-1' || playerId === 'player-3';
   const top = seat ? seat.startsWith('top') : playerId === 'player-1' || (playerId === 'player-2' && playerCount > 2);
   return {

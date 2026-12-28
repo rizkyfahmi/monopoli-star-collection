@@ -7,11 +7,11 @@ interface SumoPalette {
   hair: string;
 }
 
-const PALETTES: Record<PlayerId, SumoPalette> = {
-  p1: { main: '#22C55E', light: '#86EFAC', dark: '#15803D', hair: '#1F1815' },
-  p2: { main: '#FACC15', light: '#FEF08A', dark: '#B45309', hair: '#3B2314' },
-  p3: { main: '#3B82F6', light: '#93C5FD', dark: '#1D4ED8', hair: '#1E293B' },
-  p4: { main: '#EF4444', light: '#FCA5A5', dark: '#B91C1C', hair: '#2B1814' },
+const HAIR_COLORS: Record<PlayerId, string> = {
+  p1: '#1F1815',
+  p2: '#3B2314',
+  p3: '#1E293B',
+  p4: '#2B1814',
 };
 
 const SKIN = '#F2B88B';
@@ -29,7 +29,12 @@ export function drawPirateSumo(
 ): void {
   if (!f.alive && f.fallProgress >= 1) return;
 
-  const pal = PALETTES[f.id];
+  const pal: SumoPalette = {
+    main: f.color,
+    light: f.outline,
+    dark: f.deepColor,
+    hair: HAIR_COLORS[f.id],
+  };
   const speed = Math.hypot(f.vx, f.vy);
   const moveRatio = Math.min(1, speed / 420);
   const phase = f.id.charCodeAt(1) * 1.7;

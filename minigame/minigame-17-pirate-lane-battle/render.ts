@@ -44,25 +44,10 @@ export class PirateLaneRenderer {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
-    // Latar laut di luar bingkai peta
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, viewportH);
-    bgGrad.addColorStop(0, '#0C4A6E');
-    bgGrad.addColorStop(1, '#075985');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, viewportW, viewportH);
+    // Perlebar / sesuaikan desain map tepat memenuhi 100% layar di semua perangkat tanpa background tepi
+    const finalScaleX = viewportW / config.worldWidth;
+    const finalScaleY = viewportH / config.worldHeight;
 
-    // Full-view fit responsif
-    const scaleX = viewportW / config.worldWidth;
-    const scaleY = viewportH / config.worldHeight;
-    const uniform = Math.min(scaleX, scaleY);
-    const finalScaleX = Math.min(scaleX, uniform * 1.12);
-    const finalScaleY = Math.min(scaleY, uniform * 1.12);
-    const drawW = config.worldWidth * finalScaleX;
-    const drawH = config.worldHeight * finalScaleY;
-    const offsetX = (viewportW - drawW) * 0.5;
-    const offsetY = (viewportH - drawH) * 0.5;
-
-    ctx.translate(offsetX, offsetY);
     ctx.scale(finalScaleX, finalScaleY);
 
     // 1. Background gambar peta HD (pirate-lane-map.jpg)

@@ -1,3 +1,5 @@
+import { defaultSeats, seatFor, type Seat } from '../../src/utils/playerSetup'
+
 export const W = 1800, H = 1200, STEP = 1 / 60, MAX_HP = 5, MATCH_SECONDS = 150
 /** Gugur dalam selang ini dianggap bersamaan (rematch). */
 const TIE_WINDOW = 0.15, END_DELAY = 1.6
@@ -62,19 +64,60 @@ export interface Ball { x: number; y: number; vx: number; vy: number; life: numb
 export interface State {
   fighters: Fighter[]; balls: Ball[]; time: number; countdown: number; elapsed: number; ending: number
   winners: number[] | null; rematch: number[] | null; hits: number; rocks: Rock[]
+  /** Indeks kapal (0..3 di SHIPS) tempat masing-masing pemain berlabuh. */
+  shipOrder: number[]
+}
+
+const CORNER_COORD: Record<Seat, { x: number; y: number }> = {
+  'top-left': { x: 0, y: 0 },
+  'top-right': { x: W, y: 0 },
+  'bottom-left': { x: 0, y: H },
+  'bottom-right': { x: W, y: H },
+}
+
+/** Memasangkan tiap pemain ke kapal terdekat dengan sudut analog pilihannya (tanpa tabrakan slot). */
+const assignShipsToSeats = (n: number): number[] => {
+  const defaults = defaultSeats(n)
+  const seats = Array.from({ length: n }, (_, i) => seatFor(`player-${i + 1}`, n) ?? defaults[i])
+  const used = [false, false, false, false]
+  const current = new Array<number>(n).fill(0)
+  let bestOrder = Array.from({ length: n }, (_, i) => i)
+  let bestCost = Number.POSITIVE_INFINITY
+
+  const search = (idx: number, cost: number) => {
+    if (cost >= bestCost) return
+    if (idx === n) {
+      bestCost = cost
+      bestOrder = [...current]
+      return
+    }
+    const corner = CORNER_COORD[seats[idx]]
+    for (let s = 0; s < SHIPS.length; s++) {
+      if (used[s]) continue
+      used[s] = true
+      current[idx] = s
+      search(idx + 1, cost + Math.hypot(SHIPS[s].x - corner.x, SHIPS[s].y - corner.y))
+      used[s] = false
+    }
+  }
+  search(0, 0)
+  return bestOrder
 }
 
 /** `only` diisi saat rematch: hanya pemain yang seri yang ikut lagi. */
-export const createState = (n: number, only: number[] | null = null): State => ({
-  fighters: Array.from({ length: n }, (_, i) => {
-    const { x, y } = SHIPS[i]
-    const playing = !only || only.includes(i)
-    return { x, y, dx: Math.sign(ISLAND.x - x), dy: Math.sign(ISLAND.y - y), kx: 0, ky: 0, walk: 0,
-      hp: playing ? MAX_HP : 0, outAt: playing ? null : -100, reload: 0, safe: 2, flash: 0, pushing: false }
-  }),
-  balls: [], rocks: makeRocks(), time: MATCH_SECONDS, countdown: 3, elapsed: 0, ending: 0,
-  winners: null, rematch: only, hits: 0,
-})
+export const createState = (n: number, only: number[] | null = null): State => {
+  const shipOrder = assignShipsToSeats(n)
+  return {
+    fighters: Array.from({ length: n }, (_, i) => {
+      const { x, y } = SHIPS[shipOrder[i]]
+      const playing = !only || only.includes(i)
+      return { x, y, dx: Math.sign(ISLAND.x - x), dy: Math.sign(ISLAND.y - y), kx: 0, ky: 0, walk: 0,
+        hp: playing ? MAX_HP : 0, outAt: playing ? null : -100, reload: 0, safe: 2, flash: 0, pushing: false }
+    }),
+    balls: [], rocks: makeRocks(), time: MATCH_SECONDS, countdown: 3, elapsed: 0, ending: 0,
+    winners: null, rematch: only, hits: 0, shipOrder,
+  }
+}
 
 /** Menentukan pemenang setelah ronde selesai; bila seri, langsung mulai rematch. */
 function finish(s: State) {

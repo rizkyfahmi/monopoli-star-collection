@@ -1,4 +1,5 @@
 import { fx } from '../renderQuality';
+import { defaultSeats, seatFor, type Seat } from '../../src/utils/playerSetup';
 import {
   CONFIG,
   PLAYER_BLUEPRINTS,
@@ -81,6 +82,16 @@ export class LaneSwitchEngine {
       ? PLAYER_BLUEPRINTS.filter((bp) => rematch.includes(bp.id))
       : PLAYER_BLUEPRINTS.slice(0, this.playerCount);
     const n = roster.length;
+    const defaults = defaultSeats(this.playerCount);
+    const laneRank = (idx: number): number => {
+      const seat: Seat = seatFor(roster[idx].id, this.playerCount) ?? defaults[idx];
+      return (seat.startsWith('bottom') ? 2 : 0) + (seat.endsWith('right') ? 1 : 0);
+    };
+    const laneIndices = roster.map((_, idx) => idx).sort((a, b) => laneRank(a) - laneRank(b) || a - b);
+    const laneOf = new Array<number>(n);
+    laneIndices.forEach((playerIdx, lane) => {
+      laneOf[playerIdx] = lane;
+    });
     const players: Player[] = roster.map((bp, index) => ({
       id: bp.id,
       name: bp.name,
@@ -89,8 +100,8 @@ export class LaneSwitchEngine {
       deepColor: bp.deepColor,
       shortName: bp.shortName,
       x: CONFIG.START_REL,
-      // Sebar rata dari atas ke bawah jalan.
-      y: ((index + 0.5) * (ROAD_BOTTOM - ROAD_TOP)) / n,
+      // Sebar rata dari atas ke bawah jalan mengikuti posisi tempat duduk pemain (atas/bawah).
+      y: ((laneOf[index] + 0.5) * (ROAD_BOTTOM - ROAD_TOP)) / n,
       vx: 0,
       vy: 0,
       kx: 0,

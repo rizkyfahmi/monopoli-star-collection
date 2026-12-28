@@ -172,7 +172,7 @@ export const miniGames: MiniGame[] = [
   },
   {
     slug: 'gangsing-arena',
-    title: 'Gangsing Arena',
+    title: 'Gasing Arena',
     description: 'Adu benturan gangsing berputar di pulau pasir tropis! Dorong lawan ke air laut hingga kekuatan putarannya habis dan jadilah gangsing terakhir yang bertahan!',
     howToPlay: [
       'Geser analog di pojok layarmu untuk mengarahkan gangsing di atas pulau pasir tropis.',

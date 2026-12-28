@@ -1,4 +1,5 @@
 import { LayerCache } from '../layerCache';
+import { fx } from '../renderQuality';
 import { drawCaustics, drawFence, drawWhirlpool, paintSea } from './sea';
 import type { BoardGeometry, GameState, Player, Tile } from './types';
 
@@ -64,10 +65,6 @@ const drawSkull = (
 ): void => {
   ctx.save();
   ctx.translate(cx, cy);
-  if (glowing) {
-    ctx.shadowColor = 'rgba(255,138,61,0.7)';
-    ctx.shadowBlur = size * 0.6;
-  }
   for (let i = 0; i < 6; i += 1) {
     ctx.fillStyle = i % 2 ? 'rgba(52,84,88,0.9)' : 'rgba(98,128,124,0.9)';
     ctx.beginPath();
@@ -126,18 +123,26 @@ export class TrapArenaRenderer {
   private boardContext: CanvasRenderingContext2D | null = null;
   private boardKey = '';
   private boardSignature = '';
+  private tileGlassCanvas: HTMLCanvasElement | null = null;
+  private tileGlassKey = '';
+  private skullNormalCanvas: HTMLCanvasElement | null = null;
+  private skullGlowCanvas: HTMLCanvasElement | null = null;
+  private skullKey = '';
+  private skullPad = 0;
 
   draw(ctx: CanvasRenderingContext2D, state: GameState, frame: RendererFrame): void {
     const { width, height, time, reducedMotion } = frame;
     const geometry = this.computeGeometry(frame, state.gridSize);
 
-    const seaKey = `${width}x${height}@${frame.dpr}`;
+    const seaKey = `${width}x${height}@${frame.dpr.toFixed(2)}`;
     if (!this.sea || this.seaKey !== seaKey) {
       this.sea = paintSea(width, height, frame.dpr);
       this.seaKey = seaKey;
     }
     ctx.drawImage(this.sea, 0, 0, width, height);
-    drawCaustics(ctx, 0, 0, width, height, reducedMotion ? 0 : time, 0.07);
+    if (fx.level > 0) {
+      drawCaustics(ctx, 0, 0, width, height, reducedMotion ? 0 : time, 0.085);
+    }
 
     const shakeAmount = reducedMotion ? 0 : state.shake;
     const shakeX = Math.sin(time * 71.3) * shakeAmount;
@@ -146,9 +151,9 @@ export class TrapArenaRenderer {
     ctx.save();
     ctx.translate(shakeX, shakeY);
     this.drawBoardCached(ctx, state, geometry, frame);
-    drawCaustics(ctx, geometry.boardX, geometry.boardY, geometry.boardSize, geometry.boardSize, reducedMotion ? 0 : -time, 0.13);
-    drawFence(ctx, geometry.boardX, geometry.boardY, geometry.boardSize, state.gridSize, reducedMotion ? 0 : time);
-    this.drawDynamicTiles(ctx, state, geometry, time);
+    drawCaustics(ctx, geometry.boardX, geometry.boardY, geometry.boardSize, geometry.boardSize, reducedMotion ? 0 : -time, 0.14);
+    drawFence(ctx, geometry.boardX, geometry.boardY, geometry.boardSize, state.gridSize, reducedMotion ? 0 : time, frame.dpr);
+    this.drawDynamicTiles(ctx, state, geometry, time, frame.dpr);
     this.drawPlayers(ctx, state, geometry, time);
     this.drawParticles(ctx, state, geometry);
     ctx.restore();
@@ -216,7 +221,7 @@ export class TrapArenaRenderer {
         const x = geometry.boardX + tile.col * geometry.tileSize + gap;
         const y = geometry.boardY + tile.row * geometry.tileSize + gap;
         const size = geometry.tileSize - gap * 2;
-        this.drawTile(boardContext, tile, x, y, size, frame.time);
+        this.drawTile(boardContext, tile, x, y, size, frame.time, frame.dpr);
       }
       boardContext.restore();
       this.boardKey = key;
@@ -239,6 +244,7 @@ export class TrapArenaRenderer {
     state: GameState,
     geometry: BoardGeometry,
     time: number,
+    dpr: number,
   ): void {
     const gap = Math.max(1.5, geometry.tileSize * 0.03);
     this.drawWhirlpools(ctx, state, geometry, time);
@@ -251,7 +257,7 @@ export class TrapArenaRenderer {
       if (tile.state === 'BROKEN') {
         continue;
       }
-      this.drawTile(ctx, tile, x, y, size, time);
+      this.drawTile(ctx, tile, x, y, size, time, dpr);
     }
   }
 
@@ -305,6 +311,70 @@ export class TrapArenaRenderer {
     ctx.restore();
   }
 
+  private getTileGlassSprite(size: number, dpr: number): HTMLCanvasElement | null {
+    const key = `${size.toFixed(2)}@${dpr.toFixed(2)}`;
+    if (this.tileGlassCanvas && this.tileGlassKey === key) return this.tileGlassCanvas;
+    const pad = 2;
+    const logical = size + pad * 2;
+    const px = Math.max(2, Math.ceil(logical * dpr));
+    const canvas = document.createElement('canvas');
+    canvas.width = px;
+    canvas.height = px;
+    const g = canvas.getContext('2d');
+    if (!g) return null;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const radius = Math.max(2, size * 0.07);
+    roundedRectPath(g, pad, pad, size, size, radius);
+    const glass = g.createLinearGradient(pad, pad, pad + size, pad + size);
+    glass.addColorStop(0, 'rgba(150,228,255,0.3)');
+    glass.addColorStop(0.5, 'rgba(150,228,255,0.12)');
+    glass.addColorStop(1, 'rgba(150,228,255,0.2)');
+    g.fillStyle = glass;
+    g.fill();
+    g.lineWidth = Math.max(1, size * 0.022);
+    g.strokeStyle = 'rgba(225,250,255,0.5)';
+    g.stroke();
+    this.tileGlassCanvas = canvas;
+    this.tileGlassKey = key;
+    return canvas;
+  }
+
+  private getSkullSprite(size: number, glowing: boolean, dpr: number): HTMLCanvasElement | null {
+    const key = `${size.toFixed(2)}@${dpr.toFixed(2)}`;
+    if (this.skullKey !== key || !this.skullNormalCanvas || !this.skullGlowCanvas) {
+      const pad = size * 0.85;
+      const logical = size + pad * 2;
+      const px = Math.max(4, Math.ceil(logical * dpr));
+      const bake = (isGlow: boolean): HTMLCanvasElement | null => {
+        const canvas = document.createElement('canvas');
+        canvas.width = px;
+        canvas.height = px;
+        const g = canvas.getContext('2d');
+        if (!g) return null;
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const cx = logical / 2;
+        const cy = logical / 2;
+        if (isGlow) {
+          const halo = g.createRadialGradient(cx, cy, size * 0.1, cx, cy, size * 0.72);
+          halo.addColorStop(0, 'rgba(255,148,68,0.68)');
+          halo.addColorStop(0.55, 'rgba(255,138,61,0.28)');
+          halo.addColorStop(1, 'rgba(255,138,61,0)');
+          g.fillStyle = halo;
+          g.beginPath();
+          g.arc(cx, cy, size * 0.72, 0, TAU);
+          g.fill();
+        }
+        drawSkull(g, cx, cy, size, isGlow);
+        return canvas;
+      };
+      this.skullNormalCanvas = bake(false);
+      this.skullGlowCanvas = bake(true);
+      this.skullKey = key;
+      this.skullPad = pad;
+    }
+    return glowing ? this.skullGlowCanvas : this.skullNormalCanvas;
+  }
+
   private drawTile(
     ctx: CanvasRenderingContext2D,
     tile: Tile,
@@ -312,9 +382,8 @@ export class TrapArenaRenderer {
     y: number,
     size: number,
     time: number,
+    dpr: number,
   ): void {
-    const radius = Math.max(2, size * 0.07);
-
     if (tile.state === 'EXPLODING') {
       drawWhirlpool(ctx, x + size / 2, y + size / 2, size * 0.58, time * 6 + tile.visualSeed, true);
       return;
@@ -327,25 +396,34 @@ export class TrapArenaRenderer {
     const appear = tile.appearProgress < 1 ? easeOutBack(tile.appearProgress) : 1;
 
     ctx.save();
-    const centerX = x + size / 2;
-    const centerY = y + size / 2;
-    ctx.translate(centerX, centerY);
-    ctx.scale(appear, appear);
-    ctx.translate(-centerX, -centerY);
+    if (appear !== 1) {
+      const centerX = x + size / 2;
+      const centerY = y + size / 2;
+      ctx.translate(centerX, centerY);
+      ctx.scale(appear, appear);
+      ctx.translate(-centerX, -centerY);
+    }
 
-    roundedRectPath(ctx, x, y, size, size, radius);
-    const glass = ctx.createLinearGradient(x, y, x + size, y + size);
-    glass.addColorStop(0, 'rgba(150,228,255,0.3)');
-    glass.addColorStop(0.5, 'rgba(150,228,255,0.12)');
-    glass.addColorStop(1, 'rgba(150,228,255,0.2)');
-    ctx.fillStyle = glass;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.lineWidth = Math.max(1, size * 0.022);
-    ctx.strokeStyle = 'rgba(225,250,255,0.5)';
-    ctx.stroke();
+    const glassSprite = this.getTileGlassSprite(size, dpr);
+    if (glassSprite) {
+      const logical = size + 4;
+      ctx.drawImage(glassSprite, x - 2, y - 2, logical, logical);
+    }
 
-    if (tile.cursed) drawSkull(ctx, x + size / 2, y + size / 2, size * 0.56, warning);
+    if (tile.cursed) {
+      const skullSize = size * 0.56;
+      const skullSprite = this.getSkullSprite(skullSize, warning, dpr);
+      if (skullSprite) {
+        const logical = skullSize + this.skullPad * 2;
+        ctx.drawImage(
+          skullSprite,
+          x + size / 2 - logical / 2,
+          y + size / 2 - logical / 2,
+          logical,
+          logical,
+        );
+      }
+    }
 
     if (warning) {
       // Empat tahap: kecil, agak besar, besar, lalu pusaran penuh.
@@ -490,11 +568,12 @@ export class TrapArenaRenderer {
     // Dinding lambung: tumpukan bentuk dari bawah ke atas memberi ketebalan.
     ctx.strokeStyle = outline;
     ctx.lineWidth = line;
-    for (let i = 6; i >= 1; i -= 1) {
-      const depth = (i / 6) * r * 0.48;
-      hull(1 - i * 0.012, 1 - i * 0.02, downX * depth, downY * depth);
-      paint(player.color, i === 6);
-      paint(`rgba(0,0,0,${0.14 + i * 0.045})`, false);
+    for (let i = 3; i >= 1; i -= 1) {
+      const ratio = i / 3;
+      const depth = ratio * r * 0.48;
+      hull(1 - ratio * 0.072, 1 - ratio * 0.12, downX * depth, downY * depth);
+      paint(player.color, i === 3);
+      paint(`rgba(0,0,0,${0.18 + ratio * 0.24})`, false);
     }
     hull(1, 1);
     paint(player.color);
@@ -563,8 +642,6 @@ export class TrapArenaRenderer {
     ctx.translate(x, y);
     ctx.rotate(player.facing + t * t * 7);
     ctx.scale(scale, scale);
-    const darkness = clamp(t * 0.85, 0, 0.8);
-    ctx.filter = `brightness(${1 - darkness})`;
     this.drawBoat(ctx, player, tileSize * BOAT_UNIT, 0, player.deathAge);
     ctx.restore();
   }

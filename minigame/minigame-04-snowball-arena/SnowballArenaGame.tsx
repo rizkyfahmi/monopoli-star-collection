@@ -4,7 +4,7 @@ import { Pause } from 'lucide-react'
 import type { MiniGameProps } from '../../src/types'
 import { getStageSize, useViewportValue } from '../../src/utils/orientation'
 import { stickCornerOffset, stickSizeFor } from '../../src/utils/joystickLayout'
-import { seatFor, slotColorsFor } from '../../src/utils/playerSetup'
+import { defaultSeats, seatFor, slotColorsFor } from '../../src/utils/playerSetup'
 import type { Seat } from '../../src/utils/playerSetup'
 import { PLAYER_SLOTS, useKeyboardControls } from '../keyboardControls'
 import { WinPopup, resolvePlayerColorLabel } from '../WinPopup'
@@ -106,7 +106,7 @@ export default function SnowballArenaGame({ players }: MiniGameProps) {
         </button>
       </div>
       {s.fighters.map((f, i) => {
-        const seat = seatFor(`player-${i + 1}`, players) ?? DEFAULT_SEATS[i]
+        const seat = seatFor(`player-${i + 1}`, players) ?? defaultSeats(players)[i] ?? DEFAULT_SEATS[i]
         return (
         <div
           key={i}

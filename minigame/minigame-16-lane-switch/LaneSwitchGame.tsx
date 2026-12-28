@@ -152,7 +152,7 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
   // ------------------------------------------------------------- input
 
   const input = usePlayerInput({
-    enabled: controlsActive(ui.phase) && !layout.portrait,
+    enabled: controlsActive(ui.phase),
     playerCount,
     onMove: (slot, vector) => {
       movesRef.current[slot as PlayerId] = vector;
@@ -282,7 +282,7 @@ export default function LaneSwitchGame({ players: playerCount }: MiniGameProps) 
         canvas.height = Math.round(height * dpr);
       }
 
-      if (!activeLayout.portrait && engine.state.phase !== 'PAUSED') {
+      if (engine.state.phase !== 'PAUSED') {
         botRef.current?.(engine.state, movesRef.current, dt);
         playEvents(engine.update(dt, movesRef.current));
       }

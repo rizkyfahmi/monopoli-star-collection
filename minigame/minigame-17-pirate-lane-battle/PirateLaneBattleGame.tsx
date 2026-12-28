@@ -73,11 +73,17 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     };
   }, [activeCount]);
 
-  // Ukuran pad seragam mengikuti standar analog Armada Bajak Laut
+  // Ukuran pad responsif untuk semua HP, tablet/iPad, dan komputer agar kotak HUD tetap di atas analog
   useEffect(() => {
     const updateSize = () => {
       const { width, height } = getStageSize();
-      setPadSize(stickSizeFor(width, height));
+      const shortSide = Math.min(width, height);
+      if (shortSide < 540) {
+        // Di HP, dua pemain atas & bawah berbagi sisi pendek sehingga analog proporsional agar tidak bertabrakan
+        setPadSize(Math.round(Math.max(60, Math.min(104, shortSide * 0.215))));
+      } else {
+        setPadSize(Math.min(144, stickSizeFor(width, height)));
+      }
     };
     updateSize();
     window.addEventListener('resize', updateSize);
@@ -302,6 +308,21 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
     [],
   );
 
+  const handleCycleUnit = useCallback(
+    (playerId: PlayerId) => {
+      void audioRef.current?.unlock();
+      const engine = engineRef.current;
+      if (!engine) return;
+      const p = engine.state.players[playerId];
+      if (!p || !p.fortressAlive) return;
+      const currentIdx = UNIT_TYPES.indexOf(p.selectedType);
+      const nextIdx = (currentIdx + 1) % UNIT_TYPES.length;
+      p.selectedType = UNIT_TYPES[nextIdx];
+      syncUi();
+    },
+    [syncUi],
+  );
+
   const handleDispatch = useCallback(
     (playerId: PlayerId, unitType: UnitType, dirX: number, dirY: number) => {
       void audioRef.current?.unlock();
@@ -413,30 +434,21 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
                       </span>
                     </div>
 
-                    <div className="plb-unit-strip">
+                    <div className="plb-unit-strip" aria-label={`Jenis pasukan ${meta.label}`}>
                       {UNIT_TYPES.map((ut) => (
-                        <button
+                        <div
                           key={ut}
-                          type="button"
-                          disabled={!p.fortressAlive}
-                          onClick={() => {
-                            if (engineRef.current && p.fortressAlive) {
-                              engineRef.current.state.players[meta.id].selectedType = ut;
-                              syncUi();
-                            }
-                          }}
                           className={`plb-unit-chip ${
                             p.selectedType === ut ? 'plb-unit-chip--active' : ''
                           }`}
-                          aria-label={`${meta.label} pilih ${ut}`}
                         >
                           <img
                             src={getProceduralUnitIconUrl(meta.id, ut)}
-                            alt=""
+                            alt={ut}
                             className="plb-unit-img"
                             draggable={false}
                           />
-                        </button>
+                        </div>
                       ))}
                     </div>
 
@@ -454,6 +466,7 @@ export default function PirateLaneBattleGame({ players }: MiniGameProps) {
                     cooldownRatio={cdRatio}
                     cooldownSecondsLeft={p.cooldown}
                     reserve={Math.floor(p.reserve)}
+                    onCycleUnit={() => handleCycleUnit(meta.id)}
                     onAimChange={(ut, dx, dy) => handleAimChange(meta.id, ut, dx, dy)}
                     onDispatch={(ut, dx, dy) => handleDispatch(meta.id, ut, dx, dy)}
                   />

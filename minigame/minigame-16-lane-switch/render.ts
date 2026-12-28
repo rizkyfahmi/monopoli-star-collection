@@ -78,10 +78,8 @@ const ready = (image: HTMLImageElement | null): image is HTMLImageElement => !!i
 /** Skala gambar referensi: piksel gambar per unit dunia. */
 const REF = 82;
 
-/** Jarak vertikal yang disisihkan untuk HUD (tombol jeda, jarak, nyawa) di tengah atas. */
-const HUD_SPACE = 88;
-/** Lebar dunia yang terlihat (satuan dunia) pada layar landscape umum. */
-const VIEW_UNITS = 13.5;
+/** Jarak vertikal minimum-maksimum untuk HUD tengah atas sesuai tinggi layar. */
+const hudSpaceFor = (height: number): number => clamp(height * 0.145, 50, 84);
 /** Periode ubin bergulir (satuan dunia). Semua unsur berulang membagi periode ini. */
 const STEP = 1.4; // jarak tiang pagar / pohon
 const ROAD_PERIOD = STEP * 4; // 5.6: lampu jalan tiap 4 langkah, marka tiap 2 langkah
@@ -96,13 +94,14 @@ const hash = (n: number): number => {
 
 const computeMetrics = (width: number, height: number, insets: SafeInsets, dpr: number): Metrics => {
   const availW = Math.max(160, width - insets.left - insets.right);
-  const areaTop = insets.top + HUD_SPACE;
+  const areaTop = insets.top + hudSpaceFor(height);
   const areaBottom = height - insets.bottom - 8;
   const areaH = Math.max(120, areaBottom - areaTop);
-  const s = Math.max(24, Math.min(areaH / 4, availW / VIEW_UNITS));
+  const viewUnits = clamp((availW / Math.max(200, areaH)) * 6.8, 10.2, 12.8);
+  const s = Math.max(24, Math.min(areaH / WORLD_H, availW / viewUnits));
   const roadH = s * WORLD_H;
   const roadTop = areaTop + (areaH - roadH) / 2;
-  return { s, x0: insets.left + availW * 0.26, roadTop, roadBottom: roadTop + roadH, width, height, dpr };
+  return { s, x0: insets.left + availW * 0.25, roadTop, roadBottom: roadTop + roadH, width, height, dpr };
 };
 
 // ------------------------------------------------------------------ kanvas luar-layar
@@ -284,15 +283,36 @@ export class LaneSwitchRenderer {
     const ok = this.bgLayer.draw(ctx, width, height, key, (g) => this.paintStaticBackground(g, m));
     if (!ok) this.paintStaticBackground(ctx, m);
     if (this.roadTile) drawTiled(ctx, this.roadTile, m, cam, ROAD_PERIOD, roadTop);
-    // Gugusan pulau: satu skala seragam, bergeser mengikuti kamera.
-    const k = s / REF;
-    const strip = (image: HTMLImageElement | null, y: (h: number) => number): void => {
-      if (!ready(image)) return;
-      const h = image.naturalHeight * k;
-      drawTiled(ctx, { canvas: image as unknown as HTMLCanvasElement, w: image.naturalWidth * k, h }, m, cam, image.naturalWidth / REF, y(h));
-    };
-    strip(ART.islandsTop, (h) => roadTop - h + s * 0.2);
-    strip(ART.islandsBottom, () => roadBottom - s * 0.1);
+    // Gugusan pulau atas & bawah: diperlebar proporsional bila perlu agar menutup penuh sampai tepi layar atas/bawah
+    const baseScale = s / REF;
+    if (ready(ART.islandsTop)) {
+      const bottomEdgeY = roadTop + s * 0.2;
+      const topScale = Math.max(baseScale, bottomEdgeY / ART.islandsTop.naturalHeight);
+      const h = ART.islandsTop.naturalHeight * topScale;
+      const w = ART.islandsTop.naturalWidth * topScale;
+      drawTiled(
+        ctx,
+        { canvas: ART.islandsTop as unknown as HTMLCanvasElement, w, h },
+        m,
+        cam,
+        w / s,
+        bottomEdgeY - h,
+      );
+    }
+    if (ready(ART.islandsBottom)) {
+      const topEdgeY = roadBottom - s * 0.1;
+      const botScale = Math.max(baseScale, (height - topEdgeY) / ART.islandsBottom.naturalHeight);
+      const h = ART.islandsBottom.naturalHeight * botScale;
+      const w = ART.islandsBottom.naturalWidth * botScale;
+      drawTiled(
+        ctx,
+        { canvas: ART.islandsBottom as unknown as HTMLCanvasElement, w, h },
+        m,
+        cam,
+        w / s,
+        topEdgeY,
+      );
+    }
     // Burung camar.
     ctx.strokeStyle = '#f8fdff';
     ctx.lineWidth = Math.max(1.5, s * 0.035);
@@ -330,8 +350,8 @@ export class LaneSwitchRenderer {
     const { s, x0, roadTop } = m;
     const sx = x0 + (1.3 - cam) * s;
     if (sx < -s || sx > m.width) return;
-    const cell = s * 0.22;
-    for (let row = 0; row < 16; row += 1) {
+    const cell = (s * WORLD_H) / 18;
+    for (let row = 0; row < 18; row += 1) {
       for (let col = 0; col < 2; col += 1) {
         ctx.fillStyle = (row + col) % 2 === 0 ? 'rgba(255,255,255,0.88)' : 'rgba(10,10,20,0.88)';
         ctx.fillRect(sx + col * cell, roadTop + row * cell, cell, cell);

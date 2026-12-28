@@ -58,10 +58,11 @@ export function draw(c: Ctx, s: State, colors: PlayerColorInfo[]) {
   c.fillStyle = '#17537f'; c.fillRect(0, 0, width, height)
   c.setTransform(k, 0, 0, k, (width - W * k) / 2, (height - H * k) / 2)
   if (ready(arenaImg)) drawSea(c, width / k, height / k)
-  SHIPS.forEach((ship, i) => {
-    // Tiang bendera berada 172 satuan ke arah buritan.
+  SHIPS.forEach((ship, shipIdx) => {
+    // Tiang bendera berada 172 satuan ke arah buritan, memakai warna pemain yang berlabuh di kapal itu.
+    const ownerIdx = s.shipOrder.indexOf(shipIdx)
     const x = ship.x + Math.cos(ship.angle) * 172, y = ship.y + Math.sin(ship.angle) * 172
-    flag(c, x, y - 71, colors[i]?.color ?? '#f5efe3')
+    flag(c, x, y - 71, ownerIdx >= 0 ? colors[ownerIdx]?.color ?? '#f5efe3' : '#f5efe3')
   })
   for (const { x, y, r } of s.rocks) {
     const img = rockImgs[Math.floor(r * 7) % rockImgs.length]

@@ -341,11 +341,9 @@ export default function TrapArenaGame({ players: playerCount }: MiniGameProps) {
 
     const quality = createQualityGovernor();
     const resizeCanvas = () => {
-      // HD: minimal 2x, maksimal 3x, dibatasi sekitar 4K agar memori tetap aman.
-      const dpr = Math.min(3, Math.max(2, window.devicePixelRatio || 1),
-        Math.sqrt(8_300_000 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
+      const dpr = quality.dpr(width, height);
       const pixelWidth = Math.round(width * dpr);
       const pixelHeight = Math.round(height * dpr);
       if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {

@@ -1,4 +1,5 @@
 import { START_GO_SECONDS } from '../startSequence';
+import { defaultSeats, seatFor, type Seat } from '../../src/utils/playerSetup';
 import type {
   Cause, GameEvent, GameState, MatchResult, MoveMap, Obstacle, Particle, Player, PlayerId, UiState,
 } from './types';
@@ -110,9 +111,20 @@ export class RunEngine {
     this.nextRampX = FIRST_OBSTACLE_AHEAD + 700;
     const cameraX = 0;
     this.startX = cameraX;
+    const defaults = defaultSeats(list.length);
+    const laneRank = (idx: number): number => {
+      const seat: Seat = seatFor(list[idx].id, list.length) ?? defaults[idx];
+      return (seat.startsWith('bottom') ? 2 : 0) + (seat.endsWith('right') ? 1 : 0);
+    };
+    const laneIndices = list.map((_, idx) => idx).sort((a, b) => laneRank(a) - laneRank(b) || a - b);
+    const laneOf = new Array<number>(list.length);
+    laneIndices.forEach((playerIdx, lane) => {
+      laneOf[playerIdx] = lane;
+    });
     const players: Player[] = list.map((info, i) => {
       const slots = list.length;
-      const y = TRACK_TOP + 36 + (slots === 1 ? 0 : (i / (slots - 1)) * (TRACK_BOTTOM - TRACK_TOP - 72));
+      const lane = laneOf[i];
+      const y = TRACK_TOP + 36 + (slots === 1 ? 0 : (lane / (slots - 1)) * (TRACK_BOTTOM - TRACK_TOP - 72));
       return {
         ...info,
         x: cameraX + SPAWN_AHEAD + (i % 2) * SPAWN_STAGGER,

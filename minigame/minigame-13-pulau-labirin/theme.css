@@ -30,7 +30,7 @@
   gap: 5px;
   z-index: 20;
   pointer-events: auto;
-  max-width: calc(100% - 170px);
+  max-width: calc(100% - clamp(140px, 34cqw, 260px));
   flex-wrap: nowrap;
   opacity: 0.78;
   transition: opacity 0.15s ease;
@@ -127,7 +127,7 @@
   .pulau-labirin .pl-hud {
     top: max(3px, env(safe-area-inset-top));
     gap: 4px;
-    max-width: calc(100% - 170px);
+    max-width: calc(100% - clamp(140px, 34cqw, 260px));
   }
 
   .pulau-labirin .pl-hud-pill {

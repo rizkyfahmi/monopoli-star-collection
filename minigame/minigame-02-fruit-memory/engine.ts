@@ -1,6 +1,7 @@
 import type { FruitBox, FruitKind, GameEvent, GameState, MemoryArenaUiState, Player, PlayerId, PlayerMoveMap, TeamId, Vec2 } from './types';
 import { START_GO_SECONDS } from '../startSequence';
-import { withPlayerSetup } from '../../src/utils/playerSetup';
+import { seatFor, withPlayerSetup } from '../../src/utils/playerSetup';
+import type { Seat } from '../../src/utils/playerSetup';
 
 export const WORLD = { width: 26, height: 19 } as const;
 /** Area jalan di dek dalam koordinat lokal kapal (x dari buritan ke arah monster). */
@@ -23,11 +24,31 @@ const corner = (sx: number, sy: number) => {
   const angle = Math.atan2(-sy * 3.7, -sx * 9.6); // haluan menghadap monster
   return { cx, cy, angle, x: cx - Math.cos(angle) * 4.3, y: cy - Math.sin(angle) * 4.3 };
 };
+const CORNER_BY_SEAT: Record<Seat, ReturnType<typeof corner>> = {
+  'top-left': corner(-1, -1),
+  'top-right': corner(1, -1),
+  'bottom-left': corner(-1, 1),
+  'bottom-right': corner(1, 1),
+};
+const DEFAULT_CORNER_BY_ID: Record<PlayerId, Seat> = {
+  'player-1': 'top-left',
+  'player-2': 'top-right',
+  'player-3': 'bottom-left',
+  'player-4': 'bottom-right',
+};
+let activePlayerCount = 4;
+
+const shipCornerFor = (id: PlayerId): ReturnType<typeof corner> => {
+  const fallback: Seat = activePlayerCount === 2 && id === 'player-2' ? 'bottom-right' : DEFAULT_CORNER_BY_ID[id];
+  const seat = seatFor(id, activePlayerCount) ?? fallback;
+  return CORNER_BY_SEAT[seat];
+};
+
 export const SHIPS: Record<PlayerId, ReturnType<typeof corner>> = {
-  'player-1': corner(-1, -1),
-  'player-2': corner(1, -1),
-  'player-3': corner(-1, 1),
-  'player-4': corner(1, 1),
+  get 'player-1'() { return shipCornerFor('player-1'); },
+  get 'player-2'() { return shipCornerFor('player-2'); },
+  get 'player-3'() { return shipCornerFor('player-3'); },
+  get 'player-4'() { return shipCornerFor('player-4'); },
 };
 
 export const REVEAL = { sinkIdle: 0.25, breakAt: 1.1, sinkWrong: 1.9, sinkDuration: 1.2, total: 3.4 } as const;
@@ -99,12 +120,14 @@ export class MemoryArenaEngine {
   private readonly lineup: readonly PlayerSpec[];
 
   constructor(playerCount = 4) {
-    this.lineup = ROSTER.slice(0, Math.min(4, Math.max(2, playerCount)));
+    activePlayerCount = Math.min(4, Math.max(2, playerCount));
+    this.lineup = ROSTER.slice(0, activePlayerCount);
     this.state = this.freshState();
     this.restart();
   }
 
   restart(): void {
+    activePlayerCount = this.lineup.length;
     this.state = this.freshState();
     this.events = [];
     this.lastTick = 0;
