@@ -11,6 +11,7 @@ import {
 } from '../components/PirateSelectionArt'
 import { GAME_QUERY_KEY, MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { usePlayers } from '../hooks/usePlayers'
+import { enterFullscreen } from '../utils/fullscreen'
 import { findGame, supportsPlayers } from '../utils/games'
 import { needsColorPick } from '../utils/playerColors'
 
@@ -59,7 +60,9 @@ export default function PlayerSelectionPage() {
       navigate(target && supportsPlayers(target, selected) ? `/warna?${GAME_QUERY_KEY}=${target.slug}` : '/warna')
     } else {
       setPlayerColors(null)
-      navigate(target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games')
+      const dest = target && supportsPlayers(target, selected) ? `/game/${target.slug}` : '/games'
+      if (dest.startsWith('/game/')) void enterFullscreen()
+      navigate(dest)
     }
   }
 

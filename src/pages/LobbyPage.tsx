@@ -12,6 +12,7 @@ import {
   type PlayerColor,
 } from '../utils/playerColors'
 import { findGame, playerRangeLabel, supportsPlayers } from '../utils/games'
+import { enterFullscreen } from '../utils/fullscreen'
 import NotFoundPage from './NotFoundPage'
 
 type Picks = (PlayerColor | null)[]
@@ -69,6 +70,7 @@ export default function LobbyPage() {
     if (selected === null || !canStart) return
     setPlayers(selected)
     setPlayerColors(picking ? (picks as PlayerColor[]) : null)
+    void enterFullscreen()
     navigate(`/game/${game.slug}`)
   }
 

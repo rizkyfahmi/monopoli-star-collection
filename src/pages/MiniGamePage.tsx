@@ -42,17 +42,17 @@ export default function MiniGamePage() {
       </div>
 
       {GameComponent ? (
-        <Suspense
-          fallback={
-            <div className="flex flex-1 items-center justify-center py-20 text-slate-400">
-              <Loader2 className="size-8 animate-spin" aria-label="Memuat mini game" />
-            </div>
-          }
-        >
-          <LandscapeStage>
+        <LandscapeStage>
+          <Suspense
+            fallback={
+              <div className="flex h-full w-full items-center justify-center bg-ink-950 text-slate-400">
+                <Loader2 className="size-8 animate-spin" aria-label="Memuat mini game" />
+              </div>
+            }
+          >
             <GameComponent players={players} />
-          </LandscapeStage>
-        </Suspense>
+          </Suspense>
+        </LandscapeStage>
       ) : game.url ? (
         <iframe
           title={game.title}

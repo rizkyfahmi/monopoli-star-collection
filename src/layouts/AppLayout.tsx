@@ -14,6 +14,7 @@ import SettingsModal from '../components/SettingsModal'
 import { MAX_PLAYERS, MIN_PLAYERS } from '../data/config'
 import { miniGames } from '../data/miniGames'
 import { usePlayers } from '../hooks/usePlayers'
+import { exitFullscreen } from '../utils/fullscreen'
 import { writeSetup } from '../utils/playerSetup'
 import { downloadAllMiniGameQrs } from '../utils/qrDownload'
 
@@ -33,6 +34,7 @@ export default function AppLayout() {
   const [bgmVolume, setBgmVolume] = useState(() => bgm.state.volume)
   const [bgmEnabled, setBgmEnabled] = useState(() => bgm.state.enabled)
   const dropdownRef = useRef<HTMLDivElement>(null)
+  const prevPathnameRef = useRef(pathname)
 
   const isPlayerSelection = pathname === '/' || pathname === '/warna'
   const isCatalog = pathname === '/games'
@@ -40,6 +42,11 @@ export default function AppLayout() {
 
   useEffect(() => {
     setMenuOpen(false)
+    const prev = prevPathnameRef.current
+    prevPathnameRef.current = pathname
+    if (prev.startsWith('/game/') && !pathname.startsWith('/game/')) {
+      void exitFullscreen()
+    }
   }, [pathname])
 
   useEffect(() => {

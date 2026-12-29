@@ -56,11 +56,15 @@ export function useViewportValue<T>(read: () => T): T {
     window.addEventListener('orientationchange', update)
     window.visualViewport?.addEventListener('resize', update)
     window.screen.orientation?.addEventListener('change', update)
+    document.addEventListener('fullscreenchange', update)
+    document.addEventListener('webkitfullscreenchange', update)
     return () => {
       window.removeEventListener('resize', update)
       window.removeEventListener('orientationchange', update)
       window.visualViewport?.removeEventListener('resize', update)
       window.screen.orientation?.removeEventListener('change', update)
+      document.removeEventListener('fullscreenchange', update)
+      document.removeEventListener('webkitfullscreenchange', update)
     }
   }, [])
   return value

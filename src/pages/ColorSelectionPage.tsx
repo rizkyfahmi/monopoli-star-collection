@@ -4,6 +4,7 @@ import PlayerSetupPicker from '../components/PlayerSetupPicker'
 import { GAME_QUERY_KEY } from '../data/config'
 import { usePlayers } from '../hooks/usePlayers'
 import { findGame, supportsPlayers } from '../utils/games'
+import { enterFullscreen } from '../utils/fullscreen'
 import { needsColorPick, type PlayerColor } from '../utils/playerColors'
 import { writeSetup, type Seat } from '../utils/playerSetup'
 
@@ -23,6 +24,7 @@ export default function ColorSelectionPage() {
     setPlayerColors(colors)
     writeSetup({ colors, seats })
     const dest = target && supportsPlayers(target, count) ? `/game/${target.slug}` : '/games'
+    if (dest.startsWith('/game/')) void enterFullscreen()
     navigate(dest, {
       state: { colors: Object.fromEntries(colors.map((c, i) => [`P${i + 1}`, c])) },
     })

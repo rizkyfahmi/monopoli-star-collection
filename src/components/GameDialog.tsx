@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { TriangleAlert, Users } from 'lucide-react'
 import popUpCard from '../assets/pop-up-card.png'
 import type { MiniGame } from '../types'
+import { enterFullscreen } from '../utils/fullscreen'
 import { playerRangeLabel, supportsPlayers } from '../utils/games'
 import GameCover from './GameCover'
 
@@ -204,6 +205,7 @@ export default function GameDialog({ game, players, onClose }: Props) {
         {/* Layer 4B (Tombol Main Interaktif): Tepat di atas kapsul glossy emas bawah tengah (min tinggi 44px) */}
         <Link
           to={`/game/${game.slug}`}
+          onClick={() => void enterFullscreen()}
           aria-label={`Main ${game.title}`}
           className="group absolute left-1/2 top-[calc(100%-5.99cqw)] z-30 flex h-[8.6cqw] min-h-[44px] w-[24.0%] min-w-[96px] -translate-x-1/2 -translate-y-1/2 items-center justify-start rounded-full pb-[0.6%] pl-[10.8%] transition-all duration-150 hover:bg-white/10 hover:drop-shadow-[0_0_16px_rgba(253,224,71,0.75)] active:scale-95 focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-300"
         >
